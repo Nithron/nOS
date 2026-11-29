@@ -26,6 +26,17 @@ deb http://deb.debian.org/debian trixie main contrib non-free-firmware
 deb http://deb.debian.org/debian trixie-updates main contrib non-free-firmware
 deb http://security.debian.org/debian-security trixie-security main contrib non-free-firmware
 EOF
+# nOS's own repository: updates to nOS come from here. The suite is the
+# update channel (stable; the Updates page switches it to beta and back).
+[ -e "$T/usr/share/keyrings/nos-archive-keyring.asc" ] ||
+	fail "the nOS archive key is missing from the installed system"
+cat > "$T/etc/apt/sources.list.d/nos.sources" <<'EOF'
+Types: deb
+URIs: https://nos.nithron.com/apt
+Suites: stable
+Components: main
+Signed-By: /usr/share/keyrings/nos-archive-keyring.asc
+EOF
 log "APT sources written"
 
 # 2b. Btrfs compression. The installer's Btrfs "compress" option is only an

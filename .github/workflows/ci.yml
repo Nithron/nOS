@@ -871,3 +871,55 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Publishes the release's packages to nOS's APT repository
+  # (https://nos.nithron.com/apt, on the Nithron VPS) and, for a stable
+  # release, the documentation at /docs. A pre-release goes to the beta suite
+  # only. The indexes are signed here; the server only serves files, and the
+  # deploy key can only rsync inside the site folder (deploy/nos.nithron.com).
+  publish-repository:
+    name: Publish to the package repository
+    runs-on: ubuntu-latest
+    needs: [debs, build-docs, v1-release-gate]
+    if: github.event_name == 'release' && github.event.action == 'published'
+    concurrency:
+      group: nos-repository
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          name: nOS - Debian Packages - ${{ github.event.release.tag_name }}
+          path: debs
+
+      - name: Download the documentation
+        uses: actions/download-artifact@v4
+        with:
+          name: nOS - Docs - ${{ github.event.release.tag_name }}
+          path: docs-built
+
+      - name: Install the repository tools
+        run: sudo apt-get update && sudo apt-get install -y apt-utils gnupg rsync
+
+      - name: Publish
+        env:
+          SIGNING_KEY: ${{ secrets.NOS_APT_SIGNING_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.NOS_REPO_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.NOS_REPO_KNOWN_HOSTS }}
+          NOS_APT_KEY: ${{ vars.NOS_APT_KEY }}
+          NOS_REPO_REMOTE: nos-deploy@${{ vars.NOS_REPO_HOST }}
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/nos_repo
+          chmod 600 ~/.ssh/nos_repo
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          export RSYNC_RSH="ssh -i $HOME/.ssh/nos_repo -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          bash packaging/apt-repo/publish.sh release debs "$TAG" "$PRERELEASE" docs-built
