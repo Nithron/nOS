@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Update and rollback on an installed nOS, through the web API, as the
 # Updates page does it. tests/smoke/iso-install-test.sh runs it (with
-# UPGRADE_REPO) once the installed system is up: the system's APT sources
-# then include a repository with a newer nosd (next-version-repo.sh).
+# UPGRADE_REPO) once the installed system is up: the system's nOS source
+# then points at a signed repository with a newer nosd in its beta suite
+# (next-version-repo.sh).
 #
 #   tests/upgrade/upgrade-test.sh <base URL> <setup token> <new nosd version>
 #
-# Checks: the update check offers the new nosd; applying it saves /etc/nos
+# Checks: a new install is on the stable channel, which doesn't offer the
+# new nosd; switching to beta (through the API, which switches the nOS APT
+# source's suite) offers it; applying it saves /etc/nos
 # and keeps the installed nosd's .deb first, installs it, and passes the
 # check after the update; a rollback restores /etc/nos as it was before the
 # update (a share made after the update is gone, one made before is kept),
@@ -61,13 +64,27 @@ wait_progress() {
 
 make_share before-update || fail "share before the update"
 
-log "checking for updates"
-status="$(api_status POST /api/v1/updates/check)"
-[ "$status" = 200 ] || fail "update check answered $status: $(cat "$API_BODY_FILE")"
-check="$(cat "$API_BODY_FILE")"
-offered="$(jq -r '.latest_version.packages[]? | select(.name == "nosd") | .new_version' <<<"$check")"
-[ "$offered" = "$NEXT" ] || fail "the check offers nosd '${offered:-nothing}', want $NEXT: $(jq -c . <<<"$check")"
-log "ok: nosd $NEXT is offered"
+# offered_nosd: the nosd version an update check offers (empty for none).
+offered_nosd() {
+	local status
+	status="$(api_status POST /api/v1/updates/check)"
+	[ "$status" = 200 ] || fail "update check answered $status: $(cat "$API_BODY_FILE")"
+	jq -r '.latest_version.packages[]? | select(.name == "nosd") | .new_version' "$API_BODY_FILE"
+}
+
+# The newer nosd is in the beta suite only.
+log "checking for updates on the stable channel"
+[ "$(api GET /api/v1/updates/channel | jq -r .channel)" = stable ] || fail "a new install is not on the stable channel"
+offered="$(offered_nosd)"
+[ -z "$offered" ] || fail "the stable channel offers nosd $offered"
+log "ok: stable offers no newer nosd"
+
+log "switching to the beta channel"
+status="$(api_status POST /api/v1/updates/channel '{"channel":"beta"}')"
+[ "$status" = 200 ] || fail "channel switch answered $status: $(cat "$API_BODY_FILE")"
+offered="$(offered_nosd)"
+[ "$offered" = "$NEXT" ] || fail "the beta channel offers nosd '${offered:-nothing}', want $NEXT"
+log "ok: nosd $NEXT is offered on beta"
 
 log "applying the update"
 api POST /api/v1/updates/apply '{"packages":["nosd"]}' >/dev/null || fail "update apply"

@@ -5,8 +5,10 @@
 #   - the installed system shows the one-time setup code on its console,
 #   - the web API rejects a wrong code and accepts the one on the console.
 # With UPGRADE_REPO=<folder> (tests/upgrade/next-version-repo.sh), the
-# installed system also gets that folder as an APT repository and
-# tests/upgrade/upgrade-test.sh updates nosd and rolls it back.
+# installed system's nOS source points at that folder, a signed repository
+# laid out like nos.nithron.com/apt, instead of the real one, and
+# tests/upgrade/upgrade-test.sh switches to the beta channel, updates nosd
+# and rolls it back.
 #
 # usage: tests/smoke/iso-install-test.sh <iso> [bios|uefi]
 #
@@ -74,9 +76,15 @@ d-i partman/confirm_nooverwrite seen true
 d-i debian-installer/add-kernel-opts string console=tty0 console=ttyS0,115200n8
 EOF
 if [ -n "${UPGRADE_REPO:-}" ]; then
-	# The host is 10.0.2.2 from inside QEMU's user network.
+	# The installed system's nOS source (written by late-command.sh) is
+	# pointed at the test repository, served from the host (10.0.2.2 inside
+	# QEMU's user network) during the install too, and its throwaway key.
+	python3 -m http.server "$REPO_PORT" --bind 127.0.0.1 --directory "$UPGRADE_REPO" >"$WORK_DIR/repo.log" 2>&1 &
+	REPO_PID=$!
+	repo="http://10.0.2.2:$REPO_PORT/"
+	key=/usr/share/keyrings/nos-upgrade-test.asc
 	cat >> "$WORK_DIR/di/overlay/preseed.cfg" <<EOF
-d-i preseed/late_command string sh /usr/lib/nos-installer/late-command.sh && echo 'deb [trusted=yes] http://10.0.2.2:$REPO_PORT/ ./' > /target/etc/apt/sources.list.d/nos-upgrade-test.list
+d-i preseed/late_command string sh /usr/lib/nos-installer/late-command.sh && wget -q -O /target$key ${repo}test-key.asc && sed -i -e 's|^URIs: .*|URIs: $repo|' -e 's|^Signed-By: .*|Signed-By: $key|' /target/etc/apt/sources.list.d/nos.sources
 EOF
 fi
 (cd "$WORK_DIR/di/overlay" && printf 'preseed.cfg\n' | bsdtar --format newc --uid 0 --gid 0 -cf - -T - | gzip -9) > "$WORK_DIR/di/overlay.gz"
@@ -184,9 +192,7 @@ log "no unit failed at boot"
 
 # 8. Update and roll back (with UPGRADE_REPO).
 if [ -n "${UPGRADE_REPO:-}" ]; then
-	next="$(sed -n 's/^Version: //p' "$UPGRADE_REPO/Packages" | head -n 1)"
-	python3 -m http.server "$REPO_PORT" --bind 127.0.0.1 --directory "$UPGRADE_REPO" >"$WORK_DIR/repo.log" 2>&1 &
-	REPO_PID=$!
+	next="$(sed -n 's/^Version: //p' "$UPGRADE_REPO/dists/beta/main/binary-amd64/Packages" | head -n 1)"
 	bash "$(dirname "$0")/../upgrade/upgrade-test.sh" "https://127.0.0.1:$PORT" "$setup_token" "$next" ||
 		{ tail -n 20 "$WORK_DIR/repo.log"; fail "update and rollback"; }
 fi
