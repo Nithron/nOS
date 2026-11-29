@@ -26,6 +26,10 @@ face web/public/fonts/nithron-pixel.woff2 (Nithron Pixel) from the same package,
 web/src/vendor/nithron-icons from @nithron/icons 0.2.0; all by Nithron, under the Nithron Community License
 v1.0 (web/public/fonts/NITHRON-PIXEL-LICENSE.txt, web/src/vendor/nithron-icons/LICENSE).
 
+The NithronSync desktop client carries the same copies: clients/desktop/frontend/src/styles/nithron-tokens.css,
+clients/desktop/frontend/public/fonts (the three faces with their licences) and
+clients/desktop/frontend/src/vendor/nithron-icons.
+
 The NithronSync mobile app (clients/mobile) carries the same faces in clients/mobile/assets/fonts, with
 their licence texts and a README naming each source file and its SHA-256: Mona Sans 2.0.27 Regular and
 SemiBold (MonaSans-Regular.otf, MonaSans-SemiBold.otf) and Monaspace Neon 1.400 Regular
