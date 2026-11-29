@@ -6,13 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
-
-// reSnapshotID is what handleSnapshotCreate names snapshots:
-// <yyyymmdd>-<hhmmss>-<reason slug>.
-var reSnapshotID = regexp.MustCompile(`^\d{8}-\d{6}-[a-z0-9-]{1,64}$`)
 
 // handleSnapshotDelete deletes one snapshot made by /v1/snapshot/create:
 // {path, snapshot_id, type}. Only those locations can be named.
@@ -30,8 +25,12 @@ func handleSnapshotDelete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if !filepath.IsAbs(req.Path) || filepath.Clean(req.Path) != req.Path || !reSnapshotID.MatchString(req.SnapshotID) {
-		writeErr(w, http.StatusBadRequest, "invalid path or snapshot id")
+	if err := snapshotTarget(req.Path, req.Type); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !reSnapshotID.MatchString(req.SnapshotID) {
+		writeErr(w, http.StatusBadRequest, "invalid snapshot id")
 		return
 	}
 	switch strings.ToLower(req.Type) {

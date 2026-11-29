@@ -39,8 +39,12 @@ func handleSnapshotList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if req.Path == "" || !strings.HasPrefix(req.Path, "/") {
-		writeErr(w, http.StatusBadRequest, "absolute path required")
+	typ := "btrfs"
+	if req.Path == configSnapshotPath {
+		typ = "tar"
+	}
+	if err := snapshotTarget(req.Path, typ); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// btrfs snapshots

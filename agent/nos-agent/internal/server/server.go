@@ -70,7 +70,6 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/pools/create", handlePoolCreate)
 	mux.HandleFunc("/v1/pools/destroy", handlePoolDestroy)
 	mux.HandleFunc("/v1/btrfs/mount", handleBtrfsMount)
-	mux.HandleFunc("/v1/btrfs/snapshot", handleBtrfsSnapshot)
 	mux.HandleFunc("/v1/btrfs/balance/status", handleBtrfsBalanceStatus)
 	mux.HandleFunc("/v1/btrfs/replace/status", handleBtrfsReplaceStatus)
 	mux.HandleFunc("/v1/service/reload", handleServiceReload)
@@ -112,7 +111,6 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/updates/health", handleUpdatesHealth)
 	mux.HandleFunc("/v1/updates/channel", handleUpdatesChannel)
 	mux.HandleFunc("/v1/pools/options", handlePoolOptions)
-	mux.HandleFunc("/v1/snapshot/prune", handleSnapshotPrune)
 	mux.HandleFunc("/v1/storage/lsblk", handleStorageLsblk)
 	mux.HandleFunc("/v1/smart", handleSmartSummary)
 	mux.HandleFunc("/v1/smart/test", handleSmartTest)
@@ -293,37 +291,3 @@ func handleBtrfsMount(w http.ResponseWriter, r *http.Request) {
 }
 
 // Snapshot
-type BtrfsSnapshotRequest struct {
-	Path string `json:"path"`
-	Name string `json:"name"`
-}
-
-func handleBtrfsSnapshot(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	if runtime.GOOS == "windows" {
-		writeErr(w, http.StatusNotImplemented, "not supported on windows")
-		return
-	}
-	var req BtrfsSnapshotRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid json")
-		return
-	}
-	if req.Path == "" || req.Name == "" {
-		writeErr(w, http.StatusBadRequest, "missing fields")
-		return
-	}
-	snapDir := filepath.Join(req.Path, ".snapshots")
-	_ = os.MkdirAll(snapDir, 0o755)
-	target := filepath.Join(snapDir, req.Name)
-	cmd := exec.Command("btrfs", "subvolume", "snapshot", "-r", req.Path, target)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("snapshot failed: %s", string(out)))
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
-}

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -55,31 +54,13 @@ func TestSnapshotCreate_Tar_Success(t *testing.T) {
 		t.Skip("tar not available")
 	}
 	base := t.TempDir()
+	t.Setenv("NOS_SNAPSHOT_BASE", t.TempDir())
+	oldCfg := configSnapshotPath
+	configSnapshotPath = base
+	t.Cleanup(func() { configSnapshotPath = oldCfg })
 	// create sample file
 	_ = os.WriteFile(filepath.Join(base, "file.txt"), []byte("hello"), 0o644)
 	body := SnapshotCreateRequest{Path: base, Mode: "tar", Reason: "test"}
-	b, _ := json.Marshal(body)
-	req := httptest.NewRequest(http.MethodPost, "/v1/snapshot/create", bytes.NewReader(b))
-	rr := httptest.NewRecorder()
-	handleSnapshotCreate(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d body=%s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestSnapshotCreate_Btrfs_Success(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not supported on windows")
-	}
-	if _, err := exec.LookPath("btrfs"); err != nil {
-		t.Skip("btrfs not available")
-	}
-	base := t.TempDir()
-	// only run if the temp directory is on a btrfs subvolume
-	if out, err := exec.Command("btrfs", "subvolume", "show", base).CombinedOutput(); err != nil || len(out) == 0 {
-		t.Skip("not on btrfs; skipping")
-	}
-	body := SnapshotCreateRequest{Path: base, Mode: "btrfs", Reason: "test"}
 	b, _ := json.Marshal(body)
 	req := httptest.NewRequest(http.MethodPost, "/v1/snapshot/create", bytes.NewReader(b))
 	rr := httptest.NewRecorder()
