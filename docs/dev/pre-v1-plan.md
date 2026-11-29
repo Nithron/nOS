@@ -213,7 +213,7 @@ client's address and ignores one sent by an untrusted client.)
 
 ### 6. Sync can lose files
 #### 6a. A remote delete erases unsynced local edits
-Sync-core · critical · verified · **open**
+Sync-core · critical · verified · **fixed** (branch `revision/issue-6-sync-safety`)
 `clients/sync-core/engine/engine.go:526`: `ChangeDelete` runs `os.RemoveAll`
 without comparing the local file with the last-synced hash or checking queued
 uploads; remote changes are applied before local ones. A directory delete also
@@ -222,17 +222,32 @@ removes new local files inside it.
 match); a locally changed file wins and is uploaded again (or becomes a
 conflict copy); directories are deleted only when everything in them is
 unchanged and known. Engine tests for each case.
+**Before (2026-11-30):** `TestRemoteDeleteChangeKeepsLocalEdits` (a server
+delete applied through `processRemoteChange`) fails on the old engine: "a
+remote delete erased an edit that exists nowhere else".
+**Fix:** `applyRemoteDelete`: a file is removed only when its hash is the one
+last synced; a file edited here, or new here and never synced, is kept,
+logged and queued for upload again; a deleted folder loses its synced files,
+keeps the rest and is removed once empty.
+**After:** that test passes, with file, folder and unchanged-folder cases.
 
 #### 6b. File names with `#`, `?` or `%` break and can overwrite each other
-Sync-core · critical · verified · **open**
+Sync-core · critical · verified · **fixed** (branch `revision/issue-6-sync-safety`)
 `clients/sync-core/api/webdav.go:46`: `buildURL` concatenates the raw path.
 `Invoice #12.pdf` and `Invoice #13.pdf` are both PUT to `/dav/<id>/Invoice `;
 `100%.txt` never syncs; `a%41.txt` hits `aA.txt`.
 **Fix:** escape each path segment (`url.PathEscape`), and decode server
 paths. Tests with `#`, `?`, `%`, spaces and Unicode names.
+**Before (2026-11-30):** `TestWebDAVKeepsFileNames` (uploads to a recording
+server): `parse ".../dav/s1/100%.txt": invalid URL escape`.
+**Fix:** `buildURL` escapes the share id and every path segment.
+**After:** the test passes for `#`, `?`, `%`, spaces, accents, `+&=;`, and a
+delete reaches the right file; the live sync pass syncs `Invoice #12.pdf`,
+`Invoice #13.pdf`, `100%.txt` and `what?.txt` to a real nosd with their
+contents, and no file named `Invoice ` appears.
 
 #### 6c. Files the server can't read are reported as deleted, and clients delete the real file
-Backend + sync-core · critical · reported · **open**
+Backend + sync-core · critical · reported · **fixed** (branch `revision/issue-6-sync-safety`)
 `backend/nosd/pkg/sync/change_tracker.go:201-289`: an unreadable file, a
 subdirectory scan error, a file over `MaxFileSize` (50 GiB) or a hash error is
 skipped, and anything missing from the scan becomes a delete. Clients delete
@@ -242,6 +257,20 @@ a WebDAV DELETE, removing the server's real file.
 "unavailable"), never "deleted"; size and exclude limits produce an explicit
 "excluded" change that clients don't delete remotely; the engine ignores
 watcher events caused by its own writes (see 63). Tests on both sides.
+**Before (2026-11-30):** `TestChangesDoNotReportUnlistedFilesAsDeleted`: on
+the old tracker an unreadable file, a file in an unreadable folder, a file
+grown past the size limit and a newly excluded file were all reported deleted
+and dropped from the next cursor.
+**Fix:** the scan records what is present but not listed (`held`: excluded,
+unreadable, too large, unhashable, a folder whose scan failed); nothing held,
+or inside a held folder, is reported deleted, and it keeps its last known
+version in the next cursor. With 63 (below), the engine no longer sends its
+own deletes back.
+**Decision:** a file over the size limit or newly excluded stays as it is on
+the clients (neither updated nor deleted), rather than a new "excluded"
+change type: nothing is lost, and exclusions are revisited with 81.
+**After:** the test passes (a real deletion is still reported); all nosd tests
+pass.
 
 ### 7. A compromised nosd can become root through nos-agent (and Docker)
 Agent + packaging · critical · verified (fs/write, docker group) · **open**
@@ -561,6 +590,14 @@ described above.
 63. **The engine's own writes echo back through the watcher**: downloads are
     re-uploaded, remote deletes become DELETEs (turns 6c into server loss).
     Suppress events for paths the engine is writing. Reported, high.
+    **Fixed** with 6 (branch `revision/issue-6-sync-safety`). Before:
+    confirmed in `processWatcherEvents` (every create/write/remove queued).
+    Fix: `processRemoteChange` marks the paths it changes (before and after,
+    3 s grace after the 500 ms debounce); the watcher loop skips events for a
+    marked path or anything inside it. Conflict copies are not marked (they
+    must go up). After: `TestOwnChangesAreNotSentBack` (a folder delete marks
+    the folder and its files, not other paths or shares, and expires); the
+    live sync pass still passes.
 64. **Windows paths**: `filepath.Rel` backslashes go into the queue, DB and URL
     (`Docs\a.txt` in the share root). `ToSlash`/`FromSlash` at the boundary.
     Reported, high.

@@ -42,14 +42,16 @@ func NewWebDAVClient(cfg *config.Config) *WebDAVClient {
 	}
 }
 
-// buildURL constructs the WebDAV URL for a share and path.
+// buildURL constructs the WebDAV URL for a share and path. Every segment is
+// escaped: a name may contain #, ?, % or spaces, which used to cut the URL
+// short ("Invoice #12.pdf" and "Invoice #13.pdf" both went to "Invoice ")
+// or make it invalid ("100%.txt").
 func (w *WebDAVClient) buildURL(shareID, path string) string {
-	baseURL := w.cfg.GetServerURL()
-	// Ensure path starts with /
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	for i, s := range segments {
+		segments[i] = url.PathEscape(s)
 	}
-	return fmt.Sprintf("%s/dav/%s%s", baseURL, shareID, path)
+	return fmt.Sprintf("%s/dav/%s/%s", w.cfg.GetServerURL(), url.PathEscape(shareID), strings.Join(segments, "/"))
 }
 
 // doRequest performs an authenticated WebDAV request.
