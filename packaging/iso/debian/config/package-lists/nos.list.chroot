@@ -10,6 +10,7 @@ avahi-daemon
 acl
 attr
 docker.io
+docker-cli
 docker-compose
 jq
 wireguard

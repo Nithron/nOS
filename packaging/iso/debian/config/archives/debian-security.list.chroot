@@ -1,0 +1,5 @@
+# Debian's security updates while the image is built (build.sh turns
+# live-build's own security mirror off: it used the old <dist>/updates suite
+# name). The installed system's sources.list has trixie-security too
+# (late-command.sh).
+deb http://security.debian.org/debian-security trixie-security main contrib non-free-firmware

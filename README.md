@@ -6,11 +6,10 @@
 [![Release](https://img.shields.io/badge/nOS-v0.9.5--pre--alpha-yellow)](https://github.com/Nithron/nOS/releases/tag/v0.9.5-pre-alpha)
 
 **nOS** (short for NithronOS) is an open-source, Linux-based OS for NAS and homelabs.  
-Local-first storage management (Btrfs/ZFS*), snapshots, shares, backups, and a modern web dashboard with an optional app catalog — all without cloud lock-in.
+Local-first storage management on Btrfs, snapshots, shares, backups, and a modern web dashboard with an optional app catalog — all without cloud lock-in.
 
 > **Status:** v0.9.5 **pre-alpha** (public preview) - Real-time monitoring, health system, and Debian installer now available.
 
-* ZFS availability depends on platform licensing constraints.
 
 ### ✨ What's New in v0.9.5-pre-alpha
 - **🚀 Real-time Dashboard**: Live updates every second with smooth animations
@@ -42,7 +41,7 @@ Local-first storage management (Btrfs/ZFS*), snapshots, shares, backups, and a m
 
 ## Why nOS?
 - **Local-first, privacy-first** — admin UI served on your LAN by default; remote access is opt-in.
-- **Btrfs-first** — snapshots, send/receive; optional ZFS via DKMS*.
+- **Btrfs** — pools, snapshots, send/receive. (ZFS is planned after 1.0.)
 - **NithronSync** — file sync with your computers (a sync daemon, a desktop app, and an early Android app), and WebDAV for file managers.
 - **One-click apps** — Docker/Compose (Plex/Jellyfin, Nextcloud, Immich, etc.).
 - **Real safety features** — dry-run plans, pre-update snapshots, easy rollback.
