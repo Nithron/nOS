@@ -192,7 +192,7 @@ log "no unit failed at boot"
 
 # 8. Update and roll back (with UPGRADE_REPO).
 if [ -n "${UPGRADE_REPO:-}" ]; then
-	next="$(sed -n 's/^Version: //p' "$UPGRADE_REPO/dists/beta/main/binary-amd64/Packages" | head -n 1)"
+	next="$(awk '/^Package: /{p=$2} /^Version: / && p=="nosd"{print $2; exit}' "$UPGRADE_REPO/dists/beta/main/binary-amd64/Packages")"
 	bash "$(dirname "$0")/../upgrade/upgrade-test.sh" "https://127.0.0.1:$PORT" "$setup_token" "$next" ||
 		{ tail -n 20 "$WORK_DIR/repo.log"; fail "update and rollback"; }
 fi

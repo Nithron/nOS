@@ -104,12 +104,13 @@ func (ct *ChangeTracker) Changes(sharePath string, since map[string]string, limi
 	}
 
 	currentFiles := make(map[string]FileMetadata)
-	if err := ct.scanDirectory(sharePath, "", currentFiles); err != nil {
+	held := make(map[string]bool)
+	if err := ct.scanDirectory(sharePath, "", currentFiles, held); err != nil {
 		return nil, fmt.Errorf("failed to scan directory: %w", err)
 	}
 	ct.pruneHashes(sharePath, currentFiles)
 
-	changes := ct.computeChanges(since, currentFiles)
+	changes := ct.computeChanges(since, currentFiles, held)
 	sort.Slice(changes, func(i, j int) bool {
 		return changes[i].MTime.Before(changes[j].MTime)
 	})
@@ -134,7 +135,24 @@ func (ct *ChangeTracker) Changes(sharePath string, since map[string]string, limi
 	for p, meta := range currentFiles {
 		set.Next[p] = meta.Hash
 	}
+	// What is there but couldn't be listed keeps its last known version.
+	for p, h := range since {
+		if _, listed := currentFiles[p]; !listed && isHeld(held, p) {
+			set.Next[p] = h
+		}
+	}
 	return set, nil
+}
+
+// isHeld reports whether path, or a folder it is in, exists but couldn't be
+// listed in this scan (see scanDirectory).
+func isHeld(held map[string]bool, path string) bool {
+	for p := path; p != "." && p != string(filepath.Separator) && p != ""; p = filepath.Dir(p) {
+		if held[p] {
+			return true
+		}
+	}
+	return false
 }
 
 // pruneHashes forgets cached hashes of files under sharePath that are gone.
@@ -172,8 +190,12 @@ func (ct *ChangeTracker) fileHash(fullPath string, info os.FileInfo) (string, er
 	return h, nil
 }
 
-// scanDirectory recursively scans a directory for files
-func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[string]FileMetadata) error {
+// scanDirectory recursively scans a directory for files. What is there but
+// isn't listed (excluded, too large, unreadable, a folder that can't be
+// read) goes into held: it hasn't been deleted, so computeChanges must not
+// report it as deleted. (It was, every client deleted its copy, and the
+// clients then deleted the server's file.)
+func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[string]FileMetadata, held map[string]bool) error {
 	currentPath := basePath
 	if relativePath != "" {
 		currentPath = filepath.Join(basePath, relativePath)
@@ -193,6 +215,7 @@ func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[
 
 		// Check exclusions
 		if ct.shouldExclude(name, relPath) {
+			held[relPath] = true
 			continue
 		}
 
@@ -200,6 +223,7 @@ func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[
 		info, err := entry.Info()
 		if err != nil {
 			ct.logger.Warn().Err(err).Str("path", relPath).Msg("Failed to get file info")
+			held[relPath] = true
 			continue
 		}
 
@@ -212,8 +236,9 @@ func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[
 				Mode:  uint32(info.Mode()),
 			}
 			// Recurse into directory
-			if err := ct.scanDirectory(basePath, relPath, files); err != nil {
+			if err := ct.scanDirectory(basePath, relPath, files, held); err != nil {
 				ct.logger.Warn().Err(err).Str("path", relPath).Msg("Failed to scan subdirectory")
+				held[relPath] = true
 			}
 		} else if info.Mode().IsRegular() {
 			// Skip files that are too large
@@ -223,12 +248,14 @@ func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[
 					Int64("size", info.Size()).
 					Int64("max", ct.maxFileSize).
 					Msg("Skipping file (too large)")
+				held[relPath] = true
 				continue
 			}
 
 			hash, err := ct.fileHash(fullPath, info)
 			if err != nil {
 				ct.logger.Warn().Err(err).Str("path", relPath).Msg("Failed to compute file hash")
+				held[relPath] = true
 				continue
 			}
 
@@ -247,7 +274,7 @@ func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[
 }
 
 // computeChanges computes the differences between old and new file states
-func (ct *ChangeTracker) computeChanges(oldHashes map[string]string, currentFiles map[string]FileMetadata) []FileChange {
+func (ct *ChangeTracker) computeChanges(oldHashes map[string]string, currentFiles map[string]FileMetadata, held map[string]bool) []FileChange {
 	changes := []FileChange{} // [] in JSON, not null
 
 	// Check for new and modified files
@@ -278,7 +305,7 @@ func (ct *ChangeTracker) computeChanges(oldHashes map[string]string, currentFile
 
 	// Check for deleted files
 	for path := range oldHashes {
-		if _, exists := currentFiles[path]; !exists {
+		if _, exists := currentFiles[path]; !exists && !isHeld(held, path) {
 			changes = append(changes, FileChange{
 				Path:  path,
 				Type:  ChangeTypeDelete,

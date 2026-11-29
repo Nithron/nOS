@@ -29,16 +29,20 @@ func isLocalRequest(r *http.Request) bool {
 	return true
 }
 
-// clientIP returns the address used for rate limits and logs. X-Forwarded-For
-// is honoured only when proxy trust is configured (nosd listens on loopback
-// behind Caddy by default); then the last valid entry, the one the trusted
-// proxy appended, is used, so a client can't choose its own address.
+// clientIP returns the address used for rate limits, sessions and logs.
+// nosd listens on loopback behind Caddy on the same machine, so a request
+// from a loopback peer is trusted to carry the client's address in
+// X-Forwarded-For (as are all requests when proxy trust is configured, for a
+// proxy elsewhere). The last valid entry, the one the proxy appended, is
+// used, so a client can't choose its own address. Without that, every
+// visitor was 127.0.0.1 and shared one sign-in limit.
 func clientIP(r *http.Request, cfg config.Config) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if !cfg.TrustProxy && !RuntimeTrustProxy() {
+	peer := net.ParseIP(host)
+	if !cfg.TrustProxy && !RuntimeTrustProxy() && (peer == nil || !peer.IsLoopback()) {
 		return host
 	}
 	parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
