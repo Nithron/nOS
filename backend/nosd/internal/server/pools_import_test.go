@@ -1,38 +1,51 @@
 package server
 
 import (
-	"bytes"
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"nos/backend/nosd/internal/config"
 )
 
-func TestPoolsImportPersistsMountOptions(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("skip on windows")
+// Pool import goes through nos-agent's one operation, reports its errors and
+// records the pool only once it is mounted.
+func TestPoolImportThroughTheAgent(t *testing.T) {
+	e := newLoginEnv(t, false)
+	t.Setenv("NOS_ETC_DIR", t.TempDir())
+	e.r = NewRouter(config.FromEnv())
+	admin, csrf := e.signIn(t)
+
+	if res := e.call(http.MethodPost, "/api/v1/pools/import", `{"label":"x"}`, admin, csrf); res.Code != http.StatusBadRequest {
+		t.Fatalf("no uuid: %d", res.Code)
 	}
-	r := NewRouter(config.FromEnv())
-	body := map[string]any{"uuid": "0000-TEST", "label": "poolX", "mountpoint": "/mnt/poolX", "mountOptions": "compress=zstd:3,noatime"}
-	b, _ := json.Marshal(body)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/pools/import", bytes.NewReader(b))
-	res := httptest.NewRecorder()
-	r.ServeHTTP(res, req)
-	// We can't assert 200 in CI without agent socket present; allow 200 or 500 depending on environment
-	if res.Code != http.StatusOK && res.Code != http.StatusInternalServerError {
-		t.Fatalf("unexpected status: %d", res.Code)
+
+	e.agent.fail["/v1/pools/import"] = "no filesystem with UUID 0f6c3a52-8b1e-4f0e-9c1a-2b3c4d5e6f70"
+	res := e.call(http.MethodPost, "/api/v1/pools/import", `{"uuid":"0F6C3A52-8B1E-4F0E-9C1A-2B3C4D5E6F70","label":"My Pool!","mountOptions":"noatime"}`, admin, csrf)
+	if res.Code != http.StatusBadGateway {
+		t.Fatalf("agent failure answered %d %s", res.Code, res.Body)
 	}
-	// Verify pools.json contains mountOptions (best-effort)
-	dir := config.Defaults().EtcDir
-	p := filepath.Join(dir, "nos", "pools.json")
-	if b, err := os.ReadFile(p); err == nil {
-		if !bytes.Contains(b, []byte("compress=zstd:3,noatime")) {
-			t.Fatalf("pools.json missing mountOptions: %s", string(b))
+	if st, _ := loadPoolOptions(config.FromEnv()); len(st.Records) != 0 {
+		t.Fatalf("recorded a pool that wasn't imported: %+v", st.Records)
+	}
+
+	delete(e.agent.fail, "/v1/pools/import")
+	res = e.call(http.MethodPost, "/api/v1/pools/import", `{"uuid":"0F6C3A52-8B1E-4F0E-9C1A-2B3C4D5E6F70","label":"My Pool!","mountOptions":"noatime"}`, admin, csrf)
+	if res.Code != http.StatusOK {
+		t.Fatalf("import: %d %s", res.Code, res.Body)
+	}
+	var sent map[string]any
+	for _, c := range e.agent.calls {
+		if c.Path == "/v1/pools/import" {
+			sent = c.Body
 		}
+		if c.Path == "/v1/fstab/ensure" || c.Path == "/v1/run" || c.Path == "/v1/fs/mkdir" {
+			t.Fatalf("import still calls %s", c.Path)
+		}
+	}
+	if sent["uuid"] != "0f6c3a52-8b1e-4f0e-9c1a-2b3c4d5e6f70" || sent["mountpoint"] != "/mnt/my_pool" || sent["mount_options"] != "noatime" {
+		t.Fatalf("agent got %v", sent)
+	}
+	if st, _ := loadPoolOptions(config.FromEnv()); len(st.Records) != 1 || st.Records[0].Mount != "/mnt/my_pool" {
+		t.Fatalf("recorded %+v", st.Records)
 	}
 }
