@@ -43,7 +43,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 ## A. The serious problems (in the order given)
 
 ### 1. Sign-in hangs on a refused session refresh
-Web · critical · verified · **open**
+Web · critical · verified · **fixed** (branch `revision/issue-1-signin-hang`)
 `web/src/lib/nos-client.ts:131-147`: on any 401 the response interceptor
 starts a refresh; when `/v1/auth/refresh` itself answers 401, the interceptor
 runs for it, finds the refresh in progress and awaits it, i.e. awaits itself.
@@ -55,6 +55,21 @@ endpoints); reject the waiting requests when the refresh fails; one refresh
 shared by concurrent 401s. Test the real client against a mock server: wrong
 password, signed-out start, expired session refreshed once, refresh refused.
 Extend the live walk with a wrong-password sign-in.
+**Before (2026-11-29):** `web/src/__tests__/nos-client-refresh.test.ts` runs
+the real client against a fake transport. On the old code all six cases were
+still pending after 1 s; the first refused refresh left the shared refresh
+promise pending for good, so every later request waited on it too.
+**Fix:** `NO_REFRESH` (login, refresh, logout, setup) never triggers a
+refresh; `refreshSession()` is one shared refresh that always settles and is
+cleared when it does; a refused refresh rejects with the original 401. With
+issue 100.
+**After:** the six cases pass (wrong password rejected with no refresh call;
+signed out rejected after one refused refresh; expired session refreshed once
+and replayed; one refresh for concurrent 401s; a second 401 after a refresh
+gives up; a later request may refresh again), plus three for 100. The live
+pass now runs `live-signin.spec.ts` before the walk: signed out, `/` lands on
+the sign-in form; a wrong password shows "Invalid username or password" and
+the button is enabled again (CI job "E2E: sync, storage, every page").
 
 ### 2. Changing a pool's mount options can make the machine unbootable
 Backend + agent · critical · verified · **open**
@@ -541,7 +556,14 @@ described above.
     `(api as any)` check. Reported, medium.
 100. **Login error codes don't match nosd** (`setup.incomplete` vs
      `setup.required`; 423 never sent; `retryAfterSec` not parsed). With 1.
-     Reported, medium.
+     **Fixed** with 1. Before: confirmed in `Login.tsx`/`auth.tsx` against
+     `routes_auth.go` (nosd sends `setup.required` 403, `auth.totp.required` /
+     `auth.totp.invalid` 401, 429 with `Retry-After`, and a locked account as a
+     plain 401). Fix: the client reads `Retry-After` into `retryAfterSec`;
+     Login and auth match `setup.required` and the TOTP codes by code, not by
+     message text; a wrong two-factor code says so; the dead 423 branches are
+     gone. After: three tests in `nos-client-refresh.test.ts`. (The 429 body
+     itself is malformed JSON in nosd: issue 5.)
 101. **Four API client layers**, 13 unused `http.*` groups, `NOS_ENDPOINTS`
      unused, six unused dashboard hooks (two with wrong shapes). One client.
      Reported, medium.

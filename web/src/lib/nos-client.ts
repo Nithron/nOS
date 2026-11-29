@@ -6,6 +6,7 @@ export type ApiError = {
   details?: unknown;         // optional structured data
   status?: number;           // HTTP status
   requestId?: string;        // from server logs if present
+  retryAfterSec?: number;    // 429: seconds until another attempt is allowed
 };
 
 // Backward compatibility type exports
@@ -48,7 +49,31 @@ function readCookie(name: string): string | null {
   return m ? decodeURIComponent(m[2]) : null;
 }
 
+// Calls whose 401 is final: a wrong password, a refused refresh, setup.
+const NO_REFRESH: readonly string[] = ['/v1/auth/login', '/v1/auth/refresh', '/v1/auth/logout', '/v1/setup/'];
+
+// One refresh shared by every request that got a 401 meanwhile. It always
+// settles, and is cleared when it does, so a later 401 may try again.
 let refreshing: Promise<void> | null = null;
+function refreshSession(): Promise<void> {
+  if (!refreshing) {
+    refreshing = client
+      .post('/v1/auth/refresh', {})
+      .then(() => undefined)
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+}
+
+// The error the API layer throws (status, code, retry-after).
+function toAPIError(err: ApiError): APIError {
+  const apiErr = new APIError(err.message, err.status);
+  apiErr.code = err.code;
+  if (err.retryAfterSec) apiErr.retryAfterSec = err.retryAfterSec;
+  return apiErr;
+}
 
 // Relaxed path validation to support various API patterns
 const ALLOWED_PATH_PREFIXES = [
@@ -103,7 +128,10 @@ function toApiError(err: any): ApiError {
     const code = (body?.code as string) || (status === 401 ? 'Unauthorized' : status === 429 ? 'RateLimited' : 'HttpError');
     const message = (typeof body?.message === 'string' ? body.message : text ?? ae.message) || 'Request failed';
     const requestId = ae.response?.headers?.['x-request-id'];
-    return { code, message, details: body?.details ?? data, status, requestId };
+    // nosd sends the wait before another sign-in attempt in Retry-After.
+    const retryAfter = Number(ae.response?.headers?.['retry-after']);
+    const retryAfterSec = status === 429 && retryAfter > 0 ? Math.ceil(retryAfter) : undefined;
+    return { code, message, details: body?.details ?? data, status, requestId, retryAfterSec };
   }
   return { code: 'UnknownError', message: err?.message || 'Unknown error' };
 }
@@ -141,22 +169,20 @@ client.interceptors.response.use(
   async (error) => {
     const err = toApiError(error);
     const original = error?.config;
-    if (err.status === 401 && !original?._retry) {
-      if (!refreshing) {
-        refreshing = (async () => {
-          try { await client.post('/v1/auth/refresh', {}); }
-          finally { refreshing = null; }
-        })();
-      }
-      await refreshing;
+    // An expired session is refreshed once and the request replayed. Not for
+    // the sign-in and refresh calls themselves: their 401 is the answer (a
+    // wrong password, no session), and refreshing for the refresh call would
+    // wait on itself.
+    if (err.status === 401 && original && !original._retry && !NO_REFRESH.some((p) => (original.url || '').startsWith(p))) {
       original._retry = true;
+      try {
+        await refreshSession();
+      } catch {
+        return Promise.reject(toAPIError(err));
+      }
       return client(original);
     }
-    // For backward compatibility, throw APIError instances
-    const apiErr = new APIError(err.message, err.status);
-    apiErr.code = err.code;
-    if ((err as any).retryAfterSec) apiErr.retryAfterSec = (err as any).retryAfterSec;
-    return Promise.reject(apiErr);
+    return Promise.reject(toAPIError(err));
   }
 );
 

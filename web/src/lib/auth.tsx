@@ -119,14 +119,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } catch (err) {
       if (err instanceof APIError) {
         if (err.status === 401) {
-          // Check if it's a TOTP requirement
-          if (err.message?.toLowerCase().includes('code required') || 
-              err.message?.toLowerCase().includes('totp')) {
+          // The account has two-factor sign-in: ask for the code.
+          if (err.code === 'auth.totp.required') {
             throw new Error('code_required')
           }
           setError('Invalid username or password')
-        } else if (err.status === 423) {
-          setError('Account temporarily locked')
         } else if (err.status === 429) {
           const retryMsg = err.retryAfterSec 
             ? `Too many attempts. Try again in ${err.retryAfterSec}s`
