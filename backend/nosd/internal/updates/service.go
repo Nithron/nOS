@@ -161,9 +161,8 @@ var dpkgVersion = func(pkg string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// Channel is the release channel the admin chose (stable by default). nOS
-// has no package repository of its own yet, so it is recorded for when it
-// does; it doesn't change the apt sources.
+// Channel is the release channel the admin chose (stable by default): the
+// suite of nOS's APT repository the system updates from.
 func (s *Service) Channel() Channel {
 	b, err := os.ReadFile(s.channelFile)
 	if err == nil && Channel(strings.TrimSpace(string(b))) == ChannelBeta {
@@ -172,10 +171,18 @@ func (s *Service) Channel() Channel {
 	return ChannelStable
 }
 
-// SetChannel records the channel.
-func (s *Service) SetChannel(c Channel) error {
+// ErrInvalidChannel is returned for a channel other than stable or beta.
+var ErrInvalidChannel = errors.New("channel must be stable or beta")
+
+// SetChannel points the nOS APT source at the channel's suite (through
+// nos-agent), then records the channel. A system without the nOS source
+// (installed another way) only records it.
+func (s *Service) SetChannel(ctx context.Context, c Channel) error {
 	if c != ChannelStable && c != ChannelBeta {
-		return fmt.Errorf("channel must be stable or beta")
+		return ErrInvalidChannel
+	}
+	if err := s.agent.PostJSON(ctx, "/v1/updates/channel", map[string]any{"channel": c}, nil); err != nil {
+		return fmt.Errorf("could not switch the package source: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Dir(s.channelFile), 0o750); err != nil {
 		return err

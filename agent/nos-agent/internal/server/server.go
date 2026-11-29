@@ -113,6 +113,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/updates/revert", handleUpdatesRevert)
 	mux.HandleFunc("/v1/updates/revert/status", handleUpdatesRevertStatus)
 	mux.HandleFunc("/v1/updates/health", handleUpdatesHealth)
+	mux.HandleFunc("/v1/updates/channel", handleUpdatesChannel)
 	mux.HandleFunc("/v1/snapshot/prune", handleSnapshotPrune)
 	mux.HandleFunc("/v1/storage/lsblk", handleStorageLsblk)
 	mux.HandleFunc("/v1/smart", handleSmartSummary)
