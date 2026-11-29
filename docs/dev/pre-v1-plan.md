@@ -125,7 +125,7 @@ install test installs an app before the update and checks it still runs and
 is enabled after the update and after the rollback.
 
 ### 4. The network API has no admin check
-Backend · critical · verified · **open**
+Backend · critical · verified · **fixed** (branch `revision/issue-4-admin-routes`)
 `routes_settings.go:39` mounts `/api/v1/net/*` behind sign-in and CSRF only:
 firewall plan/apply/confirm/rollback, WireGuard enable and peers, HTTPS
 configuration, the remote-access wizard. Any signed-in user can add a
@@ -135,6 +135,27 @@ reveal keys). Add a route-table test that walks every registered route and
 fails if a mutating route doesn't require admin (an explicit allowlist for the
 few that legitimately don't, e.g. own password, own sessions). This test also
 guards issues 10, 11, 15 and 26.
+**Before (2026-11-30):** the new route walk
+(`routes_admin_test.go`, `TestChangingRoutesNeedAnAdmin`) signs in a user who
+isn't an administrator and calls every POST, PUT, PATCH and DELETE under
+`/api/v1` found by walking the router. On the old code 40 routes answered
+something other than 403, all 13 `/net` routes among them (firewall apply and
+rollback, WireGuard enable/disable and peers, HTTPS configure, the wizard).
+**Fix:** `/api/v1/net` is mounted behind `adminRequired`, reads included (the
+WireGuard and HTTPS state carries keys and configuration).
+**Decisions:** every other route the walk found is now accounted for in the
+test, so a new unprotected route fails it:
+- `userMayCall`, each with its reason: the user's own sign-in, sessions,
+  password and two-factor; first-boot setup (setup token); the metrics query
+  (a read sent as POST); NithronSync's device, config, state, file, conflict,
+  shared-folder and invite routes (scoped to the caller by `syncAuth`, checked
+  per device and per share).
+- `openIssues`, each removed by its issue's fix: the schedules stand-in (11),
+  the SMART scan stub (13), the encryption placeholder (15), agent
+  registration (41).
+**After:** the walk passes; `TestNetworkAPIIsForAdministrators` checks a user
+gets 403 on the `/net` reads too and an administrator gets through; all nosd
+tests pass.
 
 ### 5. Five wrong passwords from anyone lock everyone out
 Backend + packaging · high · verified · **open**
@@ -250,6 +271,7 @@ check, unsynchronised slice, nothing persisted) over the real handlers
 registered in `routes_storage.go:121-122`. **Fix:** remove the mock; the real
 handlers serve `/api/v1/schedules`; the Settings → Schedules page uses their
 shape. Combined with 33 (drop-ins without reset or daemon-reload).
+The route walk lists its routes in `openIssues`; the fix removes them.
 
 ### 12. Backup restores fail (btrfs rollback)
 Agent · high · reported · **open**
@@ -270,6 +292,7 @@ Web + backend · high · reported · **open**
 SMART fields and metrics are always empty. `POST /health/smart/scan` says
 "started" and does nothing. **Fix:** all SMART reads and tests through the agent;
 the UI starts a real test and shows its progress and result (feature F-2).
+The route walk lists its routes in `openIssues`; the fix removes them.
 
 ### 14. Live app logs never stream; dashboard and Updates break after a stream error
 Web · high · reported · **open**
@@ -292,6 +315,7 @@ unsynchronised state; no rate limit on unlock; no admin check.
 `SyncEncryption.tsx:228-230` and `docs/sync/security.md:120-124` promise
 client-side encryption. **Per D-3 and D-7:** hide the page and correct the docs
 now; build real client-side encryption (feature F-1), then bring them back.
+The route walk lists its routes in `openIssues`; the fix removes them.
 
 ### 16. About 5,000 lines of dead or duplicate code in nosd
 Backend · medium · reported · **open**
@@ -417,7 +441,7 @@ described above.
 40. **Username timing leak**: unknown users get 401 without hashing. Hash a
     dummy password. Reported, low.
 41. **Agent registration** on by default, unauthenticated, writes a file nothing
-    reads. Remove. Reported, low.
+    reads. Remove (and its line in the route walk's `openIssues`). Reported, low.
 42. **Last-admin check race** (`users_handler.go:280`). Check and change under
     one lock in the store. Reported, low.
 43. **SMART proxy query not escaped; agent socket path hard-coded** in three
@@ -627,6 +651,12 @@ described above.
 117. **npm audit**: `image-size` (high, DoS) and the React Native CLI chain (6
      low), all build tooling. Update with the next React Native upgrade.
      Measured, low.
+
+### Found while fixing
+
+118. **Renaming a sync device that doesn't exist answered 200 with `null`**
+     (`UpdateDevice`, found by the route walk in 4). **Fixed** with 4: 404 when
+     the device isn't found, 403 when it isn't the caller's.
 
 ---
 
