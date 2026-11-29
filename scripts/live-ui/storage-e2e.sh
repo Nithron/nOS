@@ -5,7 +5,7 @@
 # checks the pool on the system (mount, profile, subvolumes, /etc/fstab),
 # changes its mount options (fstab line and remount),
 # takes and lists a snapshot, scrubs it, refuses a device that is in use,
-# and destroys the pool again.
+# destroys the pool again, and imports an existing btrfs filesystem.
 #
 #   scripts/live-ui/storage-e2e.sh <nosd base URL> <container> <user> <password>
 #
@@ -32,7 +32,7 @@ fail() {
 	exit 1
 }
 cleanup() {
-	in_box "umount $MOUNT 2>/dev/null; true" >/dev/null 2>&1 || true
+	in_box "umount $MOUNT 2>/dev/null; umount /srv/pool/e2eimport 2>/dev/null; sed -i '\\| /srv/pool/e2eimport |d' /etc/fstab; true" >/dev/null 2>&1 || true
 	for dev in "${LOOPS[@]}"; do
 		in_box "losetup -d $dev" >/dev/null 2>&1 || true
 	done
@@ -151,5 +151,29 @@ for dev in "${LOOPS[@]}"; do
 done
 api GET /api/v1/pools | jq -e --arg m "$MOUNT" 'all(.[]; .mount != $m)' >/dev/null || fail "the destroyed pool is still listed"
 log "ok: unmounted, out of fstab, disks wiped"
+
+# Import: an existing btrfs filesystem (made here on the first disk, as one
+# brought from another machine) becomes a pool through nos-agent's one
+# operation: mounted nosuid,nodev, the pool subvolumes made, and the fstab
+# line added only once the mount worked. (It used to write the fstab line
+# first, ignore every error, and the agent refused the subvolumes.)
+IMPORT_MOUNT=/srv/pool/e2eimport
+log "importing an existing btrfs filesystem"
+in_box "mkfs.btrfs -q -f -L e2eimport ${LOOPS[0]}" >/dev/null || fail "mkfs for the import"
+import_uuid="$(in_box "blkid -s UUID -o value ${LOOPS[0]}")"
+code="$(api_status POST /api/v1/pools/import "$(jq -nc --arg u "$import_uuid" --arg m "$IMPORT_MOUNT" '{uuid:$u, mountpoint:$m, mountOptions:"noatime,compress=zstd:3"}')")"
+[ "$code" = 200 ] || fail "import: $code $(cat "$API_BODY_FILE")"
+[ "$(in_box "findmnt -no FSTYPE $IMPORT_MOUNT")" = btrfs ] || fail "the imported pool isn't mounted"
+opts="$(in_box "findmnt -no OPTIONS $IMPORT_MOUNT")"
+for o in nosuid nodev; do grep -q "\(^\|,\)$o\(,\|$\)" <<<"$opts" || fail "imported without $o: $opts"; done
+for sv in data snaps apps; do
+	in_box "btrfs subvolume show $IMPORT_MOUNT/$sv" >/dev/null || fail "the import made no subvolume $sv"
+done
+line="$(in_box "grep ' $IMPORT_MOUNT ' /etc/fstab")" || fail "no fstab line for the import"
+[ "$line" = "UUID=$import_uuid $IMPORT_MOUNT btrfs noatime,compress=zstd:3,nosuid,nodev,nofail 0 0" ] || fail "import fstab line: $line"
+code="$(api_status POST /api/v1/pools/import "$(jq -nc --arg u "$import_uuid" '{uuid:$u, mountpoint:"/srv/pool/again"}')")"
+[ "$code" = 502 ] || fail "importing the same pool twice answered $code"
+in_box "umount $IMPORT_MOUNT && sed -i '\\| $IMPORT_MOUNT |d' /etc/fstab && wipefs -qa ${LOOPS[0]}" || fail "cleaning up the import"
+log "ok: imported: $line"
 
 log "passed"
