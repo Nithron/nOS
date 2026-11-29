@@ -4,27 +4,27 @@ set -e
 # nOS Apps Runtime pre-removal script
 
 case "$1" in
-    remove|upgrade|deconfigure)
-        # Stop all running apps
+    remove|deconfigure)
+        # The package is going away: stop the apps and take them out of
+        # the boot. (Not on upgrade: an nOS update must leave the apps
+        # running and enabled. App data in /srv/apps is never touched,
+        # and Docker itself stays.)
         if systemctl is-active --quiet nos-apps.target; then
             echo "Stopping all nOS apps..."
             systemctl stop nos-apps.target || true
         fi
-        
-        # Stop individual app services
-        for service in $(systemctl list-units --all --no-legend 'nos-app@*.service' | awk '{print $1}'); do
+        # --plain: no bullet before failed units, so the first field is
+        # always the unit name.
+        for service in $(systemctl list-units --all --no-legend --plain 'nos-app@*.service' | awk '{print $1}'); do
             echo "Stopping $service..."
             systemctl stop "$service" || true
             systemctl disable "$service" || true
         done
-        
-        # Note: We don't remove Docker or stop docker.service as other services may depend on it
-        # We also don't remove app data in /srv/apps to preserve user data
         ;;
-        
-    failed-upgrade)
+
+    upgrade|failed-upgrade)
         ;;
-        
+
     *)
         echo "prerm called with unknown argument: $1" >&2
         exit 1

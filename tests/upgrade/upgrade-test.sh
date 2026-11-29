@@ -7,7 +7,8 @@
 #
 #   tests/upgrade/upgrade-test.sh <base URL> <setup token> <new nosd version>
 #
-# Checks: a new install is on the stable channel, which doesn't offer the
+# Checks: an installed app keeps running through the update and the
+# rollback; a new install is on the stable channel, which doesn't offer the
 # new nosd; switching to beta (through the API, which switches the nOS APT
 # source's suite) offers it; applying it saves /etc/nos
 # and keeps the installed nosd's .deb first, installs it, and passes the
@@ -64,6 +65,28 @@ wait_progress() {
 
 make_share before-update || fail "share before the update"
 
+# app_state: the whoami app's status ("running", "stopped", ...).
+app_state() { api GET /api/v1/apps/whoami 2>/dev/null | jq -r '.status // empty' || true; }
+# wait_app_running <when>: the app runs (it may take a moment after nosd
+# or Docker restarts).
+wait_app_running() {
+	local state=""
+	for _ in $(seq 1 40); do
+		state="$(app_state)"
+		[ "$state" = running ] && return 0
+		sleep 3
+	done
+	fail "the app is '$state' $1, want running"
+}
+
+# An installed app must keep running through an update and a rollback of
+# nos-apps-runtime (its prerm used to stop and disable every app on upgrade).
+log "installing the whoami app"
+status="$(api_status POST /api/v1/apps/install '{"id":"whoami","params":{"WHOAMI_PORT":"8080","WHOAMI_NAME":"nOS update test"}}')"
+case "$status" in 2??) ;; *) fail "app install answered $status: $(cat "$API_BODY_FILE")" ;; esac
+wait_app_running "after the install"
+log "ok: the app runs"
+
 # offered_nosd: the nosd version an update check offers (empty for none).
 offered_nosd() {
 	local status
@@ -87,7 +110,7 @@ offered="$(offered_nosd)"
 log "ok: nosd $NEXT is offered on beta"
 
 log "applying the update"
-api POST /api/v1/updates/apply '{"packages":["nosd"]}' >/dev/null || fail "update apply"
+api POST /api/v1/updates/apply '{"packages":["nosd","nos-apps-runtime"]}' >/dev/null || fail "update apply"
 progress="$(wait_progress success failed rolled_back)"
 [ "$(jq -r .state <<<"$progress")" = success ] || fail "update ended $(jq -r .state <<<"$progress"): $(jq -c '{message,error,logs:[.logs[-12:][]?.message]}' <<<"$progress")"
 snapshot="$(jq -r '.snapshot_id // empty' <<<"$progress")"
@@ -99,8 +122,10 @@ check="$(api POST /api/v1/updates/check)" || fail "update check after the update
 	fail "nosd is still offered after the update: $(jq -c . <<<"$check")"
 log "ok: nosd $NEXT is installed"
 kept="$(api GET /api/v1/updates/snapshots | jq -r --arg s "$snapshot" '.snapshots[] | select(.id == $s) | .description')"
-case "$kept" in *"previous versions of 1 are kept"*) ;; *) fail "the snapshot does not keep the previous nosd: '$kept'" ;; esac
-log "ok: the previous nosd is kept"
+case "$kept" in *"previous versions of 2 are kept"*) ;; *) fail "the snapshot does not keep the previous nosd and nos-apps-runtime: '$kept'" ;; esac
+log "ok: the previous nosd and nos-apps-runtime are kept"
+wait_app_running "after the update"
+log "ok: the app still runs after the update"
 
 make_share after-update || fail "share after the update"
 [ "$(share_names)" = "after-update before-update" ] || fail "shares before the rollback: $(share_names)"
@@ -132,5 +157,7 @@ check="$(api POST /api/v1/updates/check)" || fail "update check after the rollba
 offered="$(jq -r '.latest_version.packages[]? | select(.name == "nosd") | .new_version' <<<"$check")"
 [ "$offered" = "$NEXT" ] || fail "after the rollback the check offers nosd '${offered:-nothing}', want $NEXT again: $(jq -c . <<<"$check")"
 log "ok: the nosd from before the update is installed again"
+wait_app_running "after the rollback"
+log "ok: the app still runs after the rollback"
 
 log "passed"

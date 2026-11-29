@@ -74,7 +74,7 @@ remount isn't possible. Tests in the agent (fstab rewrite) and the storage E2E
 (change options on the RAID1 pool, check fstab and the mount).
 
 ### 3. Every nOS update stops and disables all installed apps
-Packaging · critical · verified · **open**
+Packaging · critical · verified · **fixed** (branch `revision/issue-3-apps-upgrade`)
 `packaging/deb/nos-apps-runtime/debian/prerm` runs for `upgrade` too and calls
 `systemctl stop` and `systemctl disable` on every `nos-app@*` unit; nothing
 re-enables them. Also `awk '{print $1}'` returns "●" for failed units.
@@ -82,6 +82,21 @@ re-enables them. Also `awk '{print $1}'` returns "●" for failed units.
 restart the ones that were running, recorded before). Test: the ISO
 install test installs an app before the update and checks it still runs and
 is enabled after the update and after the rollback.
+**Before (2026-11-30):** `tests/packaging/apps-runtime-scripts-test.sh` runs
+the real prerm with a stand-in `systemctl` that records its calls. On the old
+script, `prerm upgrade` stopped `nos-apps.target` and stopped and disabled
+every `nos-app@` unit, and the failed unit came through as "●" (so `remove`
+missed it too).
+**Fix:** prerm stops and disables apps only on `remove` and `deconfigure`;
+`upgrade` and `failed-upgrade` leave them alone; `list-units --plain` so the
+first field is always the unit name.
+**After:** the script test passes (update and failed update: no calls;
+remove: stops the target and stops and disables both units) and runs in CI's
+test job. The ISO install test now installs the whoami app before the update,
+the test repository carries a newer nos-apps-runtime too (so the update runs
+its maintainer scripts), the update applies nosd and nos-apps-runtime (both
+previous versions kept), and the app must still be running after the update
+and after the rollback.
 
 ### 4. The network API has no admin check
 Backend · critical · verified · **open**
