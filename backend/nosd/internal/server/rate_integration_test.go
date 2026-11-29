@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	pwhash "nos/backend/nosd/internal/auth/hash"
+	userstore "nos/backend/nosd/internal/auth/store"
 	"nos/backend/nosd/internal/config"
 )
 
@@ -69,9 +71,20 @@ func TestOTPAndLoginRateLimitIntegration(t *testing.T) {
 		}
 	}
 
-	// Login limit by IP and user: exercise IP path easily by no username (but login path requires body)
-	// We won't perform full login; just ensure limiter check path returns 429 when triggered.
-	// For this repository, login performs multiple checks; here we can call it with invalid body to just pass the limiter.
+	// Login: only failed sign-ins count, so an administrator must exist
+	// (before setup, sign-in answers "setup required", which isn't a guess).
+	// Two failures for bob from this client, then the third is limited.
+	h, err := pwhash.HashPassword("Correct-Horse-9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	us, err := userstore.New(usersPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := us.UpsertUser(userstore.User{ID: "u-alice", Username: "alice", PasswordHash: h, Roles: []string{"admin"}}); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 2; i++ {
 		res := httptest.NewRecorder()
 		r.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"username":"bob","password":"x"}`)))

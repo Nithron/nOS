@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 	"golang.org/x/net/webdav"
 
+	"nos/backend/nosd/internal/config"
 	"nos/backend/nosd/internal/shares"
 	nosync "nos/backend/nosd/pkg/sync"
 )
@@ -60,10 +61,9 @@ func (h *WebDAVHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "A device token is required (as the password)", http.StatusUnauthorized)
 		return
 	}
-	ip := r.RemoteAddr
-	if i := strings.LastIndex(ip, ":"); i >= 0 {
-		ip = ip[:i]
-	}
+	// The client's address as the local proxy saw it (r.RemoteAddr is
+	// always Caddy's loopback address).
+	ip := clientIP(r, config.Config{})
 	device, err := h.deviceMgr.ValidateDeviceToken(token, ip, r.Header.Get("User-Agent"))
 	if err != nil {
 		h.logger.Warn().Err(err).Str("share_id", shareID).Msg("WebDAV auth failed")
