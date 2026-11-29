@@ -57,7 +57,7 @@ password, signed-out start, expired session refreshed once, refresh refused.
 Extend the live walk with a wrong-password sign-in.
 
 ### 2. Changing a pool's mount options can make the machine unbootable
-Backend + agent · critical · verified · **open**
+Backend + agent · critical · verified · **fixed** (branch `revision/issue-2-pool-options`)
 `backend/nosd/internal/server/pools_options.go:210-274` sends
 `mount -o remount,<opts> <mount>`; the agent's `/v1/run` allowlist
 (`agent/nos-agent/internal/server/run.go:137`) only accepts
@@ -72,6 +72,32 @@ UUID (atomically, keeping `nofail`), and remounts with
 `mount -o remount,<opts>`; nosd reports "applies at next mount" honestly when a
 remount isn't possible. Tests in the agent (fstab rewrite) and the storage E2E
 (change options on the RAID1 pool, check fstab and the mount).
+**Before (2026-11-29):** a test against the agent's `/v1/run` check confirmed
+that `mount -o remount,compress=zstd:3,noatime /mnt/pool` is refused, so every
+change took the fallback that writes `UUID=<uuid>`. nosd's only test of this
+path asserted nothing.
+**Fix:** nos-agent `/v1/pools/options` (`pools_options.go`): validates the
+mount point (a pool path below /srv or /mnt) and the options (an allowlist:
+atime, ssd, discard, autodefrag, zstd compression 1–15; nothing like suid, dev
+or subvol), rewrites only the line whose mount point matches (atomically, the
+UUID and the rest of the line kept), always with `nosuid,nodev,nofail`, then
+remounts with the same options and says whether it could. nosd calls it, and
+records the options only after it succeeds (502 with the agent's reason
+otherwise); `rebootRequired` and a `note` tell the page whether the options
+apply now or at the next mount.
+**Decision:** `nosuid,nodev` are kept on every pool line by the agent, not
+left to the request: the first live run of this fix showed that the options
+change dropped them (pool create adds them).
+**After:** agent tests (only that pool's line changes, the remount command,
+not mounted / remount failing keep a bootable line, nine refused requests
+change nothing); nosd handler tests (applied through the agent, not remounted,
+agent failure records nothing, bad options never reach the agent); the
+storage end-to-end pass on a real RAID1 pool in the live container: the line
+becomes `UUID=<real> /srv/pool/e2epool btrfs compress=zstd:6,noatime,nosuid,nodev,nofail 0 0`,
+the other fstab lines are unchanged, the mount has `compress=zstd:6`,
+`nosuid` and `nodev`, and `suid` is refused. (The live test also reads
+`losetup -f` robustly now: on a host with few loop nodes it prints
+`/dev/loopN (lost)`.)
 
 ### 3. Every nOS update stops and disables all installed apps
 Packaging · critical · verified · **open**

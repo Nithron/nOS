@@ -3,6 +3,7 @@
 # first-boot setup): nosd and nos-agent create a RAID1 pool on two fresh
 # loop devices through the API, as the web interface does, then the test
 # checks the pool on the system (mount, profile, subvolumes, /etc/fstab),
+# changes its mount options (fstab line and remount),
 # takes and lists a snapshot, scrubs it, refuses a device that is in use,
 # and destroys the pool again.
 #
@@ -47,7 +48,7 @@ log "two empty disks (loop devices)"
 for i in 1 2; do
 	# A privileged container sees the host's /dev as it was at start: make
 	# the next loop device's node if it is new.
-	dev="$(in_box "truncate -s 512M /var/lib/e2e-$i.img && d=\$(losetup -f) && { [ -e \$d ] || mknod \$d b 7 \${d#/dev/loop}; } && losetup \$d /var/lib/e2e-$i.img && echo \$d")" || fail "losetup"
+	dev="$(in_box "truncate -s 512M /var/lib/e2e-$i.img && d=\$(losetup -f | cut -d' ' -f1) && { [ -e \$d ] || mknod \$d b 7 \${d#/dev/loop}; } && losetup \$d /var/lib/e2e-$i.img && echo \$d")" || fail "losetup"
 	LOOPS+=("$dev")
 	# run.sh detaches whatever is listed here if this script dies first
 	in_box "echo $dev >> /run/live-ui-loop"
@@ -95,6 +96,26 @@ pools="$(api GET /api/v1/pools)"
 jq -e --arg m "$MOUNT" 'any(.[]; .mount == $m)' <<<"$pools" >/dev/null || fail "GET /pools lacks $MOUNT: $pools"
 log "ok: the pool is listed"
 
+# Mount options: nos-agent rewrites this pool's fstab line (UUID and nofail
+# kept, the other lines untouched) and remounts it. This used to replace the
+# line with a literal "UUID=<uuid>" line, so the next boot lost the pool.
+log "changing the mount options"
+pool_id="$(jq -r --arg m "$MOUNT" '.[] | select(.mount == $m) | .id' <<<"$pools")"
+others_before="$(in_box "grep -v ' $MOUNT ' /etc/fstab")"
+code="$(api_status POST "/api/v1/pools/$pool_id/mount-options" '{"mountOptions":"compress=zstd:6,noatime"}')"
+[ "$code" = 200 ] || fail "mount-options: $code $(cat "$API_BODY_FILE")"
+jq -e '.rebootRequired == false' "$API_BODY_FILE" >/dev/null || fail "not applied at once: $(cat "$API_BODY_FILE")"
+line="$(in_box "grep ' $MOUNT ' /etc/fstab")" || fail "the fstab line for $MOUNT is gone"
+[ "$line" = "UUID=$uuid $MOUNT btrfs compress=zstd:6,noatime,nosuid,nodev,nofail 0 0" ] || fail "fstab line after the change: $line"
+[ "$(in_box "grep -v ' $MOUNT ' /etc/fstab")" = "$others_before" ] || fail "other fstab lines changed"
+opts="$(in_box "findmnt -no OPTIONS $MOUNT")"
+for o in compress=zstd:6 nosuid nodev; do
+	grep -q "\(^\|,\)$o\(,\|$\)" <<<"$opts" || fail "remounted without $o: $opts"
+done
+code="$(api_status POST "/api/v1/pools/$pool_id/mount-options" '{"mountOptions":"noatime,suid"}')"
+[ "$code" = 400 ] || [ "$code" = 422 ] || fail "suid accepted: $code"
+log "ok: mount options applied: $line"
+
 log "snapshot of $MOUNT/data"
 code="$(api_status POST /api/v1/backup/snapshots/create "$(jq -nc --arg s "$MOUNT/data" '{subvolumes:[$s], tag:"e2e"}')")"
 [ "$code" -lt 300 ] || fail "snapshot create: $code $(cat "$API_BODY_FILE")"
@@ -119,7 +140,6 @@ jq -e '.status == "finished" and ((.errors // 0) == 0)' <<<"$scrub" >/dev/null |
 log "ok: scrub finished without errors"
 
 log "destroying $POOL"
-pool_id="$(jq -r --arg m "$MOUNT" '.[] | select(.mount == $m) | .id' <<<"$pools")"
 code="$(api_status POST "/api/v1/pools/$pool_id/plan-destroy" '{"wipe":true,"force":true}')"
 [ "$code" = 200 ] || fail "plan-destroy: $code $(cat "$API_BODY_FILE")"
 code="$(api_status POST "/api/v1/pools/$pool_id/apply-destroy" '{"confirm":"DESTROY","wipe":true,"force":true}')"

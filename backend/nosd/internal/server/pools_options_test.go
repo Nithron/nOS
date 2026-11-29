@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,8 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"nos/backend/nosd/internal/config"
 )
@@ -91,20 +95,85 @@ func TestValidateMountOptions_RejectsBad(t *testing.T) {
 	}
 }
 
-func TestPoolOptionsPost_RemountFailRequiresReboot(t *testing.T) {
-	// Override remountFunc to simulate failure
-	old := remountFunc
-	remountFunc = func(r *http.Request, mount string, opts string) error { return fmt.Errorf("busy") }
-	defer func() { remountFunc = old }()
-
-	r := NewRouter(config.FromEnv())
-	b := []byte(`{"mountOptions":"compress=zstd:3,noatime"}`)
-	const encoded = "/api/v1/pools/%2Fmnt%2Fpool/options"
-	const method = http.MethodPost
-	req := httptest.NewRequest(method, encoded, bytes.NewReader(b))
+// postPoolOptions calls the handler for pool id with body, the agent
+// replaced by agent (nil: the agent must not be called).
+func postPoolOptions(t *testing.T, cfg config.Config, id, body string, agent func(mount, opts string) (poolOptionsReply, error)) *httptest.ResponseRecorder {
+	t.Helper()
+	old := applyPoolOptions
+	applyPoolOptions = func(_ *http.Request, _ config.Config, mount, opts string) (poolOptionsReply, error) {
+		if agent == nil {
+			t.Fatalf("the agent was asked to apply %q to %s", opts, mount)
+		}
+		return agent(mount, opts)
+	}
+	t.Cleanup(func() { applyPoolOptions = old })
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("id", id)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/pools/x/options", strings.NewReader(body))
+	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-	// status can be 200 or 404 depending on other guards; focus on behavior
+	handlePoolOptionsPost(cfg)(w, req)
+	return w
+}
+
+func TestPoolOptionsPostAppliesThroughTheAgent(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.EtcDir = t.TempDir()
+	var gotMount, gotOpts string
+	w := postPoolOptions(t, cfg, "/mnt/pool", `{"mountOptions":"compress=zstd:3,noatime"}`, func(mount, opts string) (poolOptionsReply, error) {
+		gotMount, gotOpts = mount, opts
+		return poolOptionsReply{Remounted: true, Fstab: "UUID=2222 /mnt/pool btrfs compress=zstd:3,noatime,nofail 0 0"}, nil
+	})
+	if w.Code != http.StatusOK || gotMount != "/mnt/pool" || gotOpts != "compress=zstd:3,noatime" {
+		t.Fatalf("status %d, agent got %q %q: %s", w.Code, gotMount, gotOpts, w.Body)
+	}
+	var resp map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp["rebootRequired"] != false {
+		t.Fatalf("remounted, but rebootRequired: %v", resp)
+	}
+	st, _ := loadPoolOptions(cfg)
+	if len(st.Records) != 1 || st.Records[0].MountOptions != "compress=zstd:3,noatime" {
+		t.Fatalf("recorded %+v", st.Records)
+	}
+}
+
+func TestPoolOptionsPostNotRemounted(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.EtcDir = t.TempDir()
+	w := postPoolOptions(t, cfg, "/mnt/pool", `{"mountOptions":"noatime"}`, func(string, string) (poolOptionsReply, error) {
+		return poolOptionsReply{Remounted: false, RemountNote: "remount failed, the options apply at the next mount: busy"}, nil
+	})
+	var resp map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if w.Code != http.StatusOK || resp["rebootRequired"] != true || !strings.Contains(fmt.Sprint(resp["note"]), "next mount") {
+		t.Fatalf("status %d: %v", w.Code, resp)
+	}
+}
+
+func TestPoolOptionsPostAgentFailureChangesNothing(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.EtcDir = t.TempDir()
+	w := postPoolOptions(t, cfg, "/mnt/pool", `{"mountOptions":"noatime"}`, func(string, string) (poolOptionsReply, error) {
+		return poolOptionsReply{}, fmt.Errorf("/etc/fstab has no btrfs line for /mnt/pool")
+	})
+	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "no btrfs line") {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	if st, _ := loadPoolOptions(cfg); len(st.Records) != 0 {
+		t.Fatalf("recorded options the agent didn't apply: %+v", st.Records)
+	}
+}
+
+func TestPoolOptionsPostRefusesBadOptionsBeforeTheAgent(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.EtcDir = t.TempDir()
+	for _, opts := range []string{"suid", "compress=lzo", "nodatacow", ""} {
+		w := postPoolOptions(t, cfg, "/mnt/pool", `{"mountOptions":"`+opts+`"}`, nil)
+		if w.Code != http.StatusBadRequest && w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%q: status %d", opts, w.Code)
+		}
+	}
 }
 
 // Regression: the pool device tx and pool destroy used to call the store save

@@ -73,6 +73,10 @@ const (
 	maxPoolDevices          = 16
 )
 
+// poolAlwaysOptions are on every pool's mount: data pools never need device
+// files or setuid programs.
+var poolAlwaysOptions = []string{"nosuid", "nodev"}
+
 // poolOpMu serialises pool operations: they read, check and rewrite
 // /etc/fstab and /etc/crypttab.
 var poolOpMu sync.Mutex
@@ -181,8 +185,7 @@ func (req *poolCreateRequest) validate() error {
 	if !mountOptionsRe.MatchString(req.MountOptions) {
 		return errors.New("mount options: letters, digits and = : , _ . + -")
 	}
-	// Data pools never need device files or setuid programs.
-	for _, o := range []string{"nosuid", "nodev"} {
+	for _, o := range poolAlwaysOptions {
 		if !strings.Contains(","+req.MountOptions+",", ","+o+",") {
 			req.MountOptions += "," + o
 		}
