@@ -331,3 +331,5 @@ The README overstates completion. Proposed re-baseline:
 Decided (2026-11-27): nOS's domain is **nos.nithron.com**: the documentation at `https://nos.nithron.com/docs/`, the APT repository at `https://nos.nithron.com/apt` (`docs/updates.md`, `docs-site/mkdocs.yml`, the mobile app's docs link). Company pages and contact addresses stay on nithron.com.
 
 Decided (2026-11-27): the ISO moves from bookworm (Debian 12, now in LTS) to trixie (Debian 13) after Phase 8, as its own step.
+
+Decided (2026-11-29): nOS's APT repository is served from the shared Nithron VPS (the website's server) at `https://nos.nithron.com/apt`, as plain files; CI signs it and uploads it on each published release (`deploy/nos.nithron.com/README.md`). Two suites: stable (releases) and beta (releases and pre-releases), chosen by the update channel. The installer adds the source; the `nos` package carries the archive key.

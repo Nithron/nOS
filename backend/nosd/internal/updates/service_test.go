@@ -393,12 +393,22 @@ func TestChannelAndPrune(t *testing.T) {
 	if s.Channel() != ChannelStable {
 		t.Fatal("default channel")
 	}
-	if err := s.SetChannel("nightly"); err == nil {
-		t.Fatal("unknown channel accepted")
+	ctx := context.Background()
+	if err := s.SetChannel(ctx, "nightly"); !errors.Is(err, ErrInvalidChannel) || agent.called("/v1/updates/channel") != 0 {
+		t.Fatalf("unknown channel: %v, calls %v", err, agent.calls)
 	}
-	if err := s.SetChannel(ChannelBeta); err != nil || s.Channel() != ChannelBeta {
+	if err := s.SetChannel(ctx, ChannelBeta); err != nil || s.Channel() != ChannelBeta {
 		t.Fatalf("set channel: %v", err)
 	}
+	if b, _ := json.Marshal(agent.bodies["/v1/updates/channel"]); string(b) != `{"channel":"beta"}` {
+		t.Fatalf("agent asked for %s", b)
+	}
+	// The package source didn't change, so the channel isn't recorded either.
+	agent.failOn = map[string]error{"/v1/updates/channel": errors.New("agent down")}
+	if err := s.SetChannel(ctx, ChannelStable); err == nil || s.Channel() != ChannelBeta {
+		t.Fatalf("agent failure: %v, channel %s", err, s.Channel())
+	}
+	agent.failOn = nil
 
 	for i := 0; i < 3; i++ {
 		_ = s.putRecord(Record{ID: string(rune('a' + i)), CreatedAt: time.Now().Add(time.Duration(i) * time.Minute), Reason: "update",

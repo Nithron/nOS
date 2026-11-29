@@ -129,12 +129,43 @@ Only one update or rollback runs at a time; starting a second one answers
 
 ## Channels and the package repository
 
-nOS records a release channel, **stable** (the default) or **beta**, in
-`/etc/nos/update/channel`. nOS does not have its own package repository yet,
-so the channel does not change where packages come from: updates come from the
-APT sources the system has. When the signed nOS repository at
-`https://nos.nithron.com/apt` is published, the channel will choose between
-its stable and beta suites.
+nOS's packages come from its own APT repository, `https://nos.nithron.com/apt`,
+signed with the nOS archive key (fingerprint
+`334B FF99 2242 4D14 F803  3611 D654 50EA 36B7 9960`). The installer adds it as
+`/etc/apt/sources.list.d/nos.sources`, next to Debian's sources, and the `nos`
+package installs the key as `/usr/share/keyrings/nos-archive-keyring.asc`. apt
+refuses packages from that repository unless their index is signed with that
+key.
+
+The repository has two suites, one per release channel:
+
+- **stable** (the default): releases.
+- **beta**: releases and pre-releases, so it gets each version first.
+
+The channel is chosen on the Updates page (or `POST /api/v1/updates/channel`).
+It sets the `Suites:` line of `nos.sources` and is recorded in
+`/etc/nos/update/channel`. Going back from beta to stable doesn't downgrade
+anything: the next stable version is offered once it is newer than what is
+installed.
+
+On a system installed another way, add the repository by hand:
+
+```bash
+sudo curl -fsSLo /usr/share/keyrings/nos-archive-keyring.asc https://nos.nithron.com/apt/nos-archive-keyring.asc
+gpg --show-keys /usr/share/keyrings/nos-archive-keyring.asc   # check the fingerprint above
+sudo tee /etc/apt/sources.list.d/nos.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://nos.nithron.com/apt
+Suites: stable
+Components: main
+Signed-By: /usr/share/keyrings/nos-archive-keyring.asc
+EOF
+```
+
+Publishing a release on GitHub publishes its packages to the repository
+(`packaging/apt-repo/publish.sh`): a pre-release to beta, a release to stable
+and beta. Each suite keeps the five newest versions of each package. How the
+server is set up: `deploy/nos.nithron.com/README.md`.
 
 ## Troubleshooting
 

@@ -112,6 +112,8 @@ export default function Updates() {
       queryClient.invalidateQueries({ queryKey: ['updates'] })
     },
     onError: (error: any) => {
+      // The package source didn't change: show the channel that is in use.
+      if (channelData) setSelectedChannel(channelData.channel)
       toast.error(error.message || 'Failed to change channel')
     },
   })

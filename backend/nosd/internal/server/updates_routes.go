@@ -35,8 +35,12 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 			Channel updates.Channel `json:"channel"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
-		if err := svc.SetChannel(body.Channel); err != nil {
-			httpx.WriteTypedError(w, http.StatusBadRequest, "updates.invalid_channel", err.Error(), 0)
+		if err := svc.SetChannel(r.Context(), body.Channel); err != nil {
+			if errors.Is(err, updates.ErrInvalidChannel) {
+				httpx.WriteTypedError(w, http.StatusBadRequest, "updates.invalid_channel", "The channel must be stable or beta", 0)
+				return
+			}
+			httpx.WriteTypedError(w, http.StatusBadGateway, "updates.channel_failed", "Could not change the channel: "+err.Error(), 0)
 			return
 		}
 		writeJSON(w, map[string]any{"status": "ok", "channel": body.Channel})
