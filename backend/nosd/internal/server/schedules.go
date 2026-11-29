@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -84,51 +85,41 @@ func handleSchedulesGet(cfg config.Config) http.HandlerFunc {
 	}
 }
 
-// POST /api/v1/schedules
+// POST /api/v1/schedules: nos-agent checks the calendars and puts them in
+// force (timer drop-ins, daemon-reload, timers restarted); only then are
+// they saved, so the page never shows a schedule that isn't the one running.
 func handleSchedulesPost(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var s Schedules
-		_ = json.NewDecoder(r.Body).Decode(&s)
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&s); err != nil {
+			httpx.WriteTypedError(w, http.StatusBadRequest, "schedules.invalid", "The schedules could not be read", 0)
+			return
+		}
+		s.SmartScan, s.BtrfsScrub = strings.TrimSpace(s.SmartScan), strings.TrimSpace(s.BtrfsScrub)
 		if !validOnCalendar(s.SmartScan) || !validOnCalendar(s.BtrfsScrub) {
-			httpx.WriteError(w, http.StatusBadRequest, "invalid schedule format")
+			httpx.WriteTypedError(w, http.StatusBadRequest, "schedules.invalid", "Each schedule is a systemd calendar expression, e.g. \"Sun 03:00\"", 0)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+		defer cancel()
+		err := agentclient.New(cfg.AgentSocket()).PostJSON(ctx, "/v1/schedules/apply",
+			map[string]string{"smart_scan": s.SmartScan, "btrfs_scrub": s.BtrfsScrub}, nil)
+		if err != nil {
+			httpx.WriteTypedError(w, http.StatusBadGateway, "schedules.apply_failed", "Could not apply the schedules: "+err.Error(), 0)
 			return
 		}
 		if err := saveSchedules(cfg, s); err != nil {
 			httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		// Write the timer drop-ins via the agent. A failure used to be ignored,
-		// so the UI said "saved" while the timers kept their old schedule.
-		client := agentclient.New(cfg.AgentSocket())
-		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-		defer cancel()
-		dropIns := []struct{ path, calendar string }{
-			{"/etc/systemd/system/nos-smart-scan.timer.d/override.conf", s.SmartScan},
-			{"/etc/systemd/system/nos-btrfs-scrub@.timer.d/override.conf", s.BtrfsScrub},
-		}
-		for _, d := range dropIns {
-			err := client.PostJSON(ctx, "/v1/fs/write", map[string]any{
-				"path":    d.path,
-				"content": "[Timer]\nOnCalendar=" + d.calendar + "\n",
-				"mode":    "0644", "owner": "root", "group": "root", "atomic": true,
-			}, nil)
-			if err != nil {
-				httpx.WriteTypedError(w, http.StatusBadGateway, "schedules.apply_failed", "Schedules were saved but could not be applied: "+err.Error(), 0)
-				return
-			}
-		}
-		writeJSON(w, map[string]any{"ok": true})
+		writeJSON(w, map[string]any{"ok": true, "smartScan": s.SmartScan, "btrfsScrub": s.BtrfsScrub})
 	}
 }
 
+// validOnCalendar: the characters of a systemd calendar expression (nos-agent
+// also asks systemd-analyze).
 func validOnCalendar(v string) bool {
-	// minimal: non-empty and no dangerous characters
-	t := strings.TrimSpace(v)
-	if t == "" {
-		return false
-	}
-	if strings.ContainsAny(t, "\x00\n\r") {
-		return false
-	}
-	return true
+	return calendarChars.MatchString(v)
 }
+
+var calendarChars = regexp.MustCompile(`^[A-Za-z0-9 *:,./~_+-]{1,100}$`)

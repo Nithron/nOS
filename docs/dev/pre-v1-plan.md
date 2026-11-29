@@ -180,7 +180,7 @@ a WebDAV DELETE, removing the server's real file.
 watcher events caused by its own writes (see 63). Tests on both sides.
 
 ### 7. A compromised nosd can become root through nos-agent (and Docker)
-Agent + packaging · critical · verified (fs/write, docker group) · **open**
+Agent + packaging · critical · verified (fs/write, docker group) · **in progress**
 The agent is the privilege boundary, but several endpoints accept far more
 than nosd needs:
 - `/v1/fs/write` writes any file as root except passwd/shadow/group (only
@@ -207,6 +207,19 @@ validated arguments; disk checks in the agent; agent state in a root-only
 `/var/lib/nos-agent`; Docker only through the agent (compose up/down/pull/logs
 for `nos-app-*` projects), `nos` removed from the `docker` group. Agent tests
 for each rejected input; the ISO and live tests for the paths that work.
+**Part 1, `/v1/fs/write` and `/v1/fs/mkdir` — fixed** (branch
+`revision/issue-7-agent-fs-write`, with 11 and 33).
+Before (2026-11-30): confirmed in `fs_write.go` (any absolute path but
+passwd/shadow/group, written as root, the `.tmp` file opened following
+symlinks, chown to any owner) and `fs_mkdir.go` (any folder but `/`, `/etc`,
+`/boot`, `/root`, any mode and owner). Their only callers: the schedules
+handler (two timer drop-ins) and pool import (the pool's mount point).
+Fix: `/v1/fs/write` is removed; `/v1/schedules/apply` writes only the two
+drop-ins (see 11 and 33); `/v1/fs/mkdir` makes only a pool mount point below
+/srv or /mnt, mode 0755, never through a symbolic link, no owner options; the
+chown helpers nothing uses any more are gone.
+After: agent tests (seven paths refused, a symlinked path refused), the
+schedules tests below, all agent tests, lint clean on both platforms' builds.
 
 ### 8. ZFS and Docker decisions not carried out
 Packaging + docs · high · verified · **open**
@@ -244,12 +257,23 @@ including `NEXTCLOUD_ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`;
 app schema are never returned (shown as set/not set); logs admin-only.
 
 ### 11. Schedules API served by an in-memory mock
-Backend · high · reported · **open**
+Backend · high · reported · **fixed** (branch `revision/issue-7-agent-fs-write`)
 `routes_services.go:38` mounts `SchedulesHandler` (made-up entries, no admin
 check, unsynchronised slice, nothing persisted) over the real handlers
 registered in `routes_storage.go:121-122`. **Fix:** remove the mock; the real
 handlers serve `/api/v1/schedules`; the Settings → Schedules page uses their
 shape. Combined with 33 (drop-ins without reset or daemon-reload).
+**Before (2026-11-30):** `TestSchedulesAreServedAndApplied`: as an admin,
+`GET /api/v1/schedules` answered the stand-in's list
+(`schedule-smart-1`/`main-pool`), not `{smartScan, btrfsScrub}`.
+**Fix:** the stand-in (`schedules_handler.go`) and its mount are removed; the
+real handlers answer. Saving validates the calendars, asks nos-agent to put
+them in force, and saves only then (the page used to say "saved" for a
+schedule that wasn't running).
+**After:** the test passes (the real shape; saving calls
+`/v1/schedules/apply` with both calendars, never `/v1/fs/write`; a user gets
+403); the ISO update test saves schedules on the real system (200) and an
+invalid calendar is refused.
 
 ### 12. Backup restores fail (btrfs rollback)
 Agent · high · reported · **open**
@@ -400,7 +424,17 @@ described above.
     over the live one at shutdown). Reported, medium.
 33. **Schedule drop-ins** (agent `schedules.go:107-113`) lack an `OnCalendar=`
     reset and `daemon-reload`: changes apply at reboot and add a second
-    schedule. With 11. Reported, medium.
+    schedule. With 11. Reported, medium. **Fixed** with 11 and 7 part 1.
+    Before: confirmed in nosd's `schedules.go` (`[Timer]\nOnCalendar=<cal>`
+    written through `/v1/fs/write`, nothing reloaded). Fix: nos-agent's
+    `/v1/schedules/apply` checks each calendar (allowed characters, then
+    `systemd-analyze calendar`), writes `[Timer]\nOnCalendar=\nOnCalendar=<cal>`
+    atomically (0644) to the two fixed drop-ins, runs `systemctl
+    daemon-reload` and `systemctl try-restart nos-smart-scan.timer
+    nos-btrfs-scrub@*.timer`. After: agent tests (the drop-ins' content and
+    mode, the commands in order; a newline injection, `;`, an empty and an
+    unparsable calendar each refused with nothing written or run); the ISO
+    update test applies them on Debian 13.
 34. **Remote restore points** are placeholders (`Timestamp: time.Now()`,
     `pkg/backup/restore.go:223`). Part of F-10. Reported, medium.
 35. **Stubs reachable from routes**: `/system/services` returns "unknown" with a

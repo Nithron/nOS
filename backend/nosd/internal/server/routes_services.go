@@ -33,10 +33,6 @@ func (d *routeDeps) registerServices(pr chi.Router) {
 	storageHandler := NewStorageHandler(agentclient.New(cfg.AgentSocket()))
 	pr.Mount("/api/v1/storage", storageHandler.Routes())
 
-	// Schedule endpoints
-	schedulesHandler := NewSchedulesHandler()
-	pr.Mount("/api/v1/schedules", schedulesHandler.Routes())
-
 	// Shares, groups and the policy. No mock fallback: when a store can't be
 	// read, the API says so instead of showing fake data.
 	if sharesHandler != nil {

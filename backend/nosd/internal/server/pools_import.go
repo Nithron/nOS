@@ -132,7 +132,7 @@ func handlePoolsImport(cfg config.Config) http.HandlerFunc {
 		}
 		client := agentclient.New("/run/nos-agent.sock")
 		// mkdir -p mountpoint
-		_ = client.PostJSON(r.Context(), "/v1/fs/mkdir", map[string]any{"path": body.Mountpoint, "mode": "0755"}, nil)
+		_ = client.PostJSON(r.Context(), "/v1/fs/mkdir", map[string]any{"path": body.Mountpoint}, nil)
 		// choose options
 		opts := strings.TrimSpace(body.MountOptions)
 		if opts == "" {

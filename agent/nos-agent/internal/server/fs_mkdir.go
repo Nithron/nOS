@@ -2,18 +2,19 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
+	"strings"
 )
 
+// FSMkdirRequest makes a pool's mount point (pool import). It used to make
+// any folder as root, with any mode and owner, refusing only /, /etc, /boot
+// and /root.
 type FSMkdirRequest struct {
-	Path  string `json:"path"`
-	Mode  string `json:"mode"`
-	Owner string `json:"owner"`
-	Group string `json:"group"`
+	Path string `json:"path"`
 }
 
 func handleFSMkdir(w http.ResponseWriter, r *http.Request) {
@@ -21,45 +22,46 @@ func handleFSMkdir(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if runtime.GOOS == "windows" {
-		writeErr(w, http.StatusNotImplemented, "not supported on windows")
-		return
-	}
 	var req FSMkdirRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	if !filepath.IsAbs(req.Path) || req.Path == "/" || req.Path == "" {
-		writeErr(w, http.StatusBadRequest, "absolute path required")
+	if !validPoolMountpoint(req.Path) {
+		writeErr(w, http.StatusBadRequest, "path: a pool mount point below /srv or /mnt")
 		return
 	}
-	clean := filepath.Clean(req.Path)
-	deny := map[string]struct{}{"/": {}, "/etc": {}, "/boot": {}, "/root": {}}
-	if _, bad := deny[clean]; bad {
-		writeErr(w, http.StatusBadRequest, "path forbidden")
+	if err := noSymlinkOnPath(req.Path); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-
-	if err := os.MkdirAll(clean, 0o775); err != nil {
+	if err := os.MkdirAll(req.Path, 0o755); err != nil {
 		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("mkdir: %v", err))
 		return
 	}
-	// chmod
-	if req.Mode != "" {
-		if m, err := parseMode(req.Mode); err == nil {
-			_ = os.Chmod(clean, m)
-		}
-	} else {
-		_ = os.Chmod(clean, 0o775)
-	}
-	// chown
-	if req.Owner != "" || req.Group != "" {
-		if runtimeChownSupported() {
-			_ = chownByName(clean, req.Owner, req.Group)
-		}
-	}
-
-	logAuthPriv("fs.mkdir " + clean)
+	logAuthPriv("fs.mkdir " + req.Path)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// noSymlinkOnPath refuses a path whose existing parts include a symbolic
+// link: making folders through one would make them wherever it points.
+func noSymlinkOnPath(p string) error {
+	cur := "/"
+	for _, part := range strings.Split(strings.TrimPrefix(filepath.Clean(p), "/"), "/") {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symbolic link", cur)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a folder", cur)
+		}
+	}
+	return nil
 }

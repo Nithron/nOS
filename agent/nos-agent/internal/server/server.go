@@ -80,7 +80,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/wireguard/apply", handleWireGuardApply)
 	mux.HandleFunc("/v1/caddy/public-site", handlePublicSite)
 	mux.HandleFunc("/v1/wireguard/status", handleWireGuardStatus)
-	mux.HandleFunc("/v1/fs/write", handleFSWrite)
+	mux.HandleFunc("/v1/schedules/apply", handleSchedulesApply)
 	mux.HandleFunc("/v1/fs/mkdir", handleFSMkdir)
 	mux.HandleFunc("/v1/run", handleRun)
 	mux.HandleFunc("/v1/fstab/ensure", handleFstabEnsure)

@@ -2,56 +2,36 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
-func TestFSMkdir_RejectsUnsafePaths(t *testing.T) {
-	body := FSMkdirRequest{Path: "/"}
-	b, _ := json.Marshal(body)
-	req := httptest.NewRequest(http.MethodPost, "/v1/fs/mkdir", bytes.NewReader(b))
-	w := httptest.NewRecorder()
-	handleFSMkdir(w, req)
-	if runtime.GOOS == "windows" {
-		if w.Code != http.StatusNotImplemented {
-			t.Fatalf("expected 501 on windows, got %d", w.Code)
+// /v1/fs/mkdir makes pool mount points only (it made any folder as root).
+func TestFSMkdirOnlyMakesPoolMountPoints(t *testing.T) {
+	for _, p := range []string{"/", "/etc/cron.d", "/root/.ssh", "/usr/lib/systemd/system/x", "/srv/../etc/x", "/mnt", "relative/x", ""} {
+		rec := httptest.NewRecorder()
+		handleFSMkdir(rec, httptest.NewRequest(http.MethodPost, "/v1/fs/mkdir", bytes.NewBufferString(`{"path":"`+p+`"}`)))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%q: status %d, want 400", p, rec.Code)
 		}
-		return
-	}
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", w.Code)
 	}
 }
 
-func TestFSMkdir_SuccessCreatesDir(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("not supported on windows")
+func TestNoSymlinkOnPath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "real"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	base, err := os.MkdirTemp("", "nos-mkdir-*")
-	if err != nil {
-		t.Fatalf("tempdir: %v", err)
+	if err := os.Symlink("/etc", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
 	}
-	defer os.RemoveAll(base)
-	target := filepath.Join(base, "newdir", "sub")
-
-	body := FSMkdirRequest{Path: target, Mode: "0775"}
-	b, _ := json.Marshal(body)
-	req := httptest.NewRequest(http.MethodPost, "/v1/fs/mkdir", bytes.NewReader(b))
-	w := httptest.NewRecorder()
-	handleFSMkdir(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d; body=%s", w.Code, w.Body.String())
+	if err := noSymlinkOnPath(filepath.Join(dir, "real", "new", "deeper")); err != nil {
+		t.Errorf("a plain path refused: %v", err)
 	}
-	fi, err := os.Stat(target)
-	if err != nil || !fi.IsDir() {
-		t.Fatalf("dir not created: %v", err)
-	}
-	if got := fi.Mode().Perm(); got != 0o775 {
-		t.Fatalf("perm mismatch: got %o want 775", got)
+	if err := noSymlinkOnPath(filepath.Join(dir, "link", "cron.d")); err == nil {
+		t.Error("a path through a symbolic link accepted")
 	}
 }
