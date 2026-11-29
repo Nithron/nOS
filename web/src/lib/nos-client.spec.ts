@@ -145,7 +145,6 @@ describe('nos-client', () => {
 				'monitoring',
 				'scrub',
 				'balance',
-				'schedules',
 				'jobs',
 				'devices',
 				'smart',
