@@ -111,9 +111,7 @@ export function Login() {
     } catch (err) {
       if (err instanceof APIError) {
         // Check for TOTP requirement
-        if (err.status === 401 && 
-            (err.message?.toLowerCase().includes('code required') || 
-             err.message?.toLowerCase().includes('totp'))) {
+        if (err.status === 401 && err.code === 'auth.totp.required') {
           setRequiresCode(true)
           setError('Two-factor authentication required')
           setTotpCode('')
@@ -135,15 +133,8 @@ export function Login() {
           return
         }
         
-        // Handle account locked
-        if (err.status === 423) {
-          setError('Account temporarily locked. Please try again later.')
-          toast.error('Account temporarily locked')
-          return
-        }
-        
-        // Handle setup incomplete - redirect to setup
-        if (err.status === 403 && err.code === 'setup.incomplete') {
+        // No administrator yet: setup isn't finished.
+        if (err.status === 403 && err.code === 'setup.required') {
           setError('Setup is not complete. Redirecting to setup...')
           toast.info('Please complete the setup process first')
           setTimeout(() => {
@@ -152,6 +143,13 @@ export function Login() {
           return
         }
         
+        // A wrong two-factor code: the password was right.
+        if (err.status === 401 && err.code === 'auth.totp.invalid') {
+          setError('Invalid two-factor code')
+          setTotpCode('')
+          return
+        }
+
         // Handle invalid credentials
         if (err.status === 401) {
           setError('Invalid username or password')

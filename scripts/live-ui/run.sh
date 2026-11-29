@@ -7,7 +7,8 @@
 # (apps-e2e.sh: the whoami app installed and run by the container's own
 # Docker), serves the built UI with `vite preview` (proxying /api to the
 # container) and walks every page with Playwright
-# (tests/e2e/ui/tests/live-walk.spec.ts).
+# (tests/e2e/ui/tests/live-walk.spec.ts), after the sign-in checks
+# (live-signin.spec.ts).
 #
 #   scripts/live-ui/run.sh              build, start, sync, walk, stop
 #   KEEP=1 scripts/live-ui/run.sh       leave it running for a manual look
@@ -102,7 +103,7 @@ curl -fsS "http://127.0.0.1:$UI_PORT/" >/dev/null || { cat "$WORK/preview.log"; 
 
 log "walking the pages"
 (cd "$ROOT/tests/e2e/ui" && BASE_URL="http://127.0.0.1:$UI_PORT" NOS_USER="$ADMIN_USER" NOS_PASS="$ADMIN_PASS" \
-	npx playwright test live-walk --reporter=line) || status=$?
+	npx playwright test live-signin live-walk --workers=1 --reporter=line) || status=$?
 
 if [ "${KEEP:-0}" = 1 ]; then
 	log "left running: UI http://127.0.0.1:$UI_PORT (user $ADMIN_USER), logs: docker exec $NAME cat /var/log/nosd.log"
