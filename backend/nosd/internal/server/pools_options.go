@@ -199,7 +199,9 @@ func validateMountOptions(s string) error {
 			}
 			continue
 		}
-		if lower == "ssd" || lower == "noatime" || lower == "nodiratime" || lower == "autodefrag" || lower == "discard" || lower == "discard=async" {
+		if lower == "ssd" || lower == "noatime" || lower == "nodiratime" || lower == "autodefrag" || lower == "discard" || lower == "discard=async" ||
+			// on every pool's line already; nos-agent keeps them
+			lower == "nosuid" || lower == "nodev" || lower == "nofail" {
 			continue
 		}
 		return invalidTokenError{token: tok}
@@ -207,15 +209,20 @@ func validateMountOptions(s string) error {
 	return nil
 }
 
-// test seam for remount
-var remountFunc = func(r *http.Request, mount string, opts string) error {
-	client := agentclient.New("/run/nos-agent.sock")
-	// run: mount -o remount,<opts> <mount>
-	var resp map[string]any
-	err := client.PostJSON(r.Context(), "/v1/run", map[string]any{
-		"steps": []map[string]any{{"cmd": "mount", "args": []string{"-o", "remount," + opts, mount}}},
-	}, &resp)
-	return err
+// poolOptionsReply is nos-agent's answer to /v1/pools/options.
+type poolOptionsReply struct {
+	Fstab       string `json:"fstab"`
+	Remounted   bool   `json:"remounted"`
+	RemountNote string `json:"remount_note"`
+}
+
+// applyPoolOptions asks nos-agent to rewrite the pool's own /etc/fstab line
+// and remount it with the options; tests replace it.
+var applyPoolOptions = func(r *http.Request, cfg config.Config, mount, opts string) (poolOptionsReply, error) {
+	var reply poolOptionsReply
+	err := agentclient.New(cfg.AgentSocket()).PostJSON(r.Context(), "/v1/pools/options",
+		map[string]any{"mountpoint": mount, "mount_options": opts}, &reply)
+	return reply, err
 }
 
 func handlePoolOptionsPost(cfg config.Config) http.HandlerFunc {
@@ -252,8 +259,17 @@ func handlePoolOptionsPost(cfg config.Config) http.HandlerFunc {
 			}
 			return
 		}
+		// The agent changes the pool's fstab line and remounts; only then
+		// are the options recorded. (A remount through /v1/run used to be
+		// refused, and the fallback replaced the pool's fstab line with a
+		// literal "UUID=<uuid>" line.)
+		reply, err := applyPoolOptions(r, cfg, mount, body.MountOptions)
+		if err != nil {
+			httpx.WriteTypedError(w, http.StatusBadGateway, "mount.options.failed", "Could not change the mount options: "+err.Error(), 0)
+			return
+		}
 		old := ""
-		_ = updatePoolOptions(cfg, func(st *poolOptionsStore) {
+		if err := updatePoolOptions(cfg, func(st *poolOptionsStore) {
 			for i := range st.Records {
 				if st.Records[i].Mount == mount {
 					old = st.Records[i].MountOptions
@@ -262,17 +278,10 @@ func handlePoolOptionsPost(cfg config.Config) http.HandlerFunc {
 				}
 			}
 			st.Records = append(st.Records, poolOptionsRecord{Mount: mount, MountOptions: body.MountOptions})
-		})
-
-		// Try remount; if fails, update fstab and require reboot
-		rebootRequired := false
-		if err := remountFunc(r, mount, body.MountOptions); err != nil {
-			rebootRequired = true
-			client := agentclient.New("/run/nos-agent.sock")
-			_ = client.PostJSON(r.Context(), "/v1/fstab/remove", map[string]any{"contains": mount}, nil)
-			line := "UUID=<uuid> " + mount + " btrfs " + body.MountOptions + " 0 0"
-			_ = client.PostJSON(r.Context(), "/v1/fstab/ensure", map[string]any{"line": line}, nil)
+		}); err != nil {
+			Logger(cfg).Warn().Err(err).Str("mount", mount).Msg("pool options applied but not recorded in pools.json")
 		}
+		rebootRequired := !reply.Remounted
 
 		// Log structured event
 		Logger(cfg).Info().
@@ -283,6 +292,7 @@ func handlePoolOptionsPost(cfg config.Config) http.HandlerFunc {
 			Bool("requiresReboot", rebootRequired).
 			Msg("")
 
-		writeJSON(w, map[string]any{"ok": true, "mountOptions": body.MountOptions, "rebootRequired": rebootRequired, "updatedAt": time.Now().UTC().Format(time.RFC3339)})
+		writeJSON(w, map[string]any{"ok": true, "mountOptions": body.MountOptions, "rebootRequired": rebootRequired,
+			"note": reply.RemountNote, "updatedAt": time.Now().UTC().Format(time.RFC3339)})
 	}
 }
