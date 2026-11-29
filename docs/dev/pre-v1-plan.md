@@ -173,7 +173,7 @@ gets 403 on the `/net` reads too and an administrator gets through; all nosd
 tests pass.
 
 ### 5. Five wrong passwords from anyone lock everyone out
-Backend + packaging · high · verified · **open**
+Backend + packaging · high · verified · **fixed** (branch `revision/issue-5-login-limit`)
 nosd listens on 127.0.0.1 behind Caddy and `TrustProxy` is off and set nowhere,
 so `clientIP()` is always 127.0.0.1: the login limit (5 per 15 minutes,
 `routes_auth.go:49`, counting successful logins too) is one global bucket.
@@ -182,6 +182,34 @@ Session IP prefixes and WebDAV device IPs also all read loopback.
 trusts them only from 127.0.0.1 (on by default in the shipped config); count
 failed attempts per IP and per username; successful logins don't count.
 WebDAV uses `clientIP` too. Tests for both trust settings.
+**Before (2026-11-30):** `login_limit_test.go` signs in the way nOS runs (TCP
+peer 127.0.0.1, the client in `X-Forwarded-For`). On the old code: six wrong
+passwords from one client locked out a different client (429); the sixth
+*successful* sign-in in a row was refused; the 429 body was a JSON string
+inside JSON with `retryAfterSec: 0`; `clientIP` returned 127.0.0.1 behind the
+local proxy.
+**Fix:** `clientIP` trusts `X-Forwarded-For` (its last entry, the one the
+proxy added) when the TCP peer is loopback, i.e. Caddy on the same machine;
+`TrustProxy` stays for a proxy elsewhere. Sign-in counts only failures
+(unknown user, locked account, wrong password, wrong second factor), per
+client (`RateLoginPer15m` × 4) and per client and account
+(`RateLoginPer15m`); a success clears the latter; the rate-limit store gained
+`Blocked`/`Fail`/`Clear`. The 429 is a typed error (`rate.limited`, the wait in
+the body and in `Retry-After`). Sessions, the session-revoke log and WebDAV
+device tracking use `clientIP` instead of the proxy's address.
+**Decisions:**
+- No limit per username alone: it let anyone lock an account for 15 minutes
+  from anywhere. The account's own lock after 10 failures stays, so a
+  distributed guess at one password is still capped.
+- Requests from loopback are trusted for the client address. A local
+  process can claim any address that way, but only to spread its own
+  attempts; the per-account lock still applies, and such a process already
+  runs on the machine.
+- Sign-in before setup (403 `setup.required`) doesn't count: it isn't a guess.
+  The old integration test relied on that; it now seeds an administrator.
+**After:** the five new tests pass, with the integration test and all nosd
+tests; lint is clean. (Caddy's `reverse_proxy` sets `X-Forwarded-For` to the
+client's address and ignores one sent by an untrusted client.)
 
 ### 6. Sync can lose files
 #### 6a. A remote delete erases unsynced local edits

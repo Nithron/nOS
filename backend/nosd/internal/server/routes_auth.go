@@ -15,11 +15,13 @@ import (
 
 	// "nos/backend/nosd/pkg/firewall"
 	"nos/backend/nosd/pkg/httpx"
-
-	"strconv"
 )
 
 // registerAuth serves sign-in, refresh, sign-out and session management.
+// loginIPFactor: one client address may fail this many times the per-account
+// limit across all accounts (a household behind one address has several users).
+const loginIPFactor = 4
+
 func (d *routeDeps) registerAuth(r chi.Router) {
 	cfg := d.cfg
 	users := d.users
@@ -40,23 +42,35 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 		uname := strings.TrimSpace(body.Username)
 		pass := body.Password
 
-		// Apply rate limiting first (before any other checks)
+		// Failed sign-ins are limited per client address, and per client
+		// and username (one client may guess one account's password only
+		// RateLoginPer15m times per window). Only failures count: signing in
+		// costs nothing, and a success clears that client's count for the
+		// account. There is no limit per username alone: anyone could use
+		// it to lock everyone out of an account (the account itself locks
+		// after 10 failures, below).
 		ip := clientIP(r, cfg)
 		loginWin := time.Duration(cfg.RateLoginWindowSec) * time.Second
 		if loginWin <= 0 {
 			loginWin = 15 * time.Minute
 		}
-		okIP, _, resetIP := rlStore.Allow("login:ip:"+ip, cfg.RateLoginPer15m, loginWin)
-		okUser, _, resetUser := rlStore.Allow("login:user:"+strings.ToLower(uname), cfg.RateLoginPer15m, loginWin)
-		if !okIP || !okUser {
+		ipKey := "login:ip:" + ip
+		ipUserKey := "login:ipuser:" + ip + ":" + strings.ToLower(uname)
+		blockedIP, resetIP := rlStore.Blocked(ipKey, cfg.RateLoginPer15m*loginIPFactor, loginWin)
+		blockedUser, resetUser := rlStore.Blocked(ipUserKey, cfg.RateLoginPer15m, loginWin)
+		if blockedIP || blockedUser {
 			retry := resetIP
-			if time.Until(resetUser) > 0 && resetUser.After(retry) {
+			if blockedUser && (!blockedIP || resetUser.After(retry)) {
 				retry = resetUser
 			}
+			wait := max(int(time.Until(retry).Seconds()+0.999), 1)
 			Logger(cfg).Warn().Str("event", "rate.limited").Str("key", "login").Str("ip", ip).Int("limit", cfg.RateLoginPer15m).Time("resetAt", retry).Msg("")
-			w.Header().Set("Retry-After", strconv.Itoa(int(time.Until(retry).Seconds())))
-			httpx.WriteError(w, http.StatusTooManyRequests, `{"error":{"code":"rate.limited","retryAfterSec":`+strconv.Itoa(int(time.Until(retry).Seconds()))+`}}`)
+			httpx.WriteTypedError(w, http.StatusTooManyRequests, "rate.limited", "Too many failed sign-in attempts. Try again later.", wait)
 			return
+		}
+		loginFailed := func() {
+			rlStore.Fail(ipKey, loginWin)
+			rlStore.Fail(ipUserKey, loginWin)
 		}
 
 		// During setup, allow login if admin exists (needed for steps 4-7)
@@ -69,18 +83,21 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 		}
 		u, err := users.FindByUsername(uname)
 		if err != nil {
+			loginFailed()
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		// Check account lock
 		if u.LockedUntil != "" {
 			if t, err := time.Parse(time.RFC3339, u.LockedUntil); err == nil && time.Now().Before(t) {
+				loginFailed()
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
 		}
 		// Only real password hashes are accepted (no "plain:"/"dev:" shortcuts).
 		recordFailure := func() {
+			loginFailed()
 			// lock after 10 failed attempts (password or second factor)
 			u.FailedAttempts++
 			if u.FailedAttempts >= 10 {
@@ -107,11 +124,12 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 			}
 		}
 		// success: reset counters
+		rlStore.Clear(ipUserKey)
 		u.FailedAttempts = 0
 		u.LockedUntil = ""
 		_ = users.UpsertUser(u)
 		// Start the server-side session and set its cookies.
-		rec, err := mgr.Create(u.ID, r.Header.Get("User-Agent"), r.RemoteAddr, cfg.RefreshTTL(), body.RememberMe)
+		rec, err := mgr.Create(u.ID, r.Header.Get("User-Agent"), ip, cfg.RefreshTTL(), body.RememberMe)
 		if err == nil {
 			err = issueAuthCookies(w, cfg, rec)
 		}
@@ -226,10 +244,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 			if body.Scope == "" {
 				body.Scope = "current"
 			}
-			ip := r.RemoteAddr
-			if h := r.Header.Get("X-Forwarded-For"); h != "" {
-				ip = strings.Split(h, ",")[0]
-			}
+			ip := clientIP(r, cfg) // for the log; not the client's own claim
 			switch body.Scope {
 			case "current":
 				cur := r.Header.Get("X-SID")
