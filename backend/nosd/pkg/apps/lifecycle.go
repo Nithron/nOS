@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -38,6 +37,10 @@ type AppOp struct {
 	Snapshot string `json:"snapshot,omitempty"`
 	KeepData bool   `json:"keep_data,omitempty"`
 	Port     int    `json:"port,omitempty"`
+	// logs
+	Tail       int    `json:"tail,omitempty"`
+	Timestamps bool   `json:"timestamps,omitempty"`
+	Container  string `json:"container,omitempty"`
 }
 
 // HostOps runs AppOps (nos-agent; a fake in tests).
@@ -525,9 +528,6 @@ func containerIDs(params map[string]interface{}) (int, int) {
 	return id("PUID"), id("PGID")
 }
 
-// helperScript reads app status with docker (nos is in the docker group).
-const helperScript = "/usr/lib/nos/apps/nos-app-helper.sh"
-
 // proxyPort is the host port Caddy forwards /apps/<id>/ to: the one
 // published for a usual HTTP container port, or else the first published.
 func proxyPort(ports []PortMapping) int {
@@ -573,12 +573,11 @@ func (lm *LifecycleManager) waitForHealth(ctx context.Context, appID string, tim
 	deadline := time.Now().Add(timeout)
 
 	for time.Now().Before(deadline) {
-		// Check container status
-		cmd := exec.CommandContext(ctx, helperScript, "app-status", appID)
-		output, err := cmd.Output()
+		// Check container status (through nos-agent: nosd has no Docker access)
+		output, err := lm.host.AppOp(ctx, AppOp{Op: "status", AppID: appID})
 		if err == nil {
 			var status map[string]interface{}
-			if json.Unmarshal(output, &status) == nil {
+			if json.Unmarshal([]byte(output), &status) == nil {
 				if status["status"] == "running" {
 					return true
 				}

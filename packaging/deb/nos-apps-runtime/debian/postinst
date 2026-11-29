@@ -39,10 +39,12 @@ case "$1" in
             groupadd --system docker
         fi
         
-        # Add service user to docker group
-        if ! groups "$SERVICE_USER" | grep -q docker; then
-            usermod -a -G docker "$SERVICE_USER"
-            echo "Added $SERVICE_USER to docker group"
+        # nosd's user is not in the docker group: that group is root by
+        # another name. App containers are run by the nos-app@ units (their
+        # Group=docker), status and logs read by nos-agent. Earlier versions
+        # added it; take it out again.
+        if id -nG "$SERVICE_USER" 2>/dev/null | tr ' ' '\n' | grep -qx docker; then
+            gpasswd -d "$SERVICE_USER" docker >/dev/null && echo "Removed $SERVICE_USER from the docker group"
         fi
         
         # Create directory structure with proper permissions

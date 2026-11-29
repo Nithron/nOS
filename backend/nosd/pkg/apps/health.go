@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +14,7 @@ import (
 type HealthMonitor struct {
 	stateStore  *StateStore
 	catalogMgr  *CatalogManager
-	helperPath  string
+	host        HostOps // reads the containers through nos-agent
 	httpClient  *http.Client
 	interval    time.Duration
 	mu          sync.RWMutex
@@ -25,11 +24,11 @@ type HealthMonitor struct {
 }
 
 // NewHealthMonitor creates a new health monitor
-func NewHealthMonitor(stateStore *StateStore, catalogMgr *CatalogManager) *HealthMonitor {
+func NewHealthMonitor(stateStore *StateStore, catalogMgr *CatalogManager, host HostOps) *HealthMonitor {
 	return &HealthMonitor{
 		stateStore: stateStore,
 		catalogMgr: catalogMgr,
-		helperPath: "/usr/lib/nos/apps/nos-app-helper.sh",
+		host:       host,
 		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
 		},
@@ -172,11 +171,12 @@ func (hm *HealthMonitor) checkAppHealth(ctx context.Context, app InstalledApp) {
 
 // getContainerHealth gets container health status
 func (hm *HealthMonitor) getContainerHealth(ctx context.Context, appID string) ([]ContainerHealth, error) {
-	cmd := exec.CommandContext(ctx, hm.helperPath, "compose-ps", fmt.Sprintf("/srv/apps/%s/config", appID))
-	output, err := cmd.Output()
+	// Through nos-agent: nosd has no access to Docker.
+	out, err := hm.host.AppOp(ctx, AppOp{Op: "ps", AppID: appID})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get container status: %w", err)
 	}
+	output := []byte(out)
 
 	// Parse JSON output
 	var containers []map[string]interface{}
