@@ -406,12 +406,6 @@ export const http = {
     cancel: () => httpCore.post('/v1/balance/cancel'),
   },
   
-  schedules: {
-    list: () => httpCore.get('/v1/schedules'),
-    create: (schedule: any) => httpCore.post('/v1/schedules', schedule),
-    update: (id: string, schedule: any) => httpCore.put(`/v1/schedules/${id}`, schedule),
-    delete: (id: string) => httpCore.del(`/v1/schedules/${id}`),
-  },
   
   jobs: {
     recent: (limit: number) => httpCore.get(`/v1/jobs/recent?limit=${limit}`),
