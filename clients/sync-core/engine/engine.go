@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -60,6 +61,11 @@ type Engine struct {
 	database  *db.Database
 	watchers  map[string]*watcher.Watcher // shareID -> watcher
 	logger    zerolog.Logger
+
+	// ownChanges: paths (share + "\x00" + slash path) the engine itself is
+	// changing on disk, until when; the watcher's events for them (or for
+	// anything inside them) are the engine's own, not the user's.
+	ownChanges sync.Map
 
 	state     atomic.Int32
 	lastError atomic.Value
@@ -375,6 +381,12 @@ func (e *Engine) processWatcherEvents(shareID, shareName string, w *watcher.Watc
 			if err != nil {
 				continue
 			}
+			// The engine's own download, folder or delete: not a change
+			// to send back. (A remote delete came back as a WebDAV DELETE,
+			// and every download was uploaded again.)
+			if e.isOwnChange(shareName, relPath) {
+				continue
+			}
 
 			e.logger.Debug().
 				Str("share", shareName).
@@ -486,7 +498,42 @@ func (e *Engine) syncShare(shareID, shareName string) {
 	e.logger.Debug().Str("share", shareName).Msg("Share sync completed")
 }
 
+// ownChangeGrace is how long after the engine changed a path the watcher's
+// events for it are taken as the engine's own (the watcher debounces for
+// 500 ms).
+const ownChangeGrace = 3 * time.Second
+
+// markOwnChange records that the engine is changing rel (and what is in it)
+// in shareName, from now until ownChangeGrace after the last mark.
+func (e *Engine) markOwnChange(shareName, rel string) {
+	e.ownChanges.Store(shareName+"\x00"+filepath.ToSlash(filepath.Clean(rel)), time.Now().Add(ownChangeGrace))
+}
+
+// isOwnChange reports whether rel, or a folder it is in, is being changed by
+// the engine.
+func (e *Engine) isOwnChange(shareName, rel string) bool {
+	now := time.Now()
+	for p := filepath.ToSlash(filepath.Clean(rel)); p != "." && p != "/" && p != ""; p = path.Dir(p) {
+		key := shareName + "\x00" + p
+		if until, ok := e.ownChanges.Load(key); ok {
+			if now.Before(until.(time.Time)) {
+				return true
+			}
+			e.ownChanges.Delete(key)
+		}
+	}
+	return false
+}
+
 func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileChange) error {
+	// Marked before and again after: the watcher reports the change once it
+	// is done, after its debounce.
+	for _, p := range []string{change.Path, change.OldPath} {
+		if p != "" {
+			e.markOwnChange(shareName, p)
+			defer e.markOwnChange(shareName, p)
+		}
+	}
 	sharePath := filepath.Join(e.cfg.SyncFolder, shareName)
 	localPath := filepath.Join(sharePath, change.Path)
 
@@ -524,11 +571,7 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 		return nil
 
 	case api.ChangeDelete:
-		// Delete local file
-		if err := os.RemoveAll(localPath); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return e.database.DeleteFile(shareID, change.Path)
+		return e.applyRemoteDelete(shareID, change.Path, localPath)
 
 	case api.ChangeRename:
 		if change.OldPath != "" {
@@ -543,6 +586,71 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 	}
 
 	return nil
+}
+
+// applyRemoteDelete removes what the server deleted, but only what is
+// unchanged here since it was last synced. A file edited here, or new here
+// and never synced, is kept and queued for upload again: deleting it would
+// lose work that exists nowhere else. (It used to RemoveAll the path, edits
+// and new files in a deleted folder included.) Folders are removed once
+// nothing is left in them.
+func (e *Engine) applyRemoteDelete(shareID, relPath, localPath string) error {
+	info, err := os.Lstat(localPath)
+	if os.IsNotExist(err) {
+		return e.database.DeleteFile(shareID, relPath)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return e.deleteIfSynced(shareID, relPath, localPath)
+	}
+	root := filepath.Dir(localPath)
+	var dirs []string
+	err = filepath.WalkDir(localPath, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			dirs = append(dirs, p)
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		return e.deleteIfSynced(shareID, filepath.ToSlash(filepath.Join(filepath.Dir(relPath), rel)), p)
+	})
+	if err != nil {
+		return err
+	}
+	// Deepest first; a folder that still holds a kept file stays.
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Remove(dirs[i])
+	}
+	return e.database.DeleteFile(shareID, relPath)
+}
+
+// deleteIfSynced removes one file deleted on the server when its content is
+// the version last synced; otherwise it keeps it and queues an upload.
+func (e *Engine) deleteIfSynced(shareID, relPath, localPath string) error {
+	entry, _ := e.database.GetFile(shareID, relPath)
+	if entry != nil && entry.LocalHash != "" {
+		sum, err := hash.FileHash(localPath)
+		if err != nil {
+			return err
+		}
+		if sum == entry.LocalHash {
+			if err := os.Remove(localPath); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			return e.database.DeleteFile(shareID, relPath)
+		}
+	}
+	e.logger.Warn().Str("share", shareID).Str("path", relPath).
+		Msg("Deleted on the server but changed here: kept and uploaded again")
+	e.dbErr("LogActivity", e.database.LogActivity(shareID, relPath, "delete", "kept", "changed here since the last sync", 0))
+	return e.database.EnqueueOperation(shareID, relPath, "upload", 1)
 }
 
 // needsDownload decides what a server change to a file that exists here
