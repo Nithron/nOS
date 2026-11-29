@@ -358,6 +358,24 @@ After: agent tests (tar create 0600 in the state folder; tar rollback: content
 back, a file made later gone, the pre-rollback archive kept outside the
 folder, nothing left beside it; invalid ids, paths and types refused); nosd
 tests; the storage end-to-end pass restores a real btrfs subvolume (below).
+**Part 4, the timezone and the firewall — fixed** (branch
+`revision/issue-7-agent-system`, with 49).
+Before (2026-11-30): confirmed in the code: `set_timezone` joined any string
+onto `/usr/share/zoneinfo` (`../../../etc/shadow` passed its `Stat`) and its
+fallback pointed `/etc/localtime` there; `/v1/firewall/apply` ran any nft
+script whose only check was no backticks and no `$(`: `include "/etc/shadow"`
+made `nft -c` print the file's lines in its error, returned to nosd, and
+`flush ruleset` or another table's rules went through too.
+Fix: a timezone is a zoneinfo name (letters, digits, `_+-`, up to three
+parts) whose file, symbolic links resolved, is a regular file inside
+`/usr/share/zoneinfo`. A firewall script may change `table inet nos` only (what
+nosd's firewall renders): `include`, `flush ruleset` and any statement naming
+another table are refused before nft runs (quoted rule comments don't count).
+The method is checked and the JSON must decode; the script file is written
+atomically (0600).
+After: agent tests (four timezone names accepted, eight refused, a symbolic
+link out of zoneinfo included; nosd's rendered script applied and saved; seven
+scripts reaching outside table inet nos refused with nft never run).
 
 ### 8. ZFS and Docker decisions not carried out
 Packaging + docs · high · verified · **open**
@@ -642,6 +660,14 @@ described above.
     `nos-firewall.service` already loads the rules; don't enable nftables. A
     failed apply's restore duplicates rules (no flush); no method check; JSON
     errors ignored. Reported, high.
+    **Fixed** with 7 part 4. Before: confirmed in `firewall.go` (persist ran
+    `systemctl enable --now nftables.service`; a failed apply re-applied a
+    full `nft list ruleset`). Fix: persisting only writes
+    `/etc/nftables.d/nos.nft` atomically, which `nos-firewall.service` loads at
+    boot (table inet nos only); a failed `nft -f` changes nothing (one
+    transaction), so nothing is re-applied. After: the apply test checks that
+    exactly `nft -c -f` and `nft -f` run, and the file saved for boot.
+
 50. **nos-agent upgrade path**: prerm stops the agent on upgrade; a failed unpack
     leaves it stopped and nosd can't roll back. Use `dh_installsystemd
     --no-stop-on-upgrade`/restart after upgrade; the update test also upgrades

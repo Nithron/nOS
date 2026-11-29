@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -99,10 +100,12 @@ func handleSetTimezone(w http.ResponseWriter, params map[string]interface{}) {
 		return
 	}
 
-	// Verify timezone exists
-	tzPath := filepath.Join("/usr/share/zoneinfo", timezone)
-	if _, err := os.Stat(tzPath); err != nil {
-		writeErr(w, http.StatusBadRequest, fmt.Sprintf("invalid timezone: %s", timezone))
+	// A zoneinfo name ("Europe/Brussels", "UTC"), and a zoneinfo file. It
+	// took any path: "../../../etc/shadow" passed the check, and the fallback
+	// pointed /etc/localtime at it.
+	tzPath, err := zoneinfoFile(timezone)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -329,4 +332,29 @@ func handleConfigureNetwork(w http.ResponseWriter, params map[string]interface{}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "result": "success"})
+}
+
+var (
+	zoneinfoDir = "/usr/share/zoneinfo"
+	reTimezone  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]{0,30}(/[A-Za-z0-9_+-]{1,30}){0,2}$`)
+)
+
+// zoneinfoFile is the zoneinfo file of timezone: a name of letters, digits
+// and _ + - in up to three parts, a regular file inside zoneinfoDir.
+func zoneinfoFile(timezone string) (string, error) {
+	if !reTimezone.MatchString(timezone) {
+		return "", fmt.Errorf("invalid timezone: %q", timezone)
+	}
+	p := filepath.Join(zoneinfoDir, timezone)
+	resolved, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", fmt.Errorf("unknown timezone: %s", timezone)
+	}
+	if rel, err := filepath.Rel(zoneinfoDir, resolved); err != nil || strings.HasPrefix(rel, "..") {
+		return "", fmt.Errorf("unknown timezone: %s", timezone)
+	}
+	if info, err := os.Stat(resolved); err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("unknown timezone: %s", timezone)
+	}
+	return p, nil
 }
