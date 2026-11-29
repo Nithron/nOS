@@ -106,7 +106,6 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	d.registerObservability(r)
 	d.registerRecovery(r)
 	d.registerFirstBootReset(r)
-	d.registerAgent(r)
 	d.registerSetup(r)
 	d.registerOpenAPI(r)
 	d.registerAuth(r)

@@ -20,7 +20,7 @@ needs root.
 2. **Snapshot.** nOS's configuration, `/etc/nos` (users, groups, shares,
    settings and secrets), is saved as an archive under
    `/var/lib/nos/snapshots/`. Then nos-agent keeps a `.deb` of the installed
-   version of each package being upgraded, in `/var/lib/nos/update-debs/<id>/`.
+   version of each package being upgraded, in `/var/lib/nos-agent/update-debs/<id>/`.
    It takes the file from APT's cache when it is there, downloads it from the
    package repository when it is still offered, and otherwise rebuilds it from
    the installed files with `dpkg-repack`.
@@ -59,8 +59,8 @@ marks the rollback done. The update is recorded as failed, with the reason and
 
 If the rollback itself fails, the page says so and shows the log. The system
 may then be between versions; the kept `.deb`s are still in
-`/var/lib/nos/update-debs/<id>/` and can be installed by hand with
-`apt-get install --allow-downgrades /var/lib/nos/update-debs/<id>/*.deb`.
+`/var/lib/nos-agent/update-debs/<id>/` and can be installed by hand with
+`apt-get install --allow-downgrades /var/lib/nos-agent/update-debs/<id>/*.deb`.
 
 ## Rolling back by hand
 

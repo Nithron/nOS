@@ -86,9 +86,9 @@ func TestKeepDebOrder(t *testing.T) {
 }
 
 func TestRevertCommandPassesFilesAsArguments(t *testing.T) {
-	cmd := revertCommand([]string{"/var/lib/nos/update-debs/x/nosd_1_amd64.deb"})
+	cmd := revertCommand([]string{"/var/lib/nos-agent/update-debs/x/nosd_1_amd64.deb"})
 	i := slices.Index(cmd, "/bin/sh")
-	if i < 0 || cmd[i+1] != "-c" || cmd[i+2] != revertScript || cmd[len(cmd)-1] != "/var/lib/nos/update-debs/x/nosd_1_amd64.deb" {
+	if i < 0 || cmd[i+1] != "-c" || cmd[i+2] != revertScript || cmd[len(cmd)-1] != "/var/lib/nos-agent/update-debs/x/nosd_1_amd64.deb" {
 		t.Fatalf("command: %v", cmd)
 	}
 	if !strings.Contains(revertScript, "--allow-downgrades") || !strings.Contains(revertScript, "systemctl restart --no-block nosd") {

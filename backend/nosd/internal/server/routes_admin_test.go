@@ -63,7 +63,6 @@ var userMayCall = map[string]string{
 // of docs/dev/pre-v1-plan.md; the fix for that issue removes the line.
 var openIssues = map[string]string{
 	"POST /api/v1/health/smart/scan": "#13, a SMART scan that does nothing",
-	"POST /api/v1/agents/register":   "#41, agent registration nothing uses",
 
 	"POST /api/v1/sync/encryption/initialize":                     "#15, the encryption placeholder",
 	"POST /api/v1/sync/encryption/unlock":                         "#15, the encryption placeholder",

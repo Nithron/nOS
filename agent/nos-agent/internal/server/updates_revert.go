@@ -27,7 +27,7 @@ const revertUnit = "nos-update-revert.service"
 
 var (
 	// keptDebsDir holds one directory of .debs per update record.
-	keptDebsDir = "/var/lib/nos/update-debs"
+	keptDebsDir = "/var/lib/nos-agent/update-debs"
 	aptArchive  = "/var/cache/apt/archives"
 )
 

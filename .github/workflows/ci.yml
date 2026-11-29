@@ -37,7 +37,10 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != pull_request ]; then
             echo "system=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE" HEAD | grep -qE '^(packaging/|deploy/|installer/|tests/smoke/|tests/upgrade/|\.github/workflows/ci\.yml$)'; then
+          # Everything that ends up on an installed system: a change to nosd,
+          # nos-agent or the web UI is install-, update- and rollback-tested
+          # too (it used to be found only after the merge).
+          elif git diff --name-only "$BASE" HEAD | grep -qE '^(agent/|backend/|web/|packaging/|deploy/|installer/|tests/smoke/|tests/upgrade/|tests/packaging/|\.github/workflows/ci\.yml$)'; then
             echo "system=true" >> "$GITHUB_OUTPUT"
           else
             echo "system=false" >> "$GITHUB_OUTPUT"

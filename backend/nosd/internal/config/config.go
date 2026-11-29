@@ -39,7 +39,6 @@ type Config struct {
 	MetricsEnabled           bool
 	PprofEnabled             bool
 	MetricsAllowlist         []string
-	AllowAgentRegistration   bool
 	RecoveryMode             bool
 }
 
@@ -67,9 +66,6 @@ type fileYAML struct {
 		Pprof     bool     `yaml:"pprof"`
 		Allowlist []string `yaml:"allowlist"`
 	} `yaml:"metrics"`
-	Agents struct {
-		AllowRegistration bool `yaml:"allowRegistration"`
-	} `yaml:"agents"`
 }
 
 func Defaults() Config {
@@ -100,7 +96,6 @@ func Defaults() Config {
 		MetricsEnabled:           false,
 		PprofEnabled:             false,
 		MetricsAllowlist:         nil,
-		AllowAgentRegistration:   true,
 		RecoveryMode:             false,
 	}
 }
@@ -146,9 +141,6 @@ func Load(path string) Config {
 			cfg.PprofEnabled = fy.Metrics.Pprof
 			if len(fy.Metrics.Allowlist) > 0 {
 				cfg.MetricsAllowlist = append([]string{}, fy.Metrics.Allowlist...)
-			}
-			if fy.Agents.AllowRegistration {
-				cfg.AllowAgentRegistration = true
 			}
 		}
 	}
@@ -280,9 +272,6 @@ func applyEnv(cfg Config) Config {
 			parts = append(parts, cur)
 		}
 		cfg.MetricsAllowlist = parts
-	}
-	if v := os.Getenv("NOS_ALLOW_AGENT_REG"); v != "" {
-		cfg.AllowAgentRegistration = v == "1" || v == "true" || v == "yes"
 	}
 	if v := os.Getenv("NOS_RECOVERY"); v != "" {
 		cfg.RecoveryMode = v == "1" || v == "true" || v == "yes"
