@@ -38,3 +38,7 @@ to OpenType, outlines and names unchanged; Nithron Pixel (NithronPixel-Regular.t
 0.4.0. Its design tokens (clients/mobile/src/theme/nithron-tokens.js) come from @nithron/tokens 0.4.0 and
 its pixel icons (clients/mobile/src/vendor/nithron-icons) from @nithron/icons 0.2.0; all by Nithron, under
 the Nithron Community License v1.0.
+
+The documentation site (docs-site) carries the same copies: docs-site/docs/assets/stylesheets/nithron-tokens.css,
+docs-site/docs/assets/fonts (the three faces with their licences) and, from @nithron/icons 0.2.0, the pixel
+icons in docs-site/overrides/.icons/nithron.
