@@ -1,0 +1,724 @@
+# nOS pre-v1 plan
+
+Everything below must be resolved before nOS 1.0. It comes from the
+whole-repository audit of 2026-11-29 (`docs/dev/audit-2026-11-29.md`): five
+reviews (backend, agent and packaging, web, sync clients, docs against code)
+and the automated checks. Every issue is listed, whether it was re-checked
+after the reviews (**verified**) or only reported by a reviewer (**reported**).
+A reported issue is confirmed in the code before it is worked on; if it turns
+out not to exist, it is closed with that evidence, not silently dropped.
+
+The issues are worked in the order they appear, starting at 1.
+
+## How each issue is worked
+
+1. **Before:** confirm the issue in the code (and reproduce it when it can be
+   run: a test that fails, a request that misbehaves). Record how.
+2. **Fix:** in a branch and pull request of its own (small related issues may
+   share one), with a test that fails before and passes after.
+3. **After:** confirm the fix: the new test, CI green, and for system-level
+   issues the ISO install test or the live container. Record the evidence.
+4. Update the issue here in the same pull request: status, before/after
+   evidence, and any decision taken on the way (also in the decision log).
+5. UI changes follow the Nithron identity as directed by the nithron-site
+   session; when the direction is unclear, that session is asked first.
+
+Status values: **open**, **in progress**, **fixed** (with PR), **closed**
+(with the reason, e.g. not reproducible).
+
+## Decision log
+
+| ID | Date | Decision | By | Why |
+|---|---|---|---|---|
+| D-1 | 2026-11-29 | **ZFS is not part of v1.** nOS 1.0 pools are Btrfs only; ZFS moves to the post-v1 roadmap. The 2026-11-21 decision ("ZFS installed by default") is withdrawn. Every claim of ZFS support is removed (issue 8). | Claude, on Thiago's "use your best judgment" | Every storage feature that exists and is tested (pools, snapshots, update and backup snapshots, send/receive replication, scrub, and the quotas planned below) is built on Btrfs; ZFS would double that surface. ZFS on Debian is a DKMS module rebuilt on every kernel update: a failed build leaves pools unimportable after an update, and under Secure Boot an unsigned module doesn't load at all without MOK enrolment. Not something to ship half-done in 1.0. |
+| D-2 | 2026-11-29 | **Docker comes from Debian**: `docker.io` and `docker-compose` (Compose v2, 2.26 in Debian 13, installed as the `docker compose` plugin). Docker's own repository (`docker-ce`) is not used; the 2026-11-21 decision is changed. All code uses `docker compose` (v2). | Claude, on Thiago's "use your best judgment" | Debian 13 ships Compose v2 as the CLI plugin (checked: `/usr/libexec/docker/cli-plugins/docker-compose`), which was the point of the original decision. Debian's packages get Debian security updates, are signed by Debian's archive key, are already on the ISO, and need no third-party repository or the `apt-get install` that `nos-apps-runtime` runs inside dpkg (which can't work). |
+| D-3 | 2026-11-29 | **Sync encryption is built as real client-side (end-to-end) encryption**, not removed. Until it ships, the UI and docs must not claim it. | Thiago | — |
+| D-4 | 2026-11-29 | **Features that are faked or only claimed are built**, each analysed and planned below (section "Features to build"), not removed. | Thiago | — |
+| D-5 | 2026-11-29 | **Work order:** this plan's order, starting at issue 1, until every issue is resolved. Every decision is recorded here; every issue is checked before and after its fix. | Thiago | — |
+| D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
+| D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
+
+---
+
+## A. The serious problems (in the order given)
+
+### 1. Sign-in hangs on a refused session refresh
+Web · critical · verified · **open**
+`web/src/lib/nos-client.ts:131-147`: on any 401 the response interceptor
+starts a refresh; when `/v1/auth/refresh` itself answers 401, the interceptor
+runs for it, finds the refresh in progress and awaits it, i.e. awaits itself.
+A wrong password on Login, or opening the UI with no session (AuthGuard's
+`/auth/session` returns 401), spins forever. The 2FA "code required" branch is
+never reached either. `auth-flow.test.tsx` mocks the client, so nothing tests it.
+**Fix:** never refresh for `/auth/login`, `/auth/refresh` (and the setup
+endpoints); reject the waiting requests when the refresh fails; one refresh
+shared by concurrent 401s. Test the real client against a mock server: wrong
+password, signed-out start, expired session refreshed once, refresh refused.
+Extend the live walk with a wrong-password sign-in.
+
+### 2. Changing a pool's mount options can make the machine unbootable
+Backend + agent · critical · verified · **open**
+`backend/nosd/internal/server/pools_options.go:210-274` sends
+`mount -o remount,<opts> <mount>`; the agent's `/v1/run` allowlist
+(`agent/nos-agent/internal/server/run.go:137`) only accepts
+`mount -t btrfs -o … <src> <dst>`, so the remount always fails. nosd then
+calls `/v1/fstab/remove {"contains": mount}` (removes every line containing the
+path: `/mnt/pool` also removes `/mnt/pool2`) and `/v1/fstab/ensure` with the
+literal line `UUID=<uuid> <mount> btrfs <opts> 0 0`. Next boot: the pool's
+real entry is gone and an unresolvable line without `nofail` is there.
+**Fix:** a dedicated agent operation "set pool mount options" that takes the
+pool's UUID and options (validated), rewrites only that pool's fstab line by
+UUID (atomically, keeping `nofail`), and remounts with
+`mount -o remount,<opts>`; nosd reports "applies at next mount" honestly when a
+remount isn't possible. Tests in the agent (fstab rewrite) and the storage E2E
+(change options on the RAID1 pool, check fstab and the mount).
+
+### 3. Every nOS update stops and disables all installed apps
+Packaging · critical · verified · **open**
+`packaging/deb/nos-apps-runtime/debian/prerm` runs for `upgrade` too and calls
+`systemctl stop` and `systemctl disable` on every `nos-app@*` unit; nothing
+re-enables them. Also `awk '{print $1}'` returns "●" for failed units.
+**Fix:** stop/disable only on `remove`; on upgrade, leave apps running (or
+restart the ones that were running, recorded before). Test: the ISO
+install test installs an app before the update and checks it still runs and
+is enabled after the update and after the rollback.
+
+### 4. The network API has no admin check
+Backend · critical · verified · **open**
+`routes_settings.go:39` mounts `/api/v1/net/*` behind sign-in and CSRF only:
+firewall plan/apply/confirm/rollback, WireGuard enable and peers, HTTPS
+configuration, the remote-access wizard. Any signed-in user can add a
+WireGuard peer (VPN into the LAN) or open the firewall.
+**Fix:** admin required for every mutating `/net` route (reads too where they
+reveal keys). Add a route-table test that walks every registered route and
+fails if a mutating route doesn't require admin (an explicit allowlist for the
+few that legitimately don't, e.g. own password, own sessions). This test also
+guards issues 10, 11, 15 and 26.
+
+### 5. Five wrong passwords from anyone lock everyone out
+Backend + packaging · high · verified · **open**
+nosd listens on 127.0.0.1 behind Caddy and `TrustProxy` is off and set nowhere,
+so `clientIP()` is always 127.0.0.1: the login limit (5 per 15 minutes,
+`routes_auth.go:49`, counting successful logins too) is one global bucket.
+Session IP prefixes and WebDAV device IPs also all read loopback.
+**Fix:** nOS's Caddy sets `X-Forwarded-For`/`X-Real-IP` from the client; nosd
+trusts them only from 127.0.0.1 (on by default in the shipped config); count
+failed attempts per IP and per username; successful logins don't count.
+WebDAV uses `clientIP` too. Tests for both trust settings.
+
+### 6. Sync can lose files
+#### 6a. A remote delete erases unsynced local edits
+Sync-core · critical · verified · **open**
+`clients/sync-core/engine/engine.go:526`: `ChangeDelete` runs `os.RemoveAll`
+without comparing the local file with the last-synced hash or checking queued
+uploads; remote changes are applied before local ones. A directory delete also
+removes new local files inside it.
+**Fix:** delete locally only what is unchanged since the last sync (hash
+match); a locally changed file wins and is uploaded again (or becomes a
+conflict copy); directories are deleted only when everything in them is
+unchanged and known. Engine tests for each case.
+
+#### 6b. File names with `#`, `?` or `%` break and can overwrite each other
+Sync-core · critical · verified · **open**
+`clients/sync-core/api/webdav.go:46`: `buildURL` concatenates the raw path.
+`Invoice #12.pdf` and `Invoice #13.pdf` are both PUT to `/dav/<id>/Invoice `;
+`100%.txt` never syncs; `a%41.txt` hits `aA.txt`.
+**Fix:** escape each path segment (`url.PathEscape`), and decode server
+paths. Tests with `#`, `?`, `%`, spaces and Unicode names.
+
+#### 6c. Files the server can't read are reported as deleted, and clients delete the real file
+Backend + sync-core · critical · reported · **open**
+`backend/nosd/pkg/sync/change_tracker.go:201-289`: an unreadable file, a
+subdirectory scan error, a file over `MaxFileSize` (50 GiB) or a hash error is
+skipped, and anything missing from the scan becomes a delete. Clients delete
+their copy, the watcher reports the engine's own removal, and the engine sends
+a WebDAV DELETE, removing the server's real file.
+**Fix:** a scan error makes the change feed fail (or mark the path
+"unavailable"), never "deleted"; size and exclude limits produce an explicit
+"excluded" change that clients don't delete remotely; the engine ignores
+watcher events caused by its own writes (see 63). Tests on both sides.
+
+### 7. A compromised nosd can become root through nos-agent (and Docker)
+Agent + packaging · critical · verified (fs/write, docker group) · **open**
+The agent is the privilege boundary, but several endpoints accept far more
+than nosd needs:
+- `/v1/fs/write` writes any file as root except passwd/shadow/group (only
+  caller: two systemd timer drop-ins), follows symlinks on its `.tmp` file;
+- `/v1/run` mount/umount/btrfs paths aren't cleaned (`/srv/../etc` passes),
+  `-o` options aren't checked (`suid`, `dev`);
+- `/v1/fstab/*` and crypttab take any text (newlines included) and remove by
+  substring (`"/"` empties fstab), ignoring write errors;
+- `/v1/snapshot/rollback` extracts any tarball (unvalidated `snapshot_id`) as
+  root into any directory but `/`; `/v1/snapshot/create` archives any
+  directory (e.g. `/etc`) into a directory nos can read, and stops any unit;
+- `/v1/btrfs/snapshot` takes unvalidated `path` and `name` (`../`);
+- `/v1/run` wipefs/mkfs/luksFormat accept any `/dev/*` without the in-use and
+  system-disk checks;
+- timezone path accepts `../` (`system.go:103`); firewall `include` echoes any
+  file into its error;
+- `/var/lib/nos` is owned by `nos` but holds what root acts on: kept update
+  `.deb`s the revert installs, snapshot tarballs, `agent-auth.json`;
+- `nos` is in the `docker` group (`nos-apps-runtime/postinst:44`): nosd can
+  start a privileged container regardless of the agent.
+**Fix (one pull request per bullet group):** fixed-purpose agent endpoints with
+allowlisted, cleaned paths (resolved without following symlinks) and
+validated arguments; disk checks in the agent; agent state in a root-only
+`/var/lib/nos-agent`; Docker only through the agent (compose up/down/pull/logs
+for `nos-app-*` projects), `nos` removed from the `docker` group. Agent tests
+for each rejected input; the ISO and live tests for the paths that work.
+
+### 8. ZFS and Docker decisions not carried out
+Packaging + docs · high · verified · **open**
+The ISO installs `docker.io`/`docker-compose` and no ZFS; no code supports
+ZFS; `auto/config` (which lists docker-ce and ZFS) is effectively dead;
+`nos-apps-runtime` postinst runs `apt-get install docker-ce` inside dpkg (fails
+on the lock) and an unguarded `apt-get update` that can fail configure;
+`setup-docker-repo.sh` adds Docker's repository; `build.sh:102` sets
+`LB_SECURITY=false`.
+**Resolution per D-1 and D-2:** keep Debian's `docker.io` + `docker-compose`
+(v2) and make every call `docker compose`; remove the docker-ce code paths,
+`setup-docker-repo.sh`, the apt calls in postinst and the dead `auto/config`
+lists; enable the security archive in the build; remove ZFS from README,
+`docs/installer.md` and the plan, and put it on the post-v1 roadmap.
+
+---
+
+## B. Also found by the reviews
+
+### 9. Unauthenticated recovery endpoint can wipe all users
+Backend · critical · reported · **open**
+`routes_recovery.go:107`: `POST /api/v1/setup/recover` needs no auth and isn't
+gated by recovery mode; with `delete_users:true` it removes `users.json`. The
+new setup code is written world-readable to `/run/nos/firstboot.issue`
+(file 0644, dir 0755). Any local process can wipe users, read the code and
+become admin. **Fix:** available only in recovery mode (booted with the
+recovery flag, or a file only root can create through the console), the code
+file readable only by root and the console's getty path; tests.
+
+### 10. Non-admins can read app secrets
+Backend · high · reported · **open**
+`GET /api/v1/apps/installed` and `/apps/{id}` return install params as given,
+including `NEXTCLOUD_ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`;
+`/apps/{id}/logs` is open to non-admins. **Fix:** params marked secret in the
+app schema are never returned (shown as set/not set); logs admin-only.
+
+### 11. Schedules API served by an in-memory mock
+Backend · high · reported · **open**
+`routes_services.go:38` mounts `SchedulesHandler` (made-up entries, no admin
+check, unsynchronised slice, nothing persisted) over the real handlers
+registered in `routes_storage.go:121-122`. **Fix:** remove the mock; the real
+handlers serve `/api/v1/schedules`; the Settings → Schedules page uses their
+shape. Combined with 33 (drop-ins without reset or daemon-reload).
+
+### 12. Backup restores fail (btrfs rollback)
+Agent · high · reported · **open**
+`snapshot_rollback.go:72-104` creates `.rollback/current-*` and `tmp-restore-*`
+inside the subvolume it then deletes (which also holds `.snapshots/*`), so the
+delete fails with ENOTEMPTY; if it succeeded it would delete the restore too.
+The failure to snapshot current state is ignored; the test turns failure into
+`t.Skip`, and CI runs agent tests as non-root. **Fix:** restore next to the
+subvolume (in the pool's top level), swap by rename, keep the previous state
+as a snapshot; run the rollback test as root in CI (container with a loop
+device, like the storage E2E) and in the storage E2E.
+
+### 13. SMART: the self-test only pretends, and readings come back empty
+Web + backend · high · reported · **open**
+`web/src/pages/health/DiskHealth.tsx:190-201` simulates a test; the real
+`POST /v1/smart/test/{device}` is never called. `disks/lsblk.go:94` and
+`pkg/monitor/collector.go:304` run `smartctl` as `nos` with `PrivateDevices`, so
+SMART fields and metrics are always empty. `POST /health/smart/scan` says
+"started" and does nothing. **Fix:** all SMART reads and tests through the agent;
+the UI starts a real test and shows its progress and result (feature F-2).
+
+### 14. Live app logs never stream; dashboard and Updates break after a stream error
+Web · high · reported · **open**
+- `AppDetails.tsx:101-133` opens a WebSocket; nosd serves SSE
+  (`apps_handler.go:306-325`); falls back to one fetch; leaves `console.log`.
+- `use-system-vitals.ts:138-153` falls back to polling with wrong field names
+  (`cpuPct`, `memUsed`… vs `cpu`, `memory.used`, `uptimeSec`), forever after any
+  SSE error; the probe opens a second EventSource on every mount.
+- `api/updates.ts:62-65` closes the stream on its first error; nosd restarts
+  at the end of an update or rollback, so the page stays busy; the unmount
+  cleanup closes the wrong (always null) stream.
+**Fix:** one SSE helper with reconnect and a polling fallback that uses the
+real shapes; tests with a mock server that drops the stream.
+
+### 15. "End-to-end encryption" encrypts nothing
+Backend + web + docs · critical (false security claim) · reported · **open**
+`encryption_handler.go`: nothing encrypts files (`GetEncryptor` never called);
+status hard-codes `RecoveryKeyExists:true`; disable and rotate only log;
+unsynchronised state; no rate limit on unlock; no admin check.
+`SyncEncryption.tsx:228-230` and `docs/sync/security.md:120-124` promise
+client-side encryption. **Per D-3 and D-7:** hide the page and correct the docs
+now; build real client-side encryption (feature F-1), then bring them back.
+
+### 16. About 5,000 lines of dead or duplicate code in nosd
+Backend · medium · reported · **open**
+Unused: `pkg/webhooks` (~855 lines), `pkg/firewall` (tests only; 16 files keep
+a commented import), `internal/storage/` (one integration test),
+`pkg/sync/realtime` (~1,400, see 25), agent registration (41).
+`pkg/sync/crypto` (920) is reused or replaced by F-1. Parallel implementations:
+SMART (4), monitoring (`/monitoring/*` and `/monitor/*`), lsblk (2), route
+aliases (`/system/*` registered twice, `/network`, `/telemetry`,
+`/devices` vs `/storage/devices`), unused `/auth/verify-totp`.
+**Fix:** delete what nothing uses; one implementation each, the others
+redirected or removed (with the UI moved first).
+
+### 17. Docs that claim what isn't there
+Docs · high · verified (by the docs review) · **open**
+- README: ZFS (`:9`, `:45`), Plex/Immich in the catalog (`:47`; it has whoami,
+  nextcloud, jellyfin, code-server, n8n, nai), "OpenAPI client" (`:57`),
+  snapshot timers (`:60`), `snapshots.yaml`/tarball/`index.json`/N=5
+  (`:140-143`; retention is 3 in `/etc/nos/update/config.json`), ISO file name
+  (`:158`), Secure Boot statement contradicting `docs/installer.md:132`
+  (`:160`), the 2024 "what's new" (`:11`, `:15-21`).
+- `docs/sync/overview.md`: iOS apps and store listings (`:3`, `:7`, `:86-87`),
+  selective sync (`:13`), phases 2–4 marked complete (`:156-174`).
+- `docs/sync/security.md:120-124`: client-side encryption.
+- `docs/sync/troubleshooting.md:212`: "Selective Sync" settings.
+- `docs/backup.md:11-12`, `:149`: rclone cloud sync, file-level restore.
+- `docs/networking.md:57`, `:62`, `:262-269`: DNS-01 with Cloudflare/Route53.
+- `docs/admin/login-and-sessions.md:26`: audit-logged actions.
+- `docs/installer.md:134`: ZFS and Secure Boot guidance.
+- `docs/dev/api.md:20`: the deleted `web/src/api/schema.ts`.
+- `docs/dev/revision-plan.md`: Phase 4 "can't downgrade, no repository" (done
+  in #16/#23); Phase 7 "macOS isn't built" (CI builds it); Phase 1 has no
+  Status; the Phase 1 → Phase 6 items aren't in Phase 6's Status.
+- `NAI_INTEGRATION.md` says "delete once done".
+- `RELEASE-CHECKLIST-V1.md`: ticked items that aren't true (boot under 90 s,
+  N-1 → N with a real previous release, Dependabot, coverage, GPG-signed
+  packages, all six performance items, the release artefacts).
+**Fix per D-7:** correct each now (the feature isn't there yet), rewrite when
+the feature from section D ships; the checklist rewritten against what CI
+actually tests.
+
+---
+
+## C. Still missing for v1.0
+
+### 18. Scoped API tokens for services (nAI)
+Backend + web · high · **open** · feature F-3.
+
+### 19. Mobile file sync and the iOS app
+Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
+
+### 20. Signed builds and signed release files
+CI + clients · high · **open** · feature F-6.
+
+### 21. Audit log, quotas and data export
+Backend + web · high · **open** · features F-7, F-8, F-9.
+
+### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
+CI · high · **open**
+The ISO and live tests cover install, first boot, storage create/scrub,
+shares (agent level), apps install, sync, update and rollback, and every page.
+Missing: backup schedules, retention, replication over SSH and restore;
+WireGuard peers (handshake between two namespaces); ACME HTTP-01 against a
+local test CA (pebble) and DNS-01 (F-12); alert delivery (email to a local SMTP
+sink, webhook); app stop/start/restart/upgrade/remove and its reverse proxy;
+SMB and NFS access from a client on the installed system; uninstall.
+**Fix:** each added to the live container or the ISO install test.
+
+### 23. Real hardware and Secure Boot
+Release · high · **open**
+nOS has only been installed in QEMU; Secure Boot is untested.
+**Fix:** a Secure Boot run in CI (OVMF with Microsoft keys enrolled, `-machine
+q35,smm=on`), and a hardware test list run by Thiago on at least two machines
+(BIOS and UEFI, one with a real disk array) before 1.0.
+
+### 24. The release checklist states things that aren't true
+Docs · medium · **open** · see 17; rewritten as part of the release work, each
+item linked to the CI job or manual check that proves it.
+
+---
+
+## D. Every other finding
+
+Grouped by area, in order of severity. Each is checked before work as
+described above.
+
+### Backend (nosd)
+25. **Realtime WebSocket**: identity from client headers, any origin, any
+    channel; real sync clients get 401; nothing publishes. Remove (16) unless a
+    feature needs it, then behind device or session auth. Reported, medium.
+26. **Support bundle** open to every signed-in user; redaction misses JSON
+    `"password": "x"`. Admin-only; redact by key in JSON and YAML. Reported, medium.
+27. **Journal endpoints** run `journalctl` as `nos` (no journal access): logs
+    empty. Through the agent, admin-only, unit allowlist. Reported, medium.
+28. **Service restart** runs `systemctl restart` as `nos` (fails). Through the
+    agent with a unit allowlist. Reported, medium.
+29. **Event log** written to `/etc/nos/events.jsonl`, read from
+    `/var/lib/nos/events.jsonl`; `/monitoring/events` returns invented events.
+    One path, no invented events. Reported, medium.
+30. **Pool snapshots** list passes the pool id as a mount path and needs root;
+    errors swallowed into `[]`; `GET /pools` drops its error and returns `null`.
+    Reported, medium.
+31. **Dashboard storage numbers**: pools online/total hard-coded to 1; each
+    subvolume mount counted again. Reported, medium.
+32. **Rate-limit state** reset on restart (a second store in `main.go:44` saved
+    over the live one at shutdown). Reported, medium.
+33. **Schedule drop-ins** (agent `schedules.go:107-113`) lack an `OnCalendar=`
+    reset and `daemon-reload`: changes apply at reboot and add a second
+    schedule. With 11. Reported, medium.
+34. **Remote restore points** are placeholders (`Timestamp: time.Now()`,
+    `pkg/backup/restore.go:223`). Part of F-10. Reported, medium.
+35. **Stubs reachable from routes**: `/system/services` returns "unknown" with a
+    hard-coded enabled flag; `/maintenance/status` always idle;
+    `/sync/realtime/locks` always empty. Real data or removed. Reported, medium.
+36. **Delta upload** replaces the file's inode: owner becomes `nos:nos` and
+    explicit POSIX ACL entries are lost (an SMB user can no longer edit it);
+    copy ops are not bounded by output size (fills the disk). Keep owner and
+    ACLs (write in place or copy them); cap output size. Reported, medium.
+37. **`/metrics/all`** skips the `MetricsAllowlist`. Reported, medium.
+38. **`/auth/sessions/revoke`** lacks CSRF. Reported, low.
+39. **CSRF failure answers 401** (clients treat it as an expired session);
+    wrong current password answers 401. 403 and 400. Reported, low.
+40. **Username timing leak**: unknown users get 401 without hashing. Hash a
+    dummy password. Reported, low.
+41. **Agent registration** on by default, unauthenticated, writes a file nothing
+    reads. Remove. Reported, low.
+42. **Last-admin check race** (`users_handler.go:280`). Check and change under
+    one lock in the store. Reported, low.
+43. **SMART proxy query not escaped; agent socket path hard-coded** in three
+    places instead of `cfg.AgentSocket()`. Reported, low.
+44. **SIGHUP reload races** with shutdown reading `cfg`. Reported, low.
+45. **Telemetry consent** runs `systemctl enable` as `nos` and ignores the
+    error. Through the agent. Reported, low.
+46. **`POST /pools/{id}/snapshots`** ignores `{id}` and the body decode error.
+    Reported, low.
+47. **Long functions**: `registerAuth` 263 lines, `handleApplyDevice` 233,
+    `handleMonitoringSystem` 228, `registerSetup` 205, `registerUpdates` 150,
+    `UpgradeApp` 145, `registerStorage` 138; files over 800 lines:
+    `sync_handler.go` 1157, `pkg/backup/scheduler.go` 832. Split while fixing
+    the issues in them. Reported, low.
+48. **Test gaps**: no tests in `internal/apps`, `internal/disks`,
+    `internal/policy`, `pkg/agentclient`, `pkg/httpx`, `pkg/shell`, `pkg/pools`;
+    no handler tests for net, encryption, backup, system config, about, apps
+    install/logs, support bundle, monitoring logs, service restart, apply
+    device. Added with each fix; the route-table admin test (4). Reported, medium.
+
+### Agent, packaging and CI
+49. **Firewall persistence** enables Debian's `nftables.service`, whose config
+    starts with `flush ruleset`: wipes nOS's and Docker's rules until reboot.
+    `nos-firewall.service` already loads the rules; don't enable nftables. A
+    failed apply's restore duplicates rules (no flush); no method check; JSON
+    errors ignored. Reported, high.
+50. **nos-agent upgrade path**: prerm stops the agent on upgrade; a failed unpack
+    leaves it stopped and nosd can't roll back. Use `dh_installsystemd
+    --no-stop-on-upgrade`/restart after upgrade; the update test also upgrades
+    nos-agent (repack both). Reported, medium.
+51. **Update check** simulates `upgrade`, apply uses `--with-new-pkgs`: a
+    package that gains a dependency is never offered. Simulate with the same
+    options. Reported, medium.
+52. **Pool import** sends `btrfs subvolume create`, not allowed by the agent;
+    errors discarded; fstab written before the mount succeeds. Reported, medium.
+53. **Commands without timeouts** in the agent (`docker compose pull`, tar,
+    btrfs snapshot/delete/rollback, nft, caddy, `smartctl -t`, `systemctl
+    stop`); the HTTP server has only `ReadHeaderTimeout`. Context with timeouts
+    everywhere. Reported, medium.
+54. **`/v1/snapshot/prune`** deletes all but N newest entries of any
+    `.snapshots` folder (including parents needed by incremental send);
+    nothing calls it; its unit isn't packaged and calls `/usr/sbin/curl`.
+    Remove or rebuild for F-10's retention. Reported, medium.
+55. **Network and NTP settings report success when they fail** (agent
+    `system.go:177-300`); nmcli connection name = interface name. Reported, medium.
+56. **Tar rollback** doesn't remove files created after the snapshot; the
+    pre-rollback archive is written inside the restored folder
+    (`/etc/nos/.rollback`) and grows into every later snapshot. Reported, medium.
+57. **Apply ignores a running rollback** (`updates_apply.go:66`). Reported, low.
+58. **CI: PRs touching `agent/`, `backend/`, `web/` skip the ISO install/update
+    test** (`ci.yml:39` filter). Add them. Reported, medium.
+59. **CI: "Unit tests: Shares ACL"** runs `go test` in a container without Go,
+    failure swallowed. Make it run or remove it. Reported, medium.
+60. **CI: promoting a pre-release** fires `released`, not `published`: never
+    reaches stable or `/docs`. Handle `released` too (publish job idempotent).
+    SBOMs not attached; no top-level `permissions:`; the iso job has
+    `contents: write` while running a privileged container. Reported, low.
+61. **Maintainer scripts**: nos-shares postinst tests `-f` on a directory (never
+    starts services); its `inet filter` accept rules can't override nOS's drop
+    policy; nos-web's Caddy override flip-flops with nos's and points at a
+    removed unit, `chown -R www-data` on files Caddy doesn't run as; conflicting
+    tmpfiles for `/etc/nos` (0750 vs 0770). Reported, low.
+62. **Dead files**: `packaging/deb/nos-updater` (control only), shadowed
+    `debian/install` files (nosd's names `usr/sbin/nosd`),
+    `nos-apps-runtime/docker-daemon.json`, `deploy/systemd/nos-snapshot-prune.*`,
+    `deploy/tls/bootstrap.sh`, `scripts/{ci-test-shares,dev-up,qemu-smoke,
+    recovery-help,smoke-apps-runtime,smoke-local-https,test-apps-api,
+    test-installer}.sh`, `scripts/verify-fe-be-contract.ts`, scripts used only by
+    `if: false` steps, the unused `RuntimeDirectory=nos-agent`; ISO hook
+    `99-verify-kernel-paths.binary:58,89` (`[ -f glob* ]` with several matches).
+    Reported, low.
+
+### Sync clients
+63. **The engine's own writes echo back through the watcher**: downloads are
+    re-uploaded, remote deletes become DELETEs (turns 6c into server loss).
+    Suppress events for paths the engine is writing. Reported, high.
+64. **Windows paths**: `filepath.Rel` backslashes go into the queue, DB and URL
+    (`Docs\a.txt` in the share root). `ToSlash`/`FromSlash` at the boundary.
+    Reported, high.
+65. **Delete then quick restore** deletes the file on the server (queue unique
+    per path+op, upload priority above delete, concurrent batch). One pending
+    op per path, last one wins. Reported, high.
+66. **Local renames** never delete the old remote path. Handle fsnotify
+    `Rename` as a remote move (or delete + upload). Reported, high.
+67. **No local scan at start**: changes while the app was closed or paused never
+    upload. Scan against the DB at start and resume. Reported, high.
+68. **At-most-once queue**: rows deleted before processing; dropped silently
+    after retries. Mark in progress, delete on success, keep failures visible.
+    Reported, high.
+69. **Cursor advances past failed remote changes**; a later local edit then
+    overwrites a newer server version. Don't advance past a failed change.
+    Reported, high.
+70. **Unconditional uploads and deletes** (no `If-Match`/expected hash): another
+    device's write between check and PUT is lost. Server supports a
+    precondition; client sends it; mismatch → conflict copy. Reported, high.
+71. **5-minute timeout for a whole transfer**. Per-read idle timeout instead.
+    Reported, high.
+72. **Delta upload reads the whole file into RAM** (`hash.go:219`, byte-wise
+    append). Stream it. Reported, high.
+73. **Case-insensitive filesystems collide** (`Readme.md`/`README.md` on Windows
+    and macOS). Detect and keep both (rename locally, report). Reported, high.
+74. **Engine start failure is terminal** (offline at login: daemon exits, desktop
+    never syncs). Retry with backoff. Reported, high.
+75. **Delta download**: "every remote block exists locally" treated as
+    identical; result never checked against the server hash; `DownloadRange`
+    accepts a 200 full body as a block. Verify the hash; require 206.
+    Reported, medium.
+76. **Server-supplied paths** not checked for `..`/absolute before local writes
+    and `RemoveAll`. Reject them. Reported, medium.
+77. **Pairing accepts `http://`** (desktop and mobile): tokens in clear text.
+    HTTPS only (or an explicit, warned opt-in for a LAN address). Reported, medium.
+78. **Tokens in plain JSON, written non-atomically** (`config.go`); a crash after
+    refresh loses the rotated token; desktop silently falls back to defaults;
+    tokens on command lines; log file 0644. OS keychain on desktop; atomic
+    writes; tokens from stdin/file; 0600 logs. Reported, medium.
+79. **Desktop shows no errors or conflicts**; `ListConflicts`/`ResolveConflict`
+    unused. Add both views (UI direction D-6). Reported, medium.
+80. **Desktop settings that do nothing**: the Sync toggle, metered connections,
+    bandwidth limit (advertised in its README), poll interval until restart.
+    Build them (D-4). Reported, medium.
+81. **Exclude patterns ignored or out of step**: `cfg.ExcludePatterns` unused;
+    the share's `exclude_patterns` and `max_sync_size` not decoded; client and
+    server default lists differ. One list from the server. Reported, medium.
+82. **The server never records conflicts** (`CreateConflict` has no callers):
+    the mobile Conflicts screen is always empty. Reported, medium.
+83. **Pause/Resume** swaps channels without synchronisation: a race that can stop
+    polling and leak the goroutine. Reported, medium.
+84. **`SyncNow` goroutines pile up** behind the global lock. Reported, medium.
+85. **Shares fetched only at start**; read-only shares synced as writable (403,
+    retries, dropped). Refresh periodically; honour read-only. Reported, medium.
+86. **Counters**: pending uploads only grow; pending/conflict stats always 0.
+    Reported, low.
+87. **`activity_log` never pruned**. Reported, low.
+88. **Watcher `Stop` can panic** (closes `events` while a debounce callback
+    sends). Reported, low.
+89. **Go client token refresh not coalesced** (parallel 401s race on a rotating
+    token). Reported, low.
+90. **Conflict-copy names collide within one second.** Reported, low.
+91. **Dead code and stale text**: the `ChangeRename` branch; unused WebDAV
+    `Move`/`Copy`/`UploadReader`/`Stat`/`List`, `QuickHash`,
+    `IncrementalHasher`, `ListPendingFiles`, `DeleteFilesByShare`, tray
+    `UpdateStatus`; TODO in `tray_windows.go:111`; desktop README setup steps
+    and tray icons. Reported, low.
+92. **The server sends absolute share paths** to devices
+    (`sync_handler.go:418`). Reported, low.
+93. **Engine tests**: only `TestNeedsDownload`. Tests for every case above.
+    Largest: `engine.go` 982 lines, `daemon main()` 184. Reported, medium.
+
+### Web interface
+94. **NithronSync settings page** saves under device id "" (no device reads it);
+    after a failed load, Save writes empty settings. Reported, high.
+95. **Snapshot and schedule dialogs** offer hard-coded subvolumes
+    (`@`, `@home`, `@var`, `@log`). From the server. Reported, high.
+96. **Six app mutations fail silently** (no `onError`, no global handler).
+    Reported, high.
+97. **The contract check** ignores HTTP methods and matches loosely; it passes
+    `GET /v1/apps/schema/{id}`, `POST /v1/pools`, `DELETE /v1/pools/{id}`, which
+    nosd doesn't serve. Check method + path against the route table. Reported, medium.
+98. **Focus pollers** in `globalNotice.tsx` multiply on each window focus; a
+    nosd that is down never shows the banner. Reported, medium.
+99. **PoolDetails** has no error or not-found state (loads forever); leftover
+    `(api as any)` check. Reported, medium.
+100. **Login error codes don't match nosd** (`setup.incomplete` vs
+     `setup.required`; 423 never sent; `retryAfterSec` not parsed). With 1.
+     Reported, medium.
+101. **Four API client layers**, 13 unused `http.*` groups, `NOS_ENDPOINTS`
+     unused, six unused dashboard hooks (two with wrong shapes). One client.
+     Reported, medium.
+102. **Modals without focus handling** (BackupSchedules, Snapshots ×2, the
+     alerts drawer). Use the shared dialog. Reported, medium.
+103. **Inputs without labels** (SyncEncryption, BackupSchedules ×12,
+     PoolDetails, SyncSharing, AppInstallWizard, Updates channel select,
+     AppCatalog search, Snapshots). Reported, medium.
+104. **Icon-only buttons without names** (SharesList, SyncEncryption ×2,
+     SyncSharing ×2). Reported, medium.
+105. **Shared folders delete without confirmation** (SyncSharing). Reported, medium.
+106. **Emoji used as icons** in Setup (📚 💬 🐛 ✅); link to
+     `docs.nithron.com` instead of `nos.nithron.com/docs/`. Pixel icons per
+     D-6. Reported, low.
+107. **Cleared number fields send null** (BackupSchedules). Reported, low.
+108. **Setup.tsx is 1454 lines**; nine more files over 550. Split while
+     fixing. Reported, low.
+109. **`any`**: 182 lint warnings (`nos-client.ts` 32, `PoolDetails` 21,
+     `Dashboard` 12…). Typed while fixing each file. Measured, low.
+110. **Test gaps**: nothing tests the 401 path, Updates, AppDetails, Dashboard,
+     vitals, Users, SharesList, DiskHealth or the Sync pages; 22 tests skipped
+     (auth-e2e, setup-flow, PoolMountOptions); the placeholder test scans one
+     file. Reported + measured, medium.
+111. **Dead link** to `/docs/dev/observability`; fields nosd never sends
+     (`changelog_url`, `repository`). Reported, low.
+112. **Duplicated helpers**: `formatBytes` ×11, `formatUptime` ×4. Reported, low.
+113. **Dead files and shims**: `status-pill.tsx`, `textarea.tsx`, the `Toasts`
+     shim, unused exports in `api/sync.ts` (15), `api/encryption.ts` (6),
+     `api/net.ts` (5). Reported, low.
+114. **Cross-tab logout** listens for a key nothing writes. Reported, low.
+115. **Setup check runs twice** on `/login`. Reported, low.
+116. **Dead debug output** (`__DEV__` never defined). Reported, low.
+
+### Mobile
+117. **npm audit**: `image-size` (high, DoS) and the React Native CLI chain (6
+     low), all build tooling. Update with the next React Native upgrade.
+     Measured, low.
+
+---
+
+## E. Features to build (D-3, D-4)
+
+Each feature is analysed and planned here before it is built; the plan is
+revised with what is learned, and the decision log records the choices.
+
+### F-1. Client-side (end-to-end) sync encryption
+**What it is:** a share can be marked encrypted; the clients encrypt file
+contents and names before upload, and only devices that hold the share key can
+read them. The server stores ciphertext and can't read it.
+**Now:** server-side key generation and a status page; nothing encrypts.
+`pkg/sync/crypto` (920 lines) has primitives nothing calls.
+**Analysis:**
+- Encrypted shares can't be browsed or served by SMB/NFS/WebDAV in clear: they
+  are sync-only. The UI must say so when enabling.
+- Delta sync on ciphertext needs content-defined chunking with per-chunk
+  encryption (deterministic per chunk key derived from content hash and the
+  share key), otherwise every edit re-uploads the whole file.
+- Key distribution: a share key wrapped per device (device X25519 key pairs;
+  a new device is approved by an existing one, or with a recovery key). The
+  server stores wrapped keys only.
+- Mobile must decrypt to browse; iOS (F-5) too.
+**Plan:** 1) design doc with the threat model (server compromise, lost
+device, recovery) reviewed before code; 2) format: XChaCha20-Poly1305 per chunk,
+names encrypted with a SIV mode, versioned header; 3) sync-core
+implementation + tests (known-answer vectors); 4) server: encrypted-share
+flag, wrapped-key store, no clear-text access paths for such shares;
+5) desktop, then mobile; 6) UI per D-6; 7) E2E test: two devices, server
+storage contains no plaintext.
+**Done when:** the E2E test passes and the docs describe exactly what is and
+isn't protected.
+
+### F-2. SMART self-tests and health
+**Now:** simulated test in the UI; reads fail as `nos`.
+**Plan:** agent endpoints for SMART read, start test (short/long), test
+status, with device validation; nosd uses them everywhere (one
+implementation, 16); UI shows progress and the result, and a schedule
+(with 11); alert on failing attributes (F-11). **Done when:** the live
+container (a loop device has no SMART: use a mocked `smartctl` there) and a
+manual check on real disks pass.
+
+### F-3. Scoped API tokens for services
+**Now:** only device (sync) and setup tokens. nAI needs non-browser access.
+**Plan:** tokens created by an admin with a name, scopes (read-only by default;
+named scopes per area, e.g. `shares:read`, `apps:write`), optional expiry;
+stored hashed; Bearer auth path shared with device tokens; every route
+declares the scope it needs (route-table test from 4 extended); UI to create,
+list (last used, IP) and revoke; docs and `nos_client_contract.json`.
+**Done when:** a token with `shares:read` can list shares and gets 403 on
+anything else, in tests and the live walk.
+
+### F-4. File sync on Android
+**Now:** the mobile app browses only.
+**Plan:** decide the model first (record in the log): camera-upload folder and
+offline-pinned files (download, keep, upload changes) rather than full
+two-way folder mirroring, which Android storage rules make fragile; reuse the
+engine logic (port of the decision rules, tested with the same vectors as
+sync-core); WorkManager background jobs; conflict view (with 82). **Done when:**
+pinned files and camera upload work in an instrumented test on an emulator.
+
+### F-5. iOS app
+**Now:** none. **Plan:** generate the iOS project for the existing React
+Native app; port the pinned-key trust (URLSession delegate); Keychain token
+storage; CI build on macOS (unsigned first, then with Thiago's Apple developer
+account, F-6); same feature set as Android (F-4). **Done when:** CI builds it and
+it passes the shared test suite on a simulator.
+
+### F-6. Signing
+**Plan:** ISO and checksums signed with the archive key (or a release key) and
+attached to the release; `.deb`s already verified through the signed repository
+(#23); Windows desktop: code-signing certificate (Thiago to provide); macOS:
+Developer ID + notarisation (Apple account); Android: release keystore held in
+CI secrets; iOS: App Store signing. Each needs Thiago's accounts; CI jobs are
+prepared with the secrets' names and skip clearly until they exist.
+
+### F-7. Audit log
+**Now:** none; docs and checklist claim it.
+**Plan:** an append-only log (JSON lines, rotated, hash-chained so tampering
+shows) of every admin action, sign-in, failed sign-in, token use, setup and
+recovery, share/user/permission change, update and rollback; written by nosd
+and the agent; UI page (filter, export) per D-6; retention setting; exported in
+the support bundle (redacted). **Done when:** the route-table test checks that
+every mutating admin route writes an audit entry.
+
+### F-8. Quotas
+**Plan:** Btrfs qgroups per share subvolume (shares become subvolumes where
+they aren't), set and shown in the share dialog; usage reported; enforcement
+tested in the storage E2E (write past the limit fails). Note qgroup performance
+cost on large pools: enable per pool, documented.
+
+### F-9. Data export
+**Plan:** export of settings (users without password hashes, shares, groups,
+apps and their params minus secrets, schedules, network) as a versioned JSON
+file, and import on a new install; metrics and audit log as CSV/JSON. **Done
+when:** export → fresh install → import reproduces the configuration in the
+live test.
+
+### F-10. Backups: cloud targets (rclone), file-level restore, real remote restore points
+**Plan:** rclone as a backup destination (encrypted with rclone crypt, keys in
+nOS), with S3, B2, SFTP and WebDAV tested against local servers (MinIO, an
+SFTP container); file-level restore by mounting a read-only snapshot and
+browsing it in the UI (local snapshots and rclone archives); remote restore
+points listed from the destination, not invented (34); retention through a
+rebuilt prune (54). **Done when:** backup → delete a file → restore that file
+works end to end for local, SSH and S3 targets in CI.
+
+### F-11. Alerts and notifications
+**Plan:** rules on SMART, pool health, scrub errors, space, failed updates,
+backup failures, failed sign-ins; delivery by email (SMTP), webhook and the UI;
+tested against a local SMTP sink and webhook receiver. (The unused
+`pkg/webhooks` is reused or removed, 16.)
+
+### F-12. ACME DNS-01 (Cloudflare, Route53)
+**Now:** returns "unsupported"; docs describe it. **Plan:** DNS-01 through
+Caddy's DNS provider modules or lego, credentials stored root-only; tested with
+a local ACME server (pebble) and its challenge test server.
+
+### F-13. Selective sync (desktop)
+**Plan:** choose folders per share to sync; engine excludes unselected paths
+(with 81); UI tree per D-6; documented. Needed because the docs promise it.
+
+### F-14. Desktop: bandwidth limit, metered connections, sync toggle
+**Plan:** a token-bucket limiter around transfers, metered detection per OS
+(Windows API, NetworkManager on Linux, macOS `NWPathMonitor`), the toggle
+starts/stops the engine; with 80.
+
+### F-15. OpenAPI schemas and generated UI types
+**Plan:** request/response schemas generated from the Go types (route-dump
+extended), the UI's API types generated from them in CI, the contract check
+(97) compares methods and shapes; `nos_client_contract.json` generated from the
+routes, not the UI.
+
+### F-16. Monitoring export
+**Plan:** metrics export (CSV/JSON) for a time range, and the Prometheus
+endpoint documented and protected (37).
+
+---
+
+## Post-v1 (not part of this plan)
+
+- ZFS pools (D-1).
