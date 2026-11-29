@@ -73,15 +73,7 @@ func (s *Store) Put(key string, b Bucket) error {
 func (s *Store) Allow(key string, limit int, window time.Duration) (bool, int, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now().UTC()
-	b := s.st.Buckets[key]
-	start := parseWindow(b.Window)
-	if start.IsZero() || now.Sub(start) >= window {
-		start = now
-		b.Window = start.Format(time.RFC3339Nano)
-		b.Hits = 0
-	}
-	resetAt := start.Add(window)
+	b, resetAt := s.currentLocked(key, window)
 	if b.Hits >= limit {
 		s.maybePersistLocked()
 		return false, 0, resetAt
@@ -89,11 +81,49 @@ func (s *Store) Allow(key string, limit int, window time.Duration) (bool, int, t
 	b.Hits++
 	s.st.Buckets[key] = b
 	s.maybePersistLocked()
-	remaining := limit - b.Hits
-	if remaining < 0 {
-		remaining = 0
+	return true, max(limit-b.Hits, 0), resetAt
+}
+
+// Blocked reports whether key has used up limit within its window, without
+// counting this call, and when the window ends.
+func (s *Store) Blocked(key string, limit int, window time.Duration) (bool, time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, resetAt := s.currentLocked(key, window)
+	return b.Hits >= limit, resetAt
+}
+
+// Fail counts one failure for key in its window.
+func (s *Store) Fail(key string, window time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, _ := s.currentLocked(key, window)
+	b.Hits++
+	s.st.Buckets[key] = b
+	s.maybePersistLocked()
+}
+
+// Clear forgets key's count.
+func (s *Store) Clear(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.st.Buckets[key]; ok {
+		delete(s.st.Buckets, key)
+		s.maybePersistLocked()
 	}
-	return true, remaining, resetAt
+}
+
+// currentLocked returns key's bucket, started afresh when its window has
+// passed, and when the window ends.
+func (s *Store) currentLocked(key string, window time.Duration) (Bucket, time.Time) {
+	now := time.Now().UTC()
+	b := s.st.Buckets[key]
+	start := parseWindow(b.Window)
+	if start.IsZero() || now.Sub(start) >= window {
+		start = now
+		b = Bucket{Window: start.Format(time.RFC3339Nano)}
+	}
+	return b, start.Add(window)
 }
 
 // Flush forces a persist to disk.

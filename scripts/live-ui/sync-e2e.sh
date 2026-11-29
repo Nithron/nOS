@@ -109,6 +109,18 @@ log "ok: a file manager can list the share"
 docker exec "$NAME" sh -c "echo 'made on the server' >'$share_path/down.txt' && chown --reference='$share_path' '$share_path/down.txt'"
 wait_for "down.txt reached the client" sh -c "[ \"\$(cat '$local_dir/down.txt')\" = 'made on the server' ]"
 
+# Names with #, ? and % reach the server as themselves (they were put into
+# the URL unescaped: both invoices landed in one file called "Invoice ",
+# and 100%.txt never synced).
+for name in 'Invoice #12.pdf' 'Invoice #13.pdf' '100%.txt' 'what?.txt'; do
+	printf '%s' "content of $name" >"$local_dir/$name"
+done
+for name in 'Invoice #12.pdf' 'Invoice #13.pdf' '100%.txt' 'what?.txt'; do
+	wait_for "'$name' reached the server" \
+		sh -c "[ \"\$(docker exec $NAME cat '$share_path/$name')\" = 'content of $name' ]"
+done
+docker exec "$NAME" test ! -e "$share_path/Invoice " || fail "a file named 'Invoice ' appeared on the server"
+
 # Delta: a 9 MiB file goes up whole, then a 100-byte change goes up as a delta.
 head -c $((9 << 20)) /dev/urandom >"$local_dir/big.bin"
 sum() { sha256sum "$1" | cut -d' ' -f1; }

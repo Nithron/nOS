@@ -36,7 +36,10 @@ func (d *routeDeps) registerSettings(pr chi.Router) {
 		netLogger.Error().Err(err).Msg("Failed to create network handler")
 		// Continue without networking features
 	} else {
-		pr.Mount("/api/v1/net", netHandler.Routes())
+		// Administrators only, reads included: the firewall, WireGuard
+		// (peers, keys), HTTPS and remote access. Any signed-in user could
+		// add a WireGuard peer or open the firewall before.
+		pr.With(adminRequired).Mount("/api/v1/net", netHandler.Routes())
 	}
 
 	// Updates endpoints (M5)

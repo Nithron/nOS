@@ -115,7 +115,7 @@ the other fstab lines are unchanged, the mount has `compress=zstd:6`,
 `/dev/loopN (lost)`.)
 
 ### 3. Every nOS update stops and disables all installed apps
-Packaging · critical · verified · **open**
+Packaging · critical · verified · **fixed** (branch `revision/issue-3-apps-upgrade`)
 `packaging/deb/nos-apps-runtime/debian/prerm` runs for `upgrade` too and calls
 `systemctl stop` and `systemctl disable` on every `nos-app@*` unit; nothing
 re-enables them. Also `awk '{print $1}'` returns "●" for failed units.
@@ -123,9 +123,24 @@ re-enables them. Also `awk '{print $1}'` returns "●" for failed units.
 restart the ones that were running, recorded before). Test: the ISO
 install test installs an app before the update and checks it still runs and
 is enabled after the update and after the rollback.
+**Before (2026-11-30):** `tests/packaging/apps-runtime-scripts-test.sh` runs
+the real prerm with a stand-in `systemctl` that records its calls. On the old
+script, `prerm upgrade` stopped `nos-apps.target` and stopped and disabled
+every `nos-app@` unit, and the failed unit came through as "●" (so `remove`
+missed it too).
+**Fix:** prerm stops and disables apps only on `remove` and `deconfigure`;
+`upgrade` and `failed-upgrade` leave them alone; `list-units --plain` so the
+first field is always the unit name.
+**After:** the script test passes (update and failed update: no calls;
+remove: stops the target and stops and disables both units) and runs in CI's
+test job. The ISO install test now installs the whoami app before the update,
+the test repository carries a newer nos-apps-runtime too (so the update runs
+its maintainer scripts), the update applies nosd and nos-apps-runtime (both
+previous versions kept), and the app must still be running after the update
+and after the rollback.
 
 ### 4. The network API has no admin check
-Backend · critical · verified · **open**
+Backend · critical · verified · **fixed** (branch `revision/issue-4-admin-routes`)
 `routes_settings.go:39` mounts `/api/v1/net/*` behind sign-in and CSRF only:
 firewall plan/apply/confirm/rollback, WireGuard enable and peers, HTTPS
 configuration, the remote-access wizard. Any signed-in user can add a
@@ -135,9 +150,30 @@ reveal keys). Add a route-table test that walks every registered route and
 fails if a mutating route doesn't require admin (an explicit allowlist for the
 few that legitimately don't, e.g. own password, own sessions). This test also
 guards issues 10, 11, 15 and 26.
+**Before (2026-11-30):** the new route walk
+(`routes_admin_test.go`, `TestChangingRoutesNeedAnAdmin`) signs in a user who
+isn't an administrator and calls every POST, PUT, PATCH and DELETE under
+`/api/v1` found by walking the router. On the old code 40 routes answered
+something other than 403, all 13 `/net` routes among them (firewall apply and
+rollback, WireGuard enable/disable and peers, HTTPS configure, the wizard).
+**Fix:** `/api/v1/net` is mounted behind `adminRequired`, reads included (the
+WireGuard and HTTPS state carries keys and configuration).
+**Decisions:** every other route the walk found is now accounted for in the
+test, so a new unprotected route fails it:
+- `userMayCall`, each with its reason: the user's own sign-in, sessions,
+  password and two-factor; first-boot setup (setup token); the metrics query
+  (a read sent as POST); NithronSync's device, config, state, file, conflict,
+  shared-folder and invite routes (scoped to the caller by `syncAuth`, checked
+  per device and per share).
+- `openIssues`, each removed by its issue's fix: the schedules stand-in (11),
+  the SMART scan stub (13), the encryption placeholder (15), agent
+  registration (41).
+**After:** the walk passes; `TestNetworkAPIIsForAdministrators` checks a user
+gets 403 on the `/net` reads too and an administrator gets through; all nosd
+tests pass.
 
 ### 5. Five wrong passwords from anyone lock everyone out
-Backend + packaging · high · verified · **open**
+Backend + packaging · high · verified · **fixed** (branch `revision/issue-5-login-limit`)
 nosd listens on 127.0.0.1 behind Caddy and `TrustProxy` is off and set nowhere,
 so `clientIP()` is always 127.0.0.1: the login limit (5 per 15 minutes,
 `routes_auth.go:49`, counting successful logins too) is one global bucket.
@@ -146,10 +182,38 @@ Session IP prefixes and WebDAV device IPs also all read loopback.
 trusts them only from 127.0.0.1 (on by default in the shipped config); count
 failed attempts per IP and per username; successful logins don't count.
 WebDAV uses `clientIP` too. Tests for both trust settings.
+**Before (2026-11-30):** `login_limit_test.go` signs in the way nOS runs (TCP
+peer 127.0.0.1, the client in `X-Forwarded-For`). On the old code: six wrong
+passwords from one client locked out a different client (429); the sixth
+*successful* sign-in in a row was refused; the 429 body was a JSON string
+inside JSON with `retryAfterSec: 0`; `clientIP` returned 127.0.0.1 behind the
+local proxy.
+**Fix:** `clientIP` trusts `X-Forwarded-For` (its last entry, the one the
+proxy added) when the TCP peer is loopback, i.e. Caddy on the same machine;
+`TrustProxy` stays for a proxy elsewhere. Sign-in counts only failures
+(unknown user, locked account, wrong password, wrong second factor), per
+client (`RateLoginPer15m` × 4) and per client and account
+(`RateLoginPer15m`); a success clears the latter; the rate-limit store gained
+`Blocked`/`Fail`/`Clear`. The 429 is a typed error (`rate.limited`, the wait in
+the body and in `Retry-After`). Sessions, the session-revoke log and WebDAV
+device tracking use `clientIP` instead of the proxy's address.
+**Decisions:**
+- No limit per username alone: it let anyone lock an account for 15 minutes
+  from anywhere. The account's own lock after 10 failures stays, so a
+  distributed guess at one password is still capped.
+- Requests from loopback are trusted for the client address. A local
+  process can claim any address that way, but only to spread its own
+  attempts; the per-account lock still applies, and such a process already
+  runs on the machine.
+- Sign-in before setup (403 `setup.required`) doesn't count: it isn't a guess.
+  The old integration test relied on that; it now seeds an administrator.
+**After:** the five new tests pass, with the integration test and all nosd
+tests; lint is clean. (Caddy's `reverse_proxy` sets `X-Forwarded-For` to the
+client's address and ignores one sent by an untrusted client.)
 
 ### 6. Sync can lose files
 #### 6a. A remote delete erases unsynced local edits
-Sync-core · critical · verified · **open**
+Sync-core · critical · verified · **fixed** (branch `revision/issue-6-sync-safety`)
 `clients/sync-core/engine/engine.go:526`: `ChangeDelete` runs `os.RemoveAll`
 without comparing the local file with the last-synced hash or checking queued
 uploads; remote changes are applied before local ones. A directory delete also
@@ -158,17 +222,32 @@ removes new local files inside it.
 match); a locally changed file wins and is uploaded again (or becomes a
 conflict copy); directories are deleted only when everything in them is
 unchanged and known. Engine tests for each case.
+**Before (2026-11-30):** `TestRemoteDeleteChangeKeepsLocalEdits` (a server
+delete applied through `processRemoteChange`) fails on the old engine: "a
+remote delete erased an edit that exists nowhere else".
+**Fix:** `applyRemoteDelete`: a file is removed only when its hash is the one
+last synced; a file edited here, or new here and never synced, is kept,
+logged and queued for upload again; a deleted folder loses its synced files,
+keeps the rest and is removed once empty.
+**After:** that test passes, with file, folder and unchanged-folder cases.
 
 #### 6b. File names with `#`, `?` or `%` break and can overwrite each other
-Sync-core · critical · verified · **open**
+Sync-core · critical · verified · **fixed** (branch `revision/issue-6-sync-safety`)
 `clients/sync-core/api/webdav.go:46`: `buildURL` concatenates the raw path.
 `Invoice #12.pdf` and `Invoice #13.pdf` are both PUT to `/dav/<id>/Invoice `;
 `100%.txt` never syncs; `a%41.txt` hits `aA.txt`.
 **Fix:** escape each path segment (`url.PathEscape`), and decode server
 paths. Tests with `#`, `?`, `%`, spaces and Unicode names.
+**Before (2026-11-30):** `TestWebDAVKeepsFileNames` (uploads to a recording
+server): `parse ".../dav/s1/100%.txt": invalid URL escape`.
+**Fix:** `buildURL` escapes the share id and every path segment.
+**After:** the test passes for `#`, `?`, `%`, spaces, accents, `+&=;`, and a
+delete reaches the right file; the live sync pass syncs `Invoice #12.pdf`,
+`Invoice #13.pdf`, `100%.txt` and `what?.txt` to a real nosd with their
+contents, and no file named `Invoice ` appears.
 
 #### 6c. Files the server can't read are reported as deleted, and clients delete the real file
-Backend + sync-core · critical · reported · **open**
+Backend + sync-core · critical · reported · **fixed** (branch `revision/issue-6-sync-safety`)
 `backend/nosd/pkg/sync/change_tracker.go:201-289`: an unreadable file, a
 subdirectory scan error, a file over `MaxFileSize` (50 GiB) or a hash error is
 skipped, and anything missing from the scan becomes a delete. Clients delete
@@ -178,6 +257,20 @@ a WebDAV DELETE, removing the server's real file.
 "unavailable"), never "deleted"; size and exclude limits produce an explicit
 "excluded" change that clients don't delete remotely; the engine ignores
 watcher events caused by its own writes (see 63). Tests on both sides.
+**Before (2026-11-30):** `TestChangesDoNotReportUnlistedFilesAsDeleted`: on
+the old tracker an unreadable file, a file in an unreadable folder, a file
+grown past the size limit and a newly excluded file were all reported deleted
+and dropped from the next cursor.
+**Fix:** the scan records what is present but not listed (`held`: excluded,
+unreadable, too large, unhashable, a folder whose scan failed); nothing held,
+or inside a held folder, is reported deleted, and it keeps its last known
+version in the next cursor. With 63 (below), the engine no longer sends its
+own deletes back.
+**Decision:** a file over the size limit or newly excluded stays as it is on
+the clients (neither updated nor deleted), rather than a new "excluded"
+change type: nothing is lost, and exclusions are revisited with 81.
+**After:** the test passes (a real deletion is still reported); all nosd tests
+pass.
 
 ### 7. A compromised nosd can become root through nos-agent (and Docker)
 Agent + packaging · critical · verified (fs/write, docker group) · **in progress**
@@ -263,6 +356,7 @@ check, unsynchronised slice, nothing persisted) over the real handlers
 registered in `routes_storage.go:121-122`. **Fix:** remove the mock; the real
 handlers serve `/api/v1/schedules`; the Settings → Schedules page uses their
 shape. Combined with 33 (drop-ins without reset or daemon-reload).
+The route walk listed its routes in `openIssues`; this fix removed them.
 **Before (2026-11-30):** `TestSchedulesAreServedAndApplied`: as an admin,
 `GET /api/v1/schedules` answered the stand-in's list
 (`schedule-smart-1`/`main-pool`), not `{smartScan, btrfsScrub}`.
@@ -294,6 +388,7 @@ Web + backend · high · reported · **open**
 SMART fields and metrics are always empty. `POST /health/smart/scan` says
 "started" and does nothing. **Fix:** all SMART reads and tests through the agent;
 the UI starts a real test and shows its progress and result (feature F-2).
+The route walk lists its routes in `openIssues`; the fix removes them.
 
 ### 14. Live app logs never stream; dashboard and Updates break after a stream error
 Web · high · reported · **open**
@@ -316,6 +411,7 @@ unsynchronised state; no rate limit on unlock; no admin check.
 `SyncEncryption.tsx:228-230` and `docs/sync/security.md:120-124` promise
 client-side encryption. **Per D-3 and D-7:** hide the page and correct the docs
 now; build real client-side encryption (feature F-1), then bring them back.
+The route walk lists its routes in `openIssues`; the fix removes them.
 
 ### 16. About 5,000 lines of dead or duplicate code in nosd
 Backend · medium · reported · **open**
@@ -451,7 +547,7 @@ described above.
 40. **Username timing leak**: unknown users get 401 without hashing. Hash a
     dummy password. Reported, low.
 41. **Agent registration** on by default, unauthenticated, writes a file nothing
-    reads. Remove. Reported, low.
+    reads. Remove (and its line in the route walk's `openIssues`). Reported, low.
 42. **Last-admin check race** (`users_handler.go:280`). Check and change under
     one lock in the store. Reported, low.
 43. **SMART proxy query not escaped; agent socket path hard-coded** in three
@@ -528,6 +624,14 @@ described above.
 63. **The engine's own writes echo back through the watcher**: downloads are
     re-uploaded, remote deletes become DELETEs (turns 6c into server loss).
     Suppress events for paths the engine is writing. Reported, high.
+    **Fixed** with 6 (branch `revision/issue-6-sync-safety`). Before:
+    confirmed in `processWatcherEvents` (every create/write/remove queued).
+    Fix: `processRemoteChange` marks the paths it changes (before and after,
+    3 s grace after the 500 ms debounce); the watcher loop skips events for a
+    marked path or anything inside it. Conflict copies are not marked (they
+    must go up). After: `TestOwnChangesAreNotSentBack` (a folder delete marks
+    the folder and its files, not other paths or shares, and expires); the
+    live sync pass still passes.
 64. **Windows paths**: `filepath.Rel` backslashes go into the queue, DB and URL
     (`Docs\a.txt` in the share root). `ToSlash`/`FromSlash` at the boundary.
     Reported, high.
@@ -661,6 +765,12 @@ described above.
 117. **npm audit**: `image-size` (high, DoS) and the React Native CLI chain (6
      low), all build tooling. Update with the next React Native upgrade.
      Measured, low.
+
+### Found while fixing
+
+118. **Renaming a sync device that doesn't exist answered 200 with `null`**
+     (`UpdateDevice`, found by the route walk in 4). **Fixed** with 4: 404 when
+     the device isn't found, 403 when it isn't the caller's.
 
 ---
 

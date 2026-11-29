@@ -389,7 +389,15 @@ func (h *SyncHandler) UpdateDevice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	device, _ := h.deviceMgr.GetDevice(deviceID, userID)
+	device, err := h.deviceMgr.GetDevice(deviceID, userID)
+	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			httpx.WriteTypedError(w, http.StatusNotFound, "device.not_found", "Device not found", 0)
+			return
+		}
+		httpx.WriteTypedError(w, http.StatusForbidden, "auth.forbidden", "Not authorized", 0)
+		return
+	}
 	writeJSON(w, device)
 }
 
