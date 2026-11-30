@@ -1264,6 +1264,20 @@ described above.
       lists `/sync/realtime/*`.
 26. **Support bundle** open to every signed-in user; redaction misses JSON
     `"password": "x"`. Admin-only; redact by key in JSON and YAML. Reported, medium.
+    **Fixed** (branch `revision/issue-26-support`).
+    - **Before:** the route sat in the signed-in group with no admin check,
+      though the bundle holds the settings and the audit log. The patterns
+      wanted `password` directly before `:` or `=` and stopped at a quote.
+      So JSON's `"password": "x"` and `"smtp_password":"x"` passed through,
+      and so did a quoted YAML secret, `PSK=`, a preshared key or an API
+      token.
+    - **Fix:** administrators only. Redaction goes by the field's name:
+      anything with password, secret, token, a private or preshared key,
+      PSK or API key in it. It covers JSON (`"name": value`), YAML and
+      `key=value` (quoted or not), plus a bare `key=`.
+    - **After:** a unit test of each shape (and lines left alone); a user
+      gets 403 for the bundle, an admin the archive. No page offered the
+      bundle, so the web is unchanged.
 27. **Journal endpoints** run `journalctl` as `nos` (no journal access): logs
     empty. Through the agent, admin-only, unit allowlist. Reported, medium.
 28. **Service restart** runs `systemctl restart` as `nos` (fails). Through the
