@@ -7,7 +7,19 @@
 # data in /srv.
 #
 #   tests/packaging/uninstall-test.sh <folder with the .debs>
+#
+# It boots systemd in a container, so it runs in CI only (CI=true). A
+# privileged container with systemd booted on a desktop took over the host:
+# getty opened the host's /dev/tty1 and hung up the user's session, sysctl
+# rewrote the host kernel's settings, udev re-triggered every device. So the
+# container is NOT privileged (no host /dev, /sys or /proc/sys), has its own
+# cgroup namespace, and every unit that reaches for the host is masked; the
+# script checks both before it boots anything.
 set -euo pipefail
+if [ "${CI:-}" != true ]; then
+	echo "uninstall-test: boots systemd in a container; it runs in CI only (CI=true)" >&2
+	exit 2
+fi
 DEBS="$(cd "${1:?folder with the nOS .debs}" && pwd)"
 NAME=nos-uninstall-test
 IMAGE=nos-uninstall-test
@@ -30,13 +42,28 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
  && rm -rf /var/lib/apt/lists/*
 COPY debs /debs
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /debs/*.deb && rm -rf /var/lib/apt/lists/*
+# Nothing that reaches for the host: consoles, udev, kernel settings,
+# modules, logins, the clock, the NFS kernel server.
+RUN systemctl mask getty.target getty@.service serial-getty@.service console-getty.service autovt@.service \
+      systemd-udevd.service systemd-udevd-control.socket systemd-udevd-kernel.socket systemd-udev-trigger.service \
+      systemd-udev-settle.service systemd-sysctl.service systemd-modules-load.service systemd-binfmt.service \
+      proc-sys-fs-binfmt_misc.automount systemd-logind.service systemd-timesyncd.service \
+      nfs-server.service nfs-kernel-server.service docker.service docker.socket
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 DOCKERFILE
 log "installing the packages"
 docker build -q -t "$IMAGE" "$work" >/dev/null || fail "the image"
+# Before booting: every host-reaching unit is masked in the image.
+for u in getty@tty1.service console-getty.service systemd-udevd.service systemd-sysctl.service systemd-modules-load.service systemd-logind.service; do
+	st="$(docker run --rm --entrypoint systemctl "$IMAGE" is-enabled "$u" 2>/dev/null || true)"
+	[ "$st" = masked ] || fail "$u is '$st' in the image, not masked: refusing to boot it"
+done
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-docker run -d --name "$NAME" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock "$IMAGE" >/dev/null
+docker create --name "$NAME" --cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+	"$IMAGE" >/dev/null
+[ "$(docker inspect -f '{{.HostConfig.Privileged}}' "$NAME")" = false ] || fail "the container would be privileged: refusing"
+docker start "$NAME" >/dev/null
 for _ in $(seq 1 90); do in_box 'systemctl is-active --quiet nosd' && break; sleep 2; done
 in_box 'systemctl is-active --quiet nosd && systemctl is-active --quiet nos-agent' || fail "nosd and nos-agent aren't running"
 
