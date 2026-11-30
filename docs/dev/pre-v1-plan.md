@@ -2216,6 +2216,44 @@ described above.
       clean.
 79. **Desktop shows no errors or conflicts**; `ListConflicts`/`ResolveConflict`
     unused. Add both views (UI direction D-6). Reported, medium.
+    **Fixed** (branch `revision/issue-79-desktop-problems`).
+    - **Before:** confirmed: the engine recorded conflicts and failed
+      operations, but nothing read them back; the window had no place for
+      either, its header said "Up to date" while files had failed, and the
+      activity list showed every row as failed (found 133).
+    - **Fix:** a conflict now records what was done (`kind`: both kept,
+      not resolved, kept here, kept from nOS, names differing only in
+      case) and the conflict copy's path; a path has one open conflict,
+      the latest. The engine lists failed files and open conflicts of
+      every share (`Problems`), retries one or all, and dismisses a
+      conflict. The window: a line on the main screen ("2 files did not
+      sync, 2 conflicts", Review) and a "Needs attention" screen with each
+      conflict (what happened, the copy's name, Show in folder, Dismiss)
+      and each failed file (its error, Retry, Retry all). Nothing there
+      erases a file: both versions of a conflict are on disk and the user
+      keeps one in the folder, so no confirmation is needed (DESIGN-APPS
+      asks for a typed one where data is erased). The header says "Some
+      files did not sync" while any did. Shared formatting moved to
+      `format.ts`, the screen to `Problems.tsx`.
+    - **After:** tests: open conflicts across shares, one per path, a
+      dismissed one leaving and a new one coming back; an older database
+      gains the columns and keeps its rows; failed files listed and
+      retried one and all; the keep-both conflict records its kind and the
+      copy's path; the engine's list carries share names (an id for a
+      share no longer synced), retry and dismiss; a path leaving the share
+      isn't opened; the reveal command per system. sync-core and desktop
+      tests pass with `-race`, lint clean, the frontend type-checks,
+      passes `check:ui` and builds. Captures with sample data (main, the
+      screen, empty; light and dark at 1024 by 768, light at 480): no
+      horizontal overflow. UI review by the nithron-site session (D-6):
+      approved with three changes, made: group headings in the sans face
+      at the label size, 560, in ink (mono stays for data), on Settings
+      too; the back arrow with its word "Back" above the title, on
+      Settings too; a failed file or activity row leads with a plain
+      sentence (`PlainReason`: no space on nOS, file locked, this computer
+      would not let NithronSync write it, nOS could not be reached, ...)
+      and the raw error after it in mono. A table test covers the
+      sentences for the client's real error texts.
 80. **Desktop settings that do nothing**: the Sync toggle, metered connections,
     bandwidth limit (advertised in its README), poll interval until restart.
     Build them (D-4). Reported, medium.
@@ -2311,6 +2349,16 @@ described above.
 
 ### Found while fixing
 
+133. **The desktop app's activity list showed every row as failed.**
+     `GetRecentActivity` returned sync-core's `db.Activity`, which has no
+     JSON names, so the window got `ID`, `Path`, `Status` and read `id`,
+     `path`, `status`: undefined, so each row was "Failed" with no path
+     and no key. Found while fixing 79. **Fixed** there: the app sends
+     `ActivityResponse` with the names the window reads. Before: the
+     struct had no tags (confirmed in the source). After: a test marshals
+     a row and finds `"id"`, `"path"`, `"status"`, `"action"`,
+     `"bytes_transferred"`, `"created_at"`. (`GetStats` has the same gap;
+     the window doesn't use it yet, item 86.)
 132. **Camera upload declared MediaStore's size, which can lag.** The
      Android camera upload sent a photo with `Content-Length` from
      MediaStore's `SIZE` column. Right after a photo is written that column

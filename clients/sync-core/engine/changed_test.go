@@ -109,6 +109,15 @@ func TestUploadOverAnotherDevicesChangeKeepsBoth(t *testing.T) {
 	if len(queued) != 1 || !strings.HasPrefix(queued[0], "upload doc (Conflict ") {
 		t.Fatalf("queued %v, want the conflict copy's upload", queued)
 	}
+	// The desktop app shows it: both kept, and where the copy is (pre-v1 #79).
+	open, err := r.e.Problems()
+	if err != nil || len(open.Conflicts) != 1 {
+		t.Fatalf("problems %+v %v", open, err)
+	}
+	c := open.Conflicts[0]
+	if c.Kind != db.ConflictBothKept || c.Path != "doc.txt" || c.ShareName != "docs" || filepath.Join(r.share, filepath.FromSlash(c.CopyPath)) != copies[0] {
+		t.Fatalf("conflict %+v, copy %s", c, copies[0])
+	}
 }
 
 // The same content on both sides isn't a conflict: it's recorded as synced.

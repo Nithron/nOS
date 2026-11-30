@@ -102,6 +102,14 @@
     color: var(--ink-2);
   }
 
+  /* A group's heading (Recent activity, Conflicts, Sync): words, so the
+     sans face at the label size, 560, in ink. Mono stays for data. */
+  .group-title {
+    font-size: var(--text-label);
+    font-weight: var(--weight-strong);
+    color: var(--ink);
+  }
+
   /* Fields: 44 px high, a 1 px --edge line that turns ink on focus. */
   .field {
     display: block;
@@ -173,6 +181,12 @@
 
   .btn-line:hover:not(:disabled) {
     border-color: var(--ink);
+  }
+
+  /* A button inside a row or a toolbar: 32 px high. */
+  .btn-compact {
+    min-height: var(--control-height-compact);
+    padding: 0 0.75rem;
   }
 
   /* An icon-only button: 32 px, its name for a screen reader. */

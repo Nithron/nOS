@@ -56,6 +56,7 @@ func (e *Engine) caseCollision(shareID, localPath string, change api.FileChange)
 	e.dbErr("AddConflict", e.database.AddConflict(&db.Conflict{
 		ShareID:       shareID,
 		Path:          change.Path,
+		Kind:          db.ConflictCaseClash,
 		RemoteHash:    change.Hash,
 		RemoteModTime: change.MTime,
 		CreatedAt:     time.Now(),

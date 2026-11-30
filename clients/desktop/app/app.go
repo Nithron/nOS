@@ -267,14 +267,15 @@ func (a *App) GetStats() map[string]*db.SyncStats {
 }
 
 // GetRecentActivity returns recent sync activity.
-func (a *App) GetRecentActivity(limit int) ([]db.Activity, error) {
+func (a *App) GetRecentActivity(limit int) ([]ActivityResponse, error) {
 	if a.engine == nil {
-		return nil, nil
+		return []ActivityResponse{}, nil
 	}
 	if limit <= 0 {
 		limit = 50
 	}
-	return a.engine.GetRecentActivity(limit)
+	acts, err := a.engine.GetRecentActivity(limit)
+	return activityResponses(acts), err
 }
 
 // PauseSync pauses synchronization.
