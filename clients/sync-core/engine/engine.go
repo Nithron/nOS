@@ -166,7 +166,7 @@ func (e *Engine) Start() error {
 
 	// Verify configuration
 	if !e.cfg.IsConfigured() {
-		return fmt.Errorf("sync client not configured")
+		return ErrNotConfigured
 	}
 
 	// Check server connectivity
