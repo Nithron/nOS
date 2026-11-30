@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -128,210 +129,234 @@ func handleSetTimezone(w http.ResponseWriter, params map[string]interface{}) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "result": "success"})
 }
 
-func handleSetNTP(w http.ResponseWriter, params map[string]interface{}) {
-	enabled, _ := params["enabled"].(bool)
-	servers, _ := params["servers"].([]interface{})
-	for _, s := range servers {
-		if str, ok := s.(string); !ok || !validNTPServer(str) {
-			writeErr(w, http.StatusBadRequest, "invalid NTP server")
-			return
+// Seams for the NTP and network settings; tests replace them.
+var (
+	systemCommand = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		return exec.CommandContext(ctx, name, args...).CombinedOutput()
+	}
+	hasCommand = func(name string) bool {
+		_, err := exec.LookPath(name)
+		return err == nil
+	}
+	networkdDir  = "/etc/systemd/network"
+	timesyncdDir = "/etc/systemd/timesyncd.conf.d"
+)
+
+// errStep is a failed step of a settings change: the answer says which one
+// and why (pre-v1 #55: every step's error was dropped and the answer was
+// always "success").
+type errStep struct {
+	step string
+	out  string
+	err  error
+}
+
+func (e *errStep) Error() string {
+	if e.out != "" {
+		return fmt.Sprintf("%s failed: %s", e.step, e.out)
+	}
+	return fmt.Sprintf("%s failed: %v", e.step, e.err)
+}
+
+// runSteps runs each command in order and stops at the first that fails.
+func runSteps(ctx context.Context, steps ...[]string) error {
+	for _, s := range steps {
+		if out, err := systemCommand(ctx, s[0], s[1:]...); err != nil {
+			return &errStep{step: strings.Join(s, " "), out: strings.TrimSpace(string(out)), err: err}
 		}
 	}
+	return nil
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	if enabled {
-		// Enable NTP
-		_ = exec.CommandContext(ctx, "timedatectl", "set-ntp", "true").Run()
-
-		// Configure NTP servers if provided
-		if len(servers) > 0 {
-			// Create timesyncd config
-			configDir := "/etc/systemd/timesyncd.conf.d"
-			_ = os.MkdirAll(configDir, 0755)
-
-			var serverList []string
-			for _, s := range servers {
-				if str, ok := s.(string); ok {
-					serverList = append(serverList, str)
-				}
-			}
-
-			if len(serverList) > 0 {
-				config := "[Time]\n"
-				config += fmt.Sprintf("NTP=%s\n", strings.Join(serverList, " "))
-				_ = os.WriteFile(filepath.Join(configDir, "nos.conf"), []byte(config), 0644)
-			}
-		}
-
-		// Restart timesyncd
-		_ = exec.CommandContext(ctx, "systemctl", "restart", "systemd-timesyncd").Run()
-	} else {
-		// Disable NTP
-		_ = exec.CommandContext(ctx, "timedatectl", "set-ntp", "false").Run()
-		_ = exec.CommandContext(ctx, "systemctl", "stop", "systemd-timesyncd").Run()
+// writeSetting writes a configuration file, its folder made if missing.
+func writeSetting(path, content string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return &errStep{step: "create " + filepath.Dir(path), err: err}
 	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return &errStep{step: "write " + path, err: err}
+	}
+	return nil
+}
 
+func answerSettings(w http.ResponseWriter, err error) {
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "result": "success"})
 }
 
+func handleSetNTP(w http.ResponseWriter, params map[string]interface{}) {
+	enabled, _ := params["enabled"].(bool)
+	servers, _ := params["servers"].([]interface{})
+	var serverList []string
+	for _, s := range servers {
+		str, ok := s.(string)
+		if !ok || !validNTPServer(str) {
+			writeErr(w, http.StatusBadRequest, "invalid NTP server")
+			return
+		}
+		serverList = append(serverList, str)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	answerSettings(w, setNTP(ctx, enabled, serverList))
+}
+
+func setNTP(ctx context.Context, enabled bool, servers []string) error {
+	if !enabled {
+		return runSteps(ctx,
+			[]string{"timedatectl", "set-ntp", "false"},
+			[]string{"systemctl", "stop", "systemd-timesyncd"})
+	}
+	if err := runSteps(ctx, []string{"timedatectl", "set-ntp", "true"}); err != nil {
+		return err
+	}
+	if len(servers) > 0 {
+		conf := "[Time]\nNTP=" + strings.Join(servers, " ") + "\n"
+		if err := writeSetting(filepath.Join(timesyncdDir, "nos.conf"), conf); err != nil {
+			return err
+		}
+	}
+	return runSteps(ctx, []string{"systemctl", "restart", "systemd-timesyncd"})
+}
+
+// networkSettings is a validated interface configuration.
+type networkSettings struct {
+	iface   string
+	dhcp    bool
+	addrs   []string
+	gateway string
+	dns     []string
+}
+
 func handleConfigureNetwork(w http.ResponseWriter, params map[string]interface{}) {
-	// Extract network configuration parameters
-	iface, _ := params["interface"].(string)
-	dhcp, _ := params["dhcp"].(bool)
-	// One "address/prefix" string (what nosd sends) or a list of them.
-	ipv4Addresses := stringOrList(params["ipv4_address"])
-	ipv4Gateway, _ := params["ipv4_gateway"].(string)
+	n := networkSettings{
+		// One "address/prefix" string (what nosd sends) or a list of them.
+		addrs: stringOrList(params["ipv4_address"]),
+	}
+	n.iface, _ = params["interface"].(string)
+	n.dhcp, _ = params["dhcp"].(bool)
+	n.gateway, _ = params["ipv4_gateway"].(string)
 	dnsServers, _ := params["dns"].([]interface{})
 
-	if iface == "" {
+	if n.iface == "" {
 		writeErr(w, http.StatusBadRequest, "interface name required")
 		return
 	}
 	// iface becomes part of a file path and every value ends up in a config
 	// file or command line: validate all of them.
-	if !validIfaceName(iface) {
+	if !validIfaceName(n.iface) {
 		writeErr(w, http.StatusBadRequest, "invalid interface name")
 		return
 	}
-	if !dhcp {
-		for _, a := range ipv4Addresses {
+	if !n.dhcp {
+		for _, a := range n.addrs {
 			if !validIPv4CIDR(a) {
 				writeErr(w, http.StatusBadRequest, "invalid ipv4_address (want address/prefix)")
 				return
 			}
 		}
-		if ipv4Gateway != "" && !validIP(ipv4Gateway) {
+		if n.gateway != "" && !validIP(n.gateway) {
 			writeErr(w, http.StatusBadRequest, "invalid ipv4_gateway")
 			return
 		}
 	}
 	for _, d := range dnsServers {
-		if str, ok := d.(string); !ok || !validIP(str) {
+		str, ok := d.(string)
+		if !ok || !validIP(str) {
 			writeErr(w, http.StatusBadRequest, "invalid dns server")
 			return
 		}
+		n.dns = append(n.dns, str)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	switch {
+	case hasCommand("nmcli"):
+		answerSettings(w, configureNetworkManager(ctx, n))
+	case hasCommand("systemctl"):
+		answerSettings(w, configureNetworkd(ctx, n))
+	default:
+		answerSettings(w, configureIP(ctx, n))
+	}
+}
 
-	// Different approaches based on the network manager
-	// First, try NetworkManager if available
-	if _, err := exec.LookPath("nmcli"); err == nil {
-		// Use NetworkManager
-		if dhcp {
-			// Configure DHCP
-			_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.method", "auto").Run()
-			_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.addresses", "").Run()
-			_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.gateway", "").Run()
-			_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.dns", "").Run()
-		} else {
-			// Configure static IP
-			if len(ipv4Addresses) > 0 {
-				_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.method", "manual").Run()
-				_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.addresses", strings.Join(ipv4Addresses, ",")).Run()
-
-				if ipv4Gateway != "" {
-					_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.gateway", ipv4Gateway).Run()
-				}
-
-				if len(dnsServers) > 0 {
-					var dnsList []string
-					for _, dns := range dnsServers {
-						if str, ok := dns.(string); ok {
-							dnsList = append(dnsList, str)
-						}
-					}
-					if len(dnsList) > 0 {
-						_ = exec.CommandContext(ctx, "nmcli", "con", "mod", iface, "ipv4.dns", strings.Join(dnsList, " ")).Run()
-					}
-				}
-			}
-		}
-
-		// Restart the connection
-		_ = exec.CommandContext(ctx, "nmcli", "con", "down", iface).Run()
-		_ = exec.CommandContext(ctx, "nmcli", "con", "up", iface).Run()
-
-	} else if _, err := exec.LookPath("systemctl"); err == nil {
-		// Use systemd-networkd
-		// Create a network configuration file
-		configDir := "/etc/systemd/network"
-		_ = os.MkdirAll(configDir, 0755)
-
-		configFile := filepath.Join(configDir, fmt.Sprintf("10-%s.network", iface))
-
-		var config strings.Builder
-		config.WriteString("[Match]\n")
-		fmt.Fprintf(&config, "Name=%s\n\n", iface)
-		config.WriteString("[Network]\n")
-
-		if dhcp {
-			config.WriteString("DHCP=yes\n")
-		} else {
-			for _, ipv4Address := range ipv4Addresses {
-				fmt.Fprintf(&config, "Address=%s\n", ipv4Address)
-			}
-			if ipv4Gateway != "" {
-				fmt.Fprintf(&config, "Gateway=%s\n", ipv4Gateway)
-			}
-			for _, dns := range dnsServers {
-				if str, ok := dns.(string); ok {
-					fmt.Fprintf(&config, "DNS=%s\n", str)
-				}
-			}
-		}
-
-		_ = os.WriteFile(configFile, []byte(config.String()), 0644)
-
-		// Restart systemd-networkd
-		_ = exec.CommandContext(ctx, "systemctl", "restart", "systemd-networkd").Run()
-
+// configureNetworkManager changes the connection active on the interface.
+// NetworkManager names connections its own way ("Wired connection 1"); it
+// was assumed to carry the interface's name (pre-v1 #55).
+func configureNetworkManager(ctx context.Context, n networkSettings) error {
+	out, err := systemCommand(ctx, "nmcli", "-g", "GENERAL.CONNECTION", "device", "show", n.iface)
+	conn := strings.TrimSpace(string(out))
+	if err != nil || conn == "" {
+		return &errStep{step: "find the NetworkManager connection on " + n.iface, out: strings.TrimSpace(string(out)), err: fmt.Errorf("no active connection on %s", n.iface)}
+	}
+	mod := []string{"nmcli", "con", "mod", conn}
+	if n.dhcp {
+		mod = append(mod, "ipv4.method", "auto", "ipv4.addresses", "", "ipv4.gateway", "", "ipv4.dns", "")
+	} else if len(n.addrs) > 0 {
+		mod = append(mod, "ipv4.method", "manual", "ipv4.addresses", strings.Join(n.addrs, ","), "ipv4.gateway", n.gateway, "ipv4.dns", strings.Join(n.dns, " "))
 	} else {
-		// Fallback: Use traditional ifconfig/route commands
-		if dhcp {
-			// Try to start dhclient
-			_ = exec.CommandContext(ctx, "dhclient", "-r", iface).Run() // Release any existing lease
-			_ = exec.CommandContext(ctx, "dhclient", iface).Run()
-		} else {
-			// Configure static IP using ip command
-			if len(ipv4Addresses) > 0 {
-				// Bring interface down
-				_ = exec.CommandContext(ctx, "ip", "link", "set", iface, "down").Run()
+		return &errStep{step: "configure " + n.iface, err: errors.New("a static configuration needs an address")}
+	}
+	return runSteps(ctx, mod, []string{"nmcli", "con", "up", conn})
+}
 
-				// Remove existing addresses
-				_ = exec.CommandContext(ctx, "ip", "addr", "flush", "dev", iface).Run()
-
-				// Add the new addresses
-				for _, ipv4Address := range ipv4Addresses {
-					_ = exec.CommandContext(ctx, "ip", "addr", "add", ipv4Address, "dev", iface).Run()
-				}
-
-				// Bring interface up
-				_ = exec.CommandContext(ctx, "ip", "link", "set", iface, "up").Run()
-
-				// Add default route if gateway provided
-				if ipv4Gateway != "" {
-					_ = exec.CommandContext(ctx, "ip", "route", "add", "default", "via", ipv4Gateway).Run()
-				}
-
-				// Configure DNS in /etc/resolv.conf
-				if len(dnsServers) > 0 {
-					var resolvConf strings.Builder
-					for _, dns := range dnsServers {
-						if str, ok := dns.(string); ok {
-							fmt.Fprintf(&resolvConf, "nameserver %s\n", str)
-						}
-					}
-					_ = os.WriteFile("/etc/resolv.conf", []byte(resolvConf.String()), 0644)
-				}
-			}
+// configureNetworkd writes the interface's systemd-networkd file and
+// restarts systemd-networkd.
+func configureNetworkd(ctx context.Context, n networkSettings) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "[Match]\nName=%s\n\n[Network]\n", n.iface)
+	if n.dhcp {
+		b.WriteString("DHCP=yes\n")
+	} else {
+		for _, a := range n.addrs {
+			fmt.Fprintf(&b, "Address=%s\n", a)
+		}
+		if n.gateway != "" {
+			fmt.Fprintf(&b, "Gateway=%s\n", n.gateway)
+		}
+		for _, d := range n.dns {
+			fmt.Fprintf(&b, "DNS=%s\n", d)
 		}
 	}
+	if err := writeSetting(filepath.Join(networkdDir, fmt.Sprintf("10-%s.network", n.iface)), b.String()); err != nil {
+		return err
+	}
+	return runSteps(ctx, []string{"systemctl", "restart", "systemd-networkd"})
+}
 
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "result": "success"})
+// configureIP sets the interface up with dhclient or ip, without a network
+// manager.
+func configureIP(ctx context.Context, n networkSettings) error {
+	if n.dhcp {
+		return runSteps(ctx, []string{"dhclient", "-r", n.iface}, []string{"dhclient", n.iface})
+	}
+	if len(n.addrs) == 0 {
+		return &errStep{step: "configure " + n.iface, err: errors.New("a static configuration needs an address")}
+	}
+	steps := [][]string{{"ip", "link", "set", n.iface, "down"}, {"ip", "addr", "flush", "dev", n.iface}}
+	for _, a := range n.addrs {
+		steps = append(steps, []string{"ip", "addr", "add", a, "dev", n.iface})
+	}
+	steps = append(steps, []string{"ip", "link", "set", n.iface, "up"})
+	if n.gateway != "" {
+		steps = append(steps, []string{"ip", "route", "replace", "default", "via", n.gateway})
+	}
+	if err := runSteps(ctx, steps...); err != nil {
+		return err
+	}
+	if len(n.dns) == 0 {
+		return nil
+	}
+	var resolv strings.Builder
+	for _, d := range n.dns {
+		fmt.Fprintf(&resolv, "nameserver %s\n", d)
+	}
+	return writeSetting("/etc/resolv.conf", resolv.String())
 }
 
 var (

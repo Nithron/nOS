@@ -19,9 +19,7 @@ import (
 
 func main() {
 	cfg := config.Load("/etc/nos/config.yaml")
-	server.SetRuntimeCORSOrigin(cfg.CORSOrigin)
-	server.SetRuntimeTrustProxy(cfg.TrustProxy)
-	server.SetLogLevel(cfg.LogLevel)
+	applyRuntimeConfig(cfg)
 	ensureSecret(cfg.SecretPath)
 
 	r, startBackground := server.NewServer(cfg)
@@ -50,25 +48,14 @@ func main() {
 
 	server.Logger(cfg).Info().Msgf("nosd listening on http://%s", cfg.Bind)
 
-	go func() {
-		// SIGHUP hot reload (Unix only)
-		if runtime.GOOS != "windows" {
-			// Only SIGHUP reloads the config. signal.Notify without a signal
-			// list relays every signal, including the SIGURG the Go runtime
-			// sends itself for preemption, so the config was reloaded constantly.
-			ch := make(chan os.Signal, 1)
-			signal.Notify(ch, syscall.SIGHUP)
-			for range ch {
-				old := cfg
-				cfg = config.Load("/etc/nos/config.yaml")
-				// Apply safe fields
-				server.SetRuntimeCORSOrigin(cfg.CORSOrigin)
-				server.SetRuntimeTrustProxy(cfg.TrustProxy)
-				server.SetLogLevel(cfg.LogLevel)
-				logConfigDiff(old, cfg)
-			}
-		}
-	}()
+	// SIGHUP hot reload (Unix only). Only SIGHUP: signal.Notify without a
+	// signal list relays every signal, including the SIGURG the Go runtime
+	// sends itself for preemption, so the config was reloaded constantly.
+	if runtime.GOOS != "windows" {
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, syscall.SIGHUP)
+		go reloadOnHUP(ch, cfg, func() config.Config { return config.Load("/etc/nos/config.yaml") }, applyRuntimeConfig)
+	}
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
@@ -89,6 +76,27 @@ func main() {
 			server.Logger(cfg).Fatal().Err(err).Msg("server exited")
 		}
 	}
+}
+
+// reloadOnHUP loads the configuration on each signal from hup, applies it,
+// and logs what changed, until hup is closed; it returns the last one. It
+// keeps the configuration in its own variable: main's cfg, which shutdown
+// reads, is never written (pre-v1 #44: the reload assigned it, a data race).
+func reloadOnHUP(hup <-chan os.Signal, cur config.Config, load func() config.Config, apply func(config.Config)) config.Config {
+	for range hup {
+		next := load()
+		apply(next)
+		logConfigDiff(cur, next)
+		cur = next
+	}
+	return cur
+}
+
+// applyRuntimeConfig applies the fields that can change while nosd runs.
+func applyRuntimeConfig(c config.Config) {
+	server.SetRuntimeCORSOrigin(c.CORSOrigin)
+	server.SetRuntimeTrustProxy(c.TrustProxy)
+	server.SetLogLevel(c.LogLevel)
 }
 
 func logConfigDiff(old, cur config.Config) {
