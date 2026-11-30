@@ -1,15 +1,18 @@
 #!/bin/sh
+# Decision D-13: removing keeps nOS's settings (/etc/nos) and state
+# (/var/lib/nos), so installing again picks up where it was; purging deletes
+# them, as Debian expects of a purge. The data in /srv (shares, apps' data,
+# pools) is never touched.
 set -e
 
 case "$1" in
   purge)
-    # Remove package state only. Never touch user data/content.
-    # Keep /etc/nos (config) and /var/lib/nos (user data) intact.
+    rm -rf /etc/nos /var/lib/nos
     rm -f /var/lib/systemd/deb-systemd-helper-enabled/*.timer.d/shadow 2>/dev/null || true
     rm -f /var/lib/systemd/deb-systemd-helper-enabled/*.service.d/shadow 2>/dev/null || true
     ;;
 esac
 
+#DEBHELPER#
+
 exit 0
-
-

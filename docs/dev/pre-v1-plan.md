@@ -38,6 +38,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
+| D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
 | D-10 | 2026-11-30 | **Audit log (F-7):** nosd writes it, as JSON lines in `/var/lib/nos/audit/` (0600). It is hash-chained: each entry carries the SHA-256 of the one before, so an edit or a deletion shows in `/api/v1/audit/verify`. The file rotates at 8 MB and keeps 365 days by default (configurable). It records every request that changes something made with a session or an API token (who, by which, from where, the route, the result), every sign-in with the name tried, setup, and recovery. Sync devices' own calls are left out; they are the sync's, and the sync activity log has them. nos-agent's privileged operations are not logged a second time: each is asked for by an audited nosd route, and the agent keeps its own authpriv log. Only admins with a session can read or export the log; no token can. | Claude, on Thiago's "use your best judgment" | One writer keeps the chain simple and whole. A middleware covers every route, including ones added later, which is what the route-table test checks. Logging request bodies would copy passwords and keys into the log; the route, its parameters and the result say what happened without them. |
 | D-11 | 2026-11-30 | **Quotas (F-8):** a share's quota is a Btrfs qgroup limit on its subvolume, set by nos-agent when shares are applied. The first quota on a pool turns quotas on for it: simple quotas (`--simple`, kernel 6.7 and later; Debian 13 has 6.12) where possible, full qgroups otherwise. Shares on Btrfs are subvolumes already, and on an install `/srv/shares` is on the Btrfs root. A share in a plain folder gets a warning, not a quota; its data isn't moved into a subvolume. | Claude, on Thiago's "use your best judgment" | Simple quotas enforce limits with almost none of full qgroups' cost on snapshot-heavy pools. Quotas are only on where someone asked for one. Moving data to convert a folder is a separate, risky operation, not a side effect of saving a share. |
 | D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
@@ -920,6 +921,81 @@ an owner and a reader. With smbclient (SMB3) against the container's Samba:
 - a user with no access and a wrong password are refused.
 The live image now runs smbd; the `systemctl` stand-in reports its state and
 reloads it as nos-agent asks.
+
+**Uninstall (D-13).**
+**Before (2026-11-30, from the scripts in the CI-built packages of 1078b04):**
+- **Remove** stopped nosd and nos-agent but left nos-firewall (a oneshot
+  that stays active) and nos-issue-reload.path running, and the scrub
+  timers of each pool.
+  - Samba kept reading nos-agent's include, so it kept every share.
+  - NFS: nos-shares' prerm ran `exportfs -ua`, which dropped every export,
+    nOS's and anyone else's. Nothing removed `nos.exports`, so the next boot
+    exported nOS's shares again.
+  - Caddy kept nOS's Caddyfile.
+- **Upgrading nos-shares** ran the same `exportfs -ua`, so every NFS export
+  was gone until something exported again.
+- **Purge** kept `/etc/nos` and `/var/lib/nos` (nosd's postrm said so on
+  purpose). It also kept `/var/lib/nos-agent`, whose pre-update archives
+  hold nOS's secret key. nos-shares' purge pattern `nos-*.exports` missed
+  `nos.exports`.
+- **nos-shares, other bugs:** dpkg warned of duplicate conffiles. Its
+  postinst tested `-f` on `/run/systemd/system`, a directory, so Samba and
+  NFS were never started at install and shares waited for a reboot.
+- The test that would show this booted systemd in a privileged container
+  on a desktop and took the host's session down twice. It now runs only in
+  CI, unprivileged (see D-13).
+
+**Fix:**
+- **nos-shares, remove and purge:**
+  - remove nos-agent's Samba include and the line that reads it, the NFS
+    exports file and the Time Machine advert;
+  - reload Samba and Avahi and run `exportfs -ra`, so other shares stay
+    served;
+  - nothing on upgrade;
+  - purge also takes `shares.json`.
+  - nosd applies the shares again when it starts, so a reinstall serves them.
+- **Every package:** remove stops all of nOS's units, the oneshots and the
+  per-pool scrub timers included. The hand-written prerm scripts gain
+  `#DEBHELPER#`, so debhelper's stops reach them.
+- **Purge:** nosd takes `/etc/nos` and `/var/lib/nos`; nos-agent takes
+  `/var/lib/nos-agent`. Nothing touches `/srv`.
+- **Caddy:** removing `nos` gives Caddy back the Caddyfile nOS replaced (or
+  Debian's default site) and restarts it. A Caddyfile someone made their own
+  is left alone.
+- **nos-shares:** the duplicate conffiles list is gone, and postinst starts
+  Samba and NFS.
+- **The test** checks Caddy too, and says why its container stopped if it
+  does. Getting systemd to boot in an unprivileged container took several
+  CI runs:
+  - Docker: `/sys/fs/cgroup` is read-only, so systemd exits at once
+    ("Failed to allocate manager object").
+  - Podman with `--systemd=always`: systemd boots, but nOS's sandboxed
+    units can't start ("Failed to keep CAP_SYS_ADMIN"). With a user
+    namespace, systemd can't run its generators.
+  - Now systemd-nspawn, which is made for this. The test builds the same
+    image, boots it with a user namespace of its own (its root isn't the
+    host's), a private network and no host paths, and runs commands in it
+    with `nsenter`. nOS's real units, sandboxing included. The masks are
+    checked before it boots and the user namespace after.
+  - Its first nspawn run passed, wrongly: systemctl marks a unit whose file
+    is gone with a bullet, which the report printed instead of the unit's
+    name. The report now names units (`--plain`) and must list nosd before
+    anything is removed. It then showed `nos-certgen` still active after
+    remove. Debian's container images carry a `policy-rc.d` that forbids
+    service actions, so debhelper's stop never ran. A real system has none,
+    so the test image drops it once the packages are in.
+
+**After (CI, 2026-11-30, systemd-nspawn):** the report first sees nosd
+running, with the share in Samba's include and NFS's exports and Caddy
+serving nOS's Caddyfile.
+- After `apt-get remove` of every nOS package:
+  - no nOS unit is active;
+  - Samba and NFS no longer serve the share;
+  - Caddy's Caddyfile is Debian's again;
+  - `/etc/nos` (11 files) and `/var/lib/nos` (10 entries) are kept;
+  - the share's file in `/srv` is kept.
+- After `apt-get purge`: `/etc/nos` and `/var/lib/nos` are gone, and the
+  file in `/srv` is still there.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
