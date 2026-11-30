@@ -139,26 +139,28 @@ When `time_machine: true` is enabled:
 ## NFS Configuration
 
 ### Network Access
-NFS exports are restricted by network:
-- Default: LAN networks only (RFC1918)
-- Custom: Specify CIDR blocks
-- Example: `["192.168.1.0/24", "10.0.0.0/8"]`
+A share with NFS on names the computers that may mount it: at least one
+host, address or network (CIDR), for example `["192.168.1.0/24"]`. There is
+no default; nOS refuses NFS without one.
 
-### Export Options
-- **Read-only**: Set `read_only: true`
-- **Root squash**: Enabled by default (security)
-- **All squash**: Maps all users to nobody
+### Who gets in
+NFS clients aren't asked for a password: a computer says which user ID is
+asking, and the share's owners and readers decide by that ID.
+
+- Each person's user ID is under Users, in the **User ID (NFS)** column (the
+  API's `unix_uid`). On the computer that mounts the share, give that
+  person's account the same user ID.
+- The computer's root is squashed: it reaches nothing that isn't open to
+  everyone, and nOS's shares aren't.
+- **Read-only**: `read_only: true` exports the share read-only.
 
 ### Client Mount
 ```bash
-# List available exports
-showmount -e nos.local
-
-# Mount NFS share
-sudo mount -t nfs nos.local:/srv/shares/documents /mnt/documents
+# Mount NFS share (NFSv4)
+sudo mount -t nfs4 nos.local:/srv/shares/documents /mnt/documents
 
 # Persistent mount (add to /etc/fstab)
-nos.local:/srv/shares/documents /mnt/documents nfs defaults 0 0
+nos.local:/srv/shares/documents /mnt/documents nfs4 defaults 0 0
 ```
 
 ## Service Management

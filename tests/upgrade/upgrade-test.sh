@@ -5,7 +5,9 @@
 # then points at a signed repository with a newer nosd in its beta suite
 # (next-version-repo.sh).
 #
-#   tests/upgrade/upgrade-test.sh <base URL> <setup token> <new nosd version>
+#   tests/upgrade/upgrade-test.sh <base URL> <admin> <password> <new nosd version>
+#
+# (iso-install-test.sh has finished first-boot setup with that admin.)
 #
 # Checks: an installed app keeps running through the update and the
 # rollback; a new install is on the stable channel, which doesn't offer the
@@ -19,10 +21,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BASE="${1:?base URL, e.g. https://127.0.0.1:18443}"
-TOKEN="${2:?setup token from /api/v1/setup/otp/verify}"
-NEXT="${3:?the newer nosd version}"
-USER_NAME=admin
-USER_PASS='Upgrade-Test-Passw0rd!'
+USER_NAME="${2:?admin}"
+USER_PASS="${3:?password}"
+NEXT="${4:?the newer nosd version}"
 WAIT="${UPGRADE_WAIT:-900}"
 
 # On stderr: fail() also runs inside $(wait_progress ...), where stdout is
@@ -33,13 +34,6 @@ fail() {
 	exit 1
 }
 k() { curl -sk -m 30 "$@"; }
-
-log "finishing first-boot setup as $USER_NAME"
-k -fS -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" \
-	-d "$(jq -nc --arg t "$TOKEN" --arg u "$USER_NAME" --arg p "$USER_PASS" '{token:$t,username:$u,password:$p}')" \
-	"$BASE/api/v1/setup/first-admin" >/dev/null || fail "first-admin"
-k -fS -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d "{\"token\":\"$TOKEN\"}" \
-	"$BASE/api/v1/setup/complete" >/dev/null || fail "setup complete"
 
 SESSION_INSECURE=1
 # shellcheck source=../../scripts/live-ui/session.sh

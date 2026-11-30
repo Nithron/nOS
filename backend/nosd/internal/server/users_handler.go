@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os/user"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +41,20 @@ type UserAccount struct {
 	TwoFactorEnabled bool       `json:"two_factor_enabled"`
 	// LockedUntil is set while too many failed sign-ins keep the user out.
 	LockedUntil *time.Time `json:"locked_until,omitempty"`
+	// UnixUID is the user's Unix account's id (made with their SMB
+	// account). An NFS client acts by user id, so the client's user needs
+	// this one to reach the user's shares over NFS (pre-v1 #127).
+	UnixUID *int `json:"unix_uid,omitempty"`
+}
+
+// lookupUnixUID finds a Unix account's uid (/etc/passwd is readable by nosd).
+var lookupUnixUID = func(name string) (int, bool) {
+	u, err := user.Lookup(name)
+	if err != nil {
+		return 0, false
+	}
+	uid, err := strconv.Atoi(u.Uid)
+	return uid, err == nil
 }
 
 // CreateUserRequest is the body of POST /users.
@@ -161,6 +177,9 @@ func toAccount(u userstore.User) UserAccount {
 	}
 	if a.Roles == nil {
 		a.Roles = []string{}
+	}
+	if uid, ok := lookupUnixUID(u.Username); ok {
+		a.UnixUID = &uid
 	}
 	if t := parseTime(u.LastLoginAt); !t.IsZero() {
 		a.LastLoginAt = &t

@@ -15,6 +15,8 @@ export interface UserAccount {
   two_factor_enabled: boolean
   /** Set while failed sign-ins keep the user out. */
   locked_until?: string
+  /** The user's Unix id: an NFS client's user needs the same one. */
+  unix_uid?: number
 }
 
 export interface CreateUserRequest {
