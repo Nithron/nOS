@@ -1867,6 +1867,22 @@ described above.
     `Rename` as a remote move (or delete + upload). Reported, high.
 67. **No local scan at start**: changes while the app was closed or paused never
     upload. Scan against the DB at start and resume. Reported, high.
+    **Fixed** (branch `revision/issue-67-startup-scan`).
+    - **Before:** confirmed: `Start` began watching each share and the
+      remote loop; nothing compared the folder with the database, and
+      `Resume` only changed the state (events while paused were dropped).
+      A file added, edited or deleted while closed or paused never synced.
+    - **Fix:** `scanShare` walks the share's folder at start and on resume:
+      a file the database doesn't know, or of another size, or of another
+      time and content (hashed only then), is queued for upload; a file the
+      database has as synced that is gone is queued for deletion on the
+      server. Excluded paths are skipped. A folder that is missing, or has
+      no files while the database knows some, deletes nothing (more likely
+      an unmounted drive than everything deleted) and says so in the log.
+    - **After:** tests: new, edited and deleted files are queued, a file
+      with only a newer time and an excluded file are not; an emptied or
+      missing folder queues nothing. sync-core tests pass with `-race`,
+      lint clean.
 68. **At-most-once queue**: rows deleted before processing; dropped silently
     after retries. Mark in progress, delete on success, keep failures visible.
     Reported, high.
