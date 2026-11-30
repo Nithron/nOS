@@ -2,8 +2,8 @@
  * What the app shows from nosd's sync API: the shares this device can
  * reach, and this device's sync activity and conflicts.
  *
- * The app browses shares; it doesn't sync files itself (yet), so activity
- * and conflicts list what nosd recorded for this device.
+ * Activity and conflicts list what nosd recorded for this device. The
+ * files kept on the phone are the native side's (src/native/sync.ts).
  */
 
 import {create} from 'zustand';

@@ -14,6 +14,7 @@ import {SettingsStackParamList} from '../../navigation/RootNavigator';
 import {Button} from '../../components/Button';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {RefreshIcon, SignOutIcon} from '../../components/icons';
+import {CameraUploadSettings} from '../../components/CameraUploadSettings';
 import {Group, Row} from '../../components/layout';
 import {StatusMark} from '../../components/pixel';
 import {showToast} from '../../components/Toast';
@@ -87,6 +88,8 @@ export function SettingsScreen(): React.JSX.Element {
           onPress={() => navigation.navigate('About')}
         />
       </Group>
+
+      <CameraUploadSettings />
 
       <View style={styles.unpair}>
         <Button

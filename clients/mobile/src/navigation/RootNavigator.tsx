@@ -13,8 +13,8 @@ import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 
 import {useAuthStore} from '../stores/authStore';
 import {unresolvedCount, useSyncStore} from '../stores/syncStore';
-import {HistoryIcon, SettingsIcon, ShareIcon} from '../components/icons';
 import {makeTabBar, StackHeader} from '../components/navigation';
+import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {Working} from '../components/pixel';
 import {metrics, usePalette} from '../theme/theme';
 import {fileName} from '../utils/format';
@@ -152,20 +152,21 @@ function SettingsNavigator() {
   );
 }
 
-// Words with their icons beside them; Conflicts has no drawing yet, so it
-// stands as its word.
-const TabBar = makeTabBar({
-  Files: ShareIcon,
-  Activity: HistoryIcon,
-  Settings: SettingsIcon,
-});
+// Words only: the set has no drawing for "conflicts" yet (icon round 3),
+// and three tabs with icons beside one without is decoration. The icons
+// come back together when it is drawn.
+const TabBar = makeTabBar({});
+// The navigator calls tabBar as a function; the bar's hooks need it rendered
+// as a component. (Passed as tabBar={TabBar}, the app crashed with "Invalid
+// hook call" as soon as it was paired.)
+const renderTabBar = (props: BottomTabBarProps) => <TabBar {...props} />;
 
 // Main Tab Navigator
 function MainNavigator() {
   const conflicts = useSyncStore(s => unresolvedCount(s.conflicts));
 
   return (
-    <MainTabs.Navigator tabBar={TabBar} screenOptions={{headerShown: false}}>
+    <MainTabs.Navigator tabBar={renderTabBar} screenOptions={{headerShown: false}}>
       <MainTabs.Screen
         name="Files"
         component={FilesNavigator}

@@ -242,11 +242,66 @@ jobs:
       - name: Build the debug APK, JVM tests
         working-directory: clients/mobile/android
         run: ./gradlew assembleDebug testDebugUnitTest -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
+      # Pinned files and camera upload on an emulator (OfflineOnDeviceTest),
+      # against a fake nOS. KVM is there on GitHub's Linux runners once the
+      # runner user may open it.
+      - name: Enable KVM
+        working-directory: .
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator tests
+        uses: reactivecircus/android-emulator-runner@v2.33.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: clients/mobile/android
+          script: ./gradlew :app:connectedDebugAndroidTest -PreactNativeArchitectures=x86_64 --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: nithronsync-android-debug-${{ github.sha }}
           path: clients/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+  mobile-ios:
+    # The NithronSync app on iOS (F-5): the same JavaScript, its native side
+    # in ios/NosNative. Built for the simulator without signing (signing
+    # comes with Thiago's Apple account, F-6), and the shared Swift tests
+    # (the sync decision with sync-core's vectors, the pass, key pins,
+    # WebDAV listings) run on an iOS simulator.
+    name: Mobile (iOS)
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: clients/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: clients/mobile/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Shared Swift tests on an iOS simulator
+        working-directory: clients/mobile/ios/NosNative
+        run: |
+          set -o pipefail
+          SIM="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')"
+          xcodebuild test -scheme NosOffline -destination "id=$SIM" -quiet
+      - name: Pods
+        working-directory: clients/mobile/ios
+        run: pod install
+      - name: Build the app for the simulator
+        working-directory: clients/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace NithronSync.xcworkspace -scheme NithronSync -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO -quiet build
 
   build:
     name: Build (backend, agent, web)
@@ -500,29 +555,6 @@ jobs:
           echo "[ci] Listening TCP sockets (post-validate, informational)"
           ss -lnt || true
 
-      - name: "Unit tests: Shares ACL and templates"
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "[ci] Running shares unit tests..."
-          cd backend/nosd
-          go test -v ./pkg/shares/... || {
-            echo "[ci] Some tests failed (continuing)"
-            true
-          }
-
-      - name: "E2E test: Shares functionality (VM only)"
-        if: false  # Enable when running in VM with full services
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "[ci] Testing shares E2E functionality..."
-          chmod +x scripts/test-shares-e2e.sh
-          ./scripts/test-shares-e2e.sh || {
-            echo "[ci] E2E tests failed (expected in CI without full services)"
-            true  # Don't fail CI for now
-          }
-
       - name: "Test: App Catalog templates validation"
         shell: bash
         run: |
@@ -546,18 +578,6 @@ jobs:
             fi
           done
           echo "[ci] All app templates validated successfully"
-
-      - name: "E2E test: App Catalog API (VM only)"
-        if: false  # Enable when running in VM with Docker
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "[ci] Testing App Catalog API..."
-          chmod +x scripts/ci-test-apps.sh
-          CI=true ./scripts/ci-test-apps.sh || {
-            echo "[ci] App Catalog tests failed (expected in CI without Docker)"
-            true  # Don't fail CI for now
-          }
 
       - name: "ISO smoke: GRUB theme verification"
         shell: bash

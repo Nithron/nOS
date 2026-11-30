@@ -23,7 +23,7 @@ type WelcomeNavigationProp = NativeStackNavigationProp<
 
 const FACTS = [
   'Browse the shares on your nOS machine.',
-  'Files stay on nOS: the app does not copy them to this phone.',
+  'Keep the files you choose on this phone, and upload new photos.',
   'Pair with the QR code nOS shows for a new device.',
 ];
 

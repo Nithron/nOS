@@ -8,11 +8,13 @@
  */
 
 import {
+  asCredentials,
   clearCredentials,
   Credentials,
   loadCredentials,
   saveCredentials,
 } from './credentials';
+import {nativeSync} from '../native/sync';
 import {Pairing, serverHost} from './pairing';
 import {
   ActivityListResponse,
@@ -285,14 +287,24 @@ export class NosClient {
       return;
     }
     if (!this.refreshing) {
-      this.refreshing = this.refreshTokens().finally(() => {
+      this.refreshing = this.refreshTokens(token).finally(() => {
         this.refreshing = null;
       });
     }
     await this.refreshing;
   }
 
-  private async refreshTokens(): Promise<void> {
+  private async refreshTokens(sentWith: string): Promise<void> {
+    if (nativeSync) {
+      // The native store refreshes for the app and the background jobs
+      // alike, so neither uses tokens the other already rotated away.
+      const next = asCredentials(await nativeSync.refreshAfter(sentWith));
+      if (!next) {
+        return this.endSession();
+      }
+      this.credentials = next;
+      return;
+    }
     const current = this.requireCredentials();
     if (!current.refreshToken) {
       return this.endSession();

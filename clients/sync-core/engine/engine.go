@@ -635,23 +635,33 @@ func (e *Engine) applyRemoteDelete(shareID, relPath, localPath string) error {
 // the version last synced; otherwise it keeps it and queues an upload.
 func (e *Engine) deleteIfSynced(shareID, relPath, localPath string) error {
 	entry, _ := e.database.GetFile(shareID, relPath)
-	if entry != nil && entry.LocalHash != "" {
+	sides := Sides{}
+	if entry != nil {
+		sides.BaseLocal, sides.BaseRemote = entry.LocalHash, entry.RemoteHash
+	}
+	if sides.BaseLocal != "" {
 		sum, err := hash.FileHash(localPath)
 		if err != nil {
 			return err
 		}
-		if sum == entry.LocalHash {
-			if err := os.Remove(localPath); err != nil && !os.IsNotExist(err) {
-				return err
-			}
-			return e.database.DeleteFile(shareID, relPath)
+		sides.Local = sum
+	} else {
+		sides.Local = unknownHash // never synced: new here
+	}
+	if Decide(sides) == ActDeleteHere {
+		if err := os.Remove(localPath); err != nil && !os.IsNotExist(err) {
+			return err
 		}
+		return e.database.DeleteFile(shareID, relPath)
 	}
 	e.logger.Warn().Str("share", shareID).Str("path", relPath).
 		Msg("Deleted on the server but changed here: kept and uploaded again")
 	e.dbErr("LogActivity", e.database.LogActivity(shareID, relPath, "delete", "kept", "changed here since the last sync", 0))
 	return e.database.EnqueueOperation(shareID, relPath, "upload", 1)
 }
+
+// unknownHash stands for a hash not known (it matches no real one).
+const unknownHash = "?"
 
 // needsDownload decides what a server change to a file that exists here
 // means, comparing full hashes with the version both sides last had:
@@ -662,21 +672,31 @@ func (e *Engine) deleteIfSynced(shareID, relPath, localPath string) error {
 //   - both changed: a conflict (handleConflict keeps both by default).
 func (e *Engine) needsDownload(shareID, localPath string, info os.FileInfo, change api.FileChange) (bool, error) {
 	entry, _ := e.database.GetFile(shareID, change.Path)
-	if entry != nil && change.Hash != "" && change.Hash == entry.RemoteHash {
+	sides := Sides{Remote: change.Hash}
+	if sides.Remote == "" {
+		sides.Remote = unknownHash
+	}
+	if entry != nil {
+		sides.BaseLocal, sides.BaseRemote = entry.LocalHash, entry.RemoteHash
+	}
+	// The server's version is the one last synced: nothing new there.
+	if sides.BaseRemote != "" && sides.Remote == sides.BaseRemote {
 		return false, nil
 	}
 	localHash, err := hash.FileHash(localPath)
 	if err != nil {
 		return false, err
 	}
-	if change.Hash != "" && localHash == change.Hash {
+	sides.Local = localHash
+	switch Decide(sides) {
+	case ActRecord:
 		e.recordSynced(shareID, change.Path, info, localHash)
 		return false, nil
-	}
-	if entry != nil && entry.LocalHash == localHash {
+	case ActDownload:
 		return true, nil
+	case ActConflict:
+		e.handleConflict(shareID, change.Path, info.ModTime(), localHash, change)
 	}
-	e.handleConflict(shareID, change.Path, info.ModTime(), localHash, change)
 	return false, nil
 }
 
