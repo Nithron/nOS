@@ -1202,11 +1202,42 @@ serving nOS's Caddyfile.
   file in `/srv` is still there.
 
 ### 23. Real hardware and Secure Boot
-Release · high · **open**
+Release · high · **in progress**: the CI part built (branch
+`revision/issue-23-secure-boot`); the hardware list waits for Thiago.
 nOS has only been installed in QEMU; Secure Boot is untested.
 **Fix:** a Secure Boot run in CI (OVMF with Microsoft keys enrolled, `-machine
 q35,smm=on`), and a hardware test list run by Thiago on at least two machines
 (BIOS and UEFI, one with a real disk array) before 1.0.
+**Before (2026-11-30):** the ISO install test ran with BIOS and with UEFI
+with Secure Boot off. Nothing ever booted nOS with Secure Boot on, and nOS
+couldn't say how it had booted.
+**Built:**
+- **`uefi-sb`, a third mode of the ISO install test**, in CI's matrix:
+  - it installs on q35 with Secure Boot off: the test boots the installer's
+    kernel directly, which Secure Boot doesn't allow;
+  - it then boots the installed disk with Secure Boot on: OVMF's Secure
+    Boot build, Microsoft's keys enrolled, SMM and a secure flash;
+  - the firmware variables are fresh, so there is no boot entry from the
+    install. The firmware takes the removable path, where the preseed has
+    the installer put shim (`force-efi-extra-removable`), as on a new PC;
+  - everything else runs as in the other modes: setup code, the API, the
+    agent, a client, update and rollback.
+- **nOS says how it booted:** `/api/v1/about` reports `system.firmware`
+  (`uefi` or `bios`) and `system.secure_boot`, from sysfs and the UEFI
+  `SecureBoot` variable (unit test on a fake sysfs). Each ISO mode checks
+  it: bios / uefi off / uefi on.
+- **`docs/dev/hardware-test.md`:** the list for real machines, with a
+  results table, at least one BIOS, one UEFI with Secure Boot, and one
+  with a disk array.
+
+**After (CI, 2026-11-30):** all three ISO jobs pass.
+- `uefi-sb`: booted through shim from the removable path with Secure Boot
+  on. nOS reports "uefi firmware, Secure Boot true", and setup, the agent,
+  SMB and NFS from a client, update and rollback all pass.
+- `bios` and `uefi` report their own firmware, with Secure Boot false.
+
+The release checklist names the new mode. Still open: the hardware list,
+for Thiago.
 
 ### 24. The release checklist states things that aren't true
 Docs · medium · **fixed** (branch `revision/issue-24-checklist`) · see 17.

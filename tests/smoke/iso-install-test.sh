@@ -12,7 +12,13 @@
 # tests/upgrade/upgrade-test.sh switches to the beta channel, updates nosd
 # and rolls it back.
 #
-# usage: tests/smoke/iso-install-test.sh <iso> [bios|uefi]
+# usage: tests/smoke/iso-install-test.sh <iso> [bios|uefi|uefi-sb]
+#
+# uefi-sb (pre-v1 #23): installs with Secure Boot off (the installer is booted
+# directly, which Secure Boot doesn't allow), then boots the installed disk
+# with Secure Boot on and Microsoft's keys enrolled, as on a PC: through the
+# shim the installer put at the removable path. nOS must say Secure Boot is
+# on. (OVMF_SB_CODE and OVMF_SB_VARS name the Secure Boot firmware.)
 #
 # Needs: qemu-system-x86_64, qemu-img, bsdtar (libarchive-tools), gzip, curl,
 # and /dev/kvm. For UEFI, OVMF firmware (OVMF_CODE / OVMF_VARS env vars, or
@@ -20,7 +26,7 @@
 # $WORK_DIR (default tests/smoke/logs/<mode>).
 set -euo pipefail
 
-ISO="${1:?usage: $0 <iso> [bios|uefi]}"
+ISO="${1:?usage: $0 <iso> [bios|uefi|uefi-sb]}"
 MODE="${2:-bios}"
 WORK_DIR="${WORK_DIR:-tests/smoke/logs/$MODE}"
 PORT="${PORT:-18443}"
@@ -47,8 +53,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+case "$MODE" in bios | uefi | uefi-sb) ;; *) fail "mode: bios, uefi or uefi-sb" ;; esac
 firmware=()
-if [ "$MODE" = uefi ]; then
+boot_firmware=()
+if [ "$MODE" != bios ]; then
 	code="${OVMF_CODE:-}"
 	vars="${OVMF_VARS:-}"
 	for c in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd; do
@@ -60,6 +68,26 @@ if [ "$MODE" = uefi ]; then
 	[ -n "$code" ] && [ -n "$vars" ] || fail "OVMF firmware not found (set OVMF_CODE and OVMF_VARS)"
 	cp "$vars" "$WORK_DIR/vars.fd"
 	firmware=(-drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$WORK_DIR/vars.fd")
+	boot_firmware=("${firmware[@]}")
+fi
+if [ "$MODE" = uefi-sb ]; then
+	sb_code="${OVMF_SB_CODE:-}"
+	sb_vars="${OVMF_SB_VARS:-}"
+	for c in /usr/share/OVMF/OVMF_CODE_4M.secboot.fd /usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd; do
+		[ -z "$sb_code" ] && [ -f "$c" ] && sb_code="$c"
+	done
+	for v in /usr/share/OVMF/OVMF_VARS_4M.ms.fd /usr/share/edk2/x64/OVMF_VARS.secboot.4m.fd; do
+		[ -z "$sb_vars" ] && [ -f "$v" ] && sb_vars="$v"
+	done
+	[ -n "$sb_code" ] && [ -n "$sb_vars" ] || fail "Secure Boot OVMF firmware not found (set OVMF_SB_CODE and OVMF_SB_VARS)"
+	# Fresh variables with Microsoft's keys: no boot entry from the install,
+	# so the firmware takes the removable path, as a new PC would.
+	cp "$sb_vars" "$WORK_DIR/vars-sb.fd"
+	# The same q35 machine for the install and the boot, so the network card
+	# keeps its name; SMM and a secure flash only for Secure Boot.
+	firmware=(-machine q35 "${firmware[@]}")
+	boot_firmware=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on
+		-drive "if=pflash,format=raw,readonly=on,file=$sb_code" -drive "if=pflash,format=raw,file=$WORK_DIR/vars-sb.fd")
 fi
 
 # 1. Installer kernel and initrd from the ISO, plus a small overlay that adds
@@ -96,7 +124,7 @@ fi
 (cd "$WORK_DIR/di/overlay" && printf 'preseed.cfg\n' | bsdtar --format newc --uid 0 --gid 0 -cf - -T - | gzip -9) > "$WORK_DIR/di/overlay.gz"
 cat "$WORK_DIR/di/install/initrd.gz" "$WORK_DIR/di/overlay.gz" > "$WORK_DIR/di/initrd-test.gz"
 
-qemu_base=(qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072 "${firmware[@]}"
+qemu_base=(qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072
 	-drive "file=$WORK_DIR/disk.qcow2,if=virtio,format=qcow2"
 	-netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:443,hostfwd=tcp:127.0.0.1:$SMB_PORT-:445,hostfwd=tcp:127.0.0.1:$NFS_PORT-:2049" -device virtio-net-pci,netdev=n0
 	-display none -no-reboot)
@@ -108,7 +136,7 @@ log "installing (timeout ${INSTALL_TIMEOUT}s)"
 start=$(date +%s)
 # The ISO is attached as a virtio-scsi CD: with OVMF the emulated IDE CD drive
 # was not detected by the installer.
-"${qemu_base[@]}" -device virtio-scsi-pci,id=scsi0 \
+"${qemu_base[@]}" "${firmware[@]}" -device virtio-scsi-pci,id=scsi0 \
 	-drive "file=$ISO,if=none,id=cd0,media=cdrom,readonly=on" -device scsi-cd,drive=cd0,bus=scsi0.0 \
 	-kernel "$WORK_DIR/di/install/vmlinuz" -initrd "$WORK_DIR/di/initrd-test.gz" \
 	-append "auto=true priority=high DEBIAN_FRONTEND=text console=ttyS0,115200n8 ---" \
@@ -132,7 +160,7 @@ size=$(qemu-img info --output=json "$WORK_DIR/disk.qcow2" | grep -o '"actual-siz
 #    on the serial console.
 log "booting the installed system (timeout ${BOOT_TIMEOUT}s)"
 : > "$WORK_DIR/boot-serial.log"
-"${qemu_base[@]}" -serial "file:$WORK_DIR/boot-serial.log" &
+"${qemu_base[@]}" "${boot_firmware[@]}" -serial "file:$WORK_DIR/boot-serial.log" &
 QEMU_PID=$!
 start=$(date +%s)
 code=""
@@ -207,7 +235,18 @@ bash "$(dirname "$0")/client-access-test.sh" "https://127.0.0.1:$PORT" "$ADMIN_U
 	fail "a share from a client"
 log "a share reached from this machine"
 
-# 9. Update and roll back (with UPGRADE_REPO).
+# 9. nOS says how it booted: BIOS, UEFI, or UEFI with Secure Boot on.
+want_fw=uefi want_sb=false
+case "$MODE" in bios) want_fw=bios ;; uefi-sb) want_sb=true ;; esac
+about="$(curl -sk -m 30 -fS -c "$WORK_DIR/cookies" -H 'Content-Type: application/json' \
+	-d "$(jq -nc --arg u "$ADMIN_USER" --arg p "$ADMIN_PASS" '{username:$u,password:$p}')" \
+	"https://127.0.0.1:$PORT/api/v1/auth/login" >/dev/null &&
+	curl -sk -m 30 -fS -b "$WORK_DIR/cookies" "https://127.0.0.1:$PORT/api/v1/about")" || fail "the About API"
+got="$(jq -r '"\(.system.firmware) \(.system.secure_boot)"' <<<"$about")"
+[ "$got" = "$want_fw $want_sb" ] || fail "nOS says it booted '$got', want '$want_fw $want_sb'"
+log "nOS booted with $want_fw firmware, Secure Boot $want_sb"
+
+# 10. Update and roll back (with UPGRADE_REPO).
 if [ -n "${UPGRADE_REPO:-}" ]; then
 	next="$(awk '/^Package: /{p=$2} /^Version: / && p=="nosd"{print $2; exit}' "$UPGRADE_REPO/dists/beta/main/binary-amd64/Packages")"
 	bash "$(dirname "$0")/../upgrade/upgrade-test.sh" "https://127.0.0.1:$PORT" "$ADMIN_USER" "$ADMIN_PASS" "$next" ||

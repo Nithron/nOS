@@ -738,7 +738,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        firmware: [bios, uefi]
+        firmware: [bios, uefi, uefi-sb]
     steps:
       - uses: actions/checkout@v4
 
