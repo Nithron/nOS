@@ -1430,6 +1430,26 @@ described above.
     explicit POSIX ACL entries are lost (an SMB user can no longer edit it);
     copy ops are not bounded by output size (fills the disk). Keep owner and
     ACLs (write in place or copy them); cap output size. Reported, medium.
+    **Fixed** (branch `revision/issue-36-delta`).
+    - **Before:** confirmed. nosd (user `nos`, no capabilities) rebuilt the
+      file into a new temporary file and renamed it over the old one. The
+      new tests on the old code: the file is a different inode afterwards,
+      and a file with `user:nobody:rw-` (`setfacl`) came back with only
+      `user::`, `group::`, `other::`. Copies were unbounded: a 10-byte file
+      and 1 new byte gave a 21-byte result, and nothing stopped more.
+    - **Fix:** the result is still rebuilt in a temporary file and checked
+      against the client's hash, then copied into the file itself through
+      the descriptor that read it (opened once, read-write), and cut to
+      size. The file keeps its inode, so its owner, group and ACLs, as with
+      WebDAV uploads. On btrfs the copy shares blocks (`copy_file_range`).
+      The result may be at most the current file plus the new data the ops
+      carry; beyond that nosd answers 413 `sync.delta_too_large`. A file
+      nosd may not write answers 403 instead of being replaced. The sync
+      client already uploads the whole file when a delta is refused.
+    - **After:** unit tests: same inode and mode, shorter result cut to
+      size; the over-size delta is refused and the file unchanged; a delta
+      up to the limit applies. The `setfacl` check keeps
+      `user:nobody:rw-`. Every nosd test passes, shuffled too.
 37. **`/metrics/all`** skips the `MetricsAllowlist`. Reported, medium.
 38. **`/auth/sessions/revoke`** lacks CSRF. Reported, low.
 39. **CSRF failure answers 401** (clients treat it as an expired session);

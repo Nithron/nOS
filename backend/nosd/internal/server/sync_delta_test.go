@@ -52,3 +52,54 @@ func TestApplyDelta(t *testing.T) {
 		t.Fatalf("missing base: %v", err)
 	}
 }
+
+// The result is written into the file itself: it keeps its inode, so its
+// owner, group and POSIX ACLs, which nosd (running as nos) could not set on
+// a new file (pre-v1 #36: a new file renamed over it became nos:nos).
+func TestApplyDeltaKeepsTheFile(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "doc.txt")
+	if err := os.WriteFile(target, []byte("0123456789abcdefghij"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(target)
+	want := []byte("abcdefXY") // shorter than the old file
+	sum := sha256.Sum256(want)
+	if _, err := applyDelta(target, []DeltaOp{{Offset: 10, Size: 6}, {Data: []byte("XY")}}, sum[:]); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.Stat(target)
+	if !os.SameFile(before, after) {
+		t.Error("the file was replaced by a new one")
+	}
+	if after.Mode().Perm() != 0o640 {
+		t.Errorf("mode %v, want 0640", after.Mode().Perm())
+	}
+	if got, _ := os.ReadFile(target); string(got) != string(want) {
+		t.Errorf("content %q, want %q", got, want)
+	}
+}
+
+// A delta can't make a file bigger than the old one plus the new bytes it
+// carries: copying the same range again and again would fill the disk from a
+// small request (pre-v1 #36). The client then uploads the whole file.
+func TestApplyDeltaCapsTheResult(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "big.bin")
+	base := []byte("0123456789")
+	if err := os.WriteFile(target, base, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ops := []DeltaOp{{Offset: 0, Size: 10}, {Offset: 0, Size: 10}, {Data: []byte("x")}}
+	sum := sha256.Sum256([]byte("01234567890123456789x"))
+	if _, err := applyDelta(target, ops, sum[:]); !errors.Is(err, errDeltaTooLarge) {
+		t.Fatalf("err %v, want errDeltaTooLarge", err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != string(base) {
+		t.Errorf("the file changed: %q", got)
+	}
+	// Up to the old size plus the new bytes is fine.
+	ok := []DeltaOp{{Offset: 5, Size: 5}, {Offset: 0, Size: 5}, {Data: []byte("x")}}
+	sum = sha256.Sum256([]byte("5678901234x"))
+	if _, err := applyDelta(target, ok, sum[:]); err != nil {
+		t.Fatal(err)
+	}
+}
