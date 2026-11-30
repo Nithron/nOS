@@ -1466,6 +1466,18 @@ described above.
       on the old code. Every nosd test passes, shuffled too.
 40. **Username timing leak**: unknown users get 401 without hashing. Hash a
     dummy password. Reported, low.
+    **Fixed** (branch `revision/issue-40-timing`, on 39's).
+    - **Before:** confirmed, and the same for a locked account (which also
+      told that it exists and is locked). Measured through the router,
+      five tries each: an unknown user answered in 43 µs, a wrong password
+      in 67 ms.
+    - **Fix:** an unknown user or a locked account has the password checked
+      against a dummy hash, made once like real ones (`sync.OnceValue`),
+      so every failed sign-in checks exactly one password.
+    - **After:** the same measure gives 65 ms and 65 ms. A test counts the
+      password checks: one each for an unknown user, a wrong password and
+      a locked account (after ten failures). Server tests pass, shuffled
+      too.
 41. **Agent registration** on by default, unauthenticated, writes a file nothing
     reads. Remove (and its line in the route walk's `openIssues`). Reported, low.
     **Fixed** with 7 part 5. Before: confirmed (nosd wrote a bootstrap token
