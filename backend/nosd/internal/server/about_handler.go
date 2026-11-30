@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -39,6 +40,23 @@ type SystemInfo struct {
 	BootTime     time.Time `json:"boot_time"`
 	Timezone     string    `json:"timezone"`
 	LocalTime    time.Time `json:"local_time"`
+	// Firmware is how the machine booted: "uefi" or "bios".
+	Firmware string `json:"firmware"`
+	// SecureBoot is true when UEFI Secure Boot was on at boot.
+	SecureBoot bool `json:"secure_boot"`
+}
+
+// secureBootVar is UEFI's SecureBoot variable under efivarfs (the global
+// variable GUID): four bytes of attributes, then 1 when Secure Boot is on.
+const secureBootVar = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+
+// firmwareMode says how the machine booted, from sysfs (pre-v1 #23).
+func firmwareMode(sysfs string) (firmware string, secureBoot bool) {
+	if _, err := os.Stat(filepath.Join(sysfs, "firmware", "efi")); err != nil {
+		return "bios", false
+	}
+	b, err := os.ReadFile(filepath.Join(sysfs, "firmware", "efi", "efivars", secureBootVar))
+	return "uefi", err == nil && len(b) >= 5 && b[4] == 1
 }
 
 // HardwareInfo represents hardware information
@@ -189,6 +207,7 @@ func (h *AboutHandler) getSystemInfo() SystemInfo {
 	// Get timezone
 	info.Timezone = time.Local.String()
 	info.LocalTime = time.Now()
+	info.Firmware, info.SecureBoot = firmwareMode("/sys")
 
 	return info
 }
