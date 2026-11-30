@@ -164,28 +164,19 @@ func (d *Database) migrate() error {
 	if err := d.migrateQueueToOnePerPath(); err != nil {
 		return err
 	}
-	return d.addQueueColumns()
+	if err := d.addQueueColumns(); err != nil {
+		return err
+	}
+	return d.addConflictColumns()
 }
 
 // addQueueColumns adds the claim and failed columns (pre-v1 #68) to a queue
 // made before them.
 func (d *Database) addQueueColumns() error {
-	have := map[string]bool{}
-	rows, err := d.db.Query(`PRAGMA table_info(sync_queue)`)
+	have, err := d.columns("sync_queue")
 	if err != nil {
 		return err
 	}
-	for rows.Next() {
-		var cid, notnull, pk int
-		var name, typ string
-		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
-			rows.Close()
-			return err
-		}
-		have[name] = true
-	}
-	rows.Close()
 	for _, col := range []string{"claim", "failed"} {
 		if !have[col] {
 			if _, err := d.db.Exec(`ALTER TABLE sync_queue ADD COLUMN ` + col + ` INTEGER NOT NULL DEFAULT 0`); err != nil {
@@ -582,70 +573,6 @@ func (d *Database) FailedOperations(shareID string) ([]QueueOperation, error) {
 		out = append(out, op)
 	}
 	return out, rows.Err()
-}
-
-// Conflict represents a sync conflict.
-type Conflict struct {
-	ID            int64
-	ShareID       string
-	Path          string
-	LocalHash     string
-	RemoteHash    string
-	LocalModTime  time.Time
-	RemoteModTime time.Time
-	Resolution    string
-	ResolvedAt    time.Time
-	CreatedAt     time.Time
-}
-
-// AddConflict records a sync conflict.
-func (d *Database) AddConflict(c *Conflict) error {
-	query := `INSERT INTO conflicts (share_id, path, local_hash, remote_hash, local_mod_time, remote_mod_time)
-			  VALUES (?, ?, ?, ?, ?, ?)`
-	_, err := d.db.Exec(query, c.ShareID, c.Path, c.LocalHash, c.RemoteHash, c.LocalModTime, c.RemoteModTime)
-	return err
-}
-
-// ListConflicts lists unresolved conflicts.
-func (d *Database) ListConflicts(shareID string) ([]Conflict, error) {
-	query := `SELECT id, share_id, path, local_hash, remote_hash, local_mod_time, remote_mod_time, 
-			  resolution, resolved_at, created_at
-			  FROM conflicts WHERE share_id = ? AND resolution IS NULL ORDER BY created_at DESC`
-
-	rows, err := d.db.Query(query, shareID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var conflicts []Conflict
-	for rows.Next() {
-		var c Conflict
-		var resolution sql.NullString
-		var resolvedAt sql.NullTime
-
-		err := rows.Scan(&c.ID, &c.ShareID, &c.Path, &c.LocalHash, &c.RemoteHash,
-			&c.LocalModTime, &c.RemoteModTime, &resolution, &resolvedAt, &c.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-
-		c.Resolution = resolution.String
-		if resolvedAt.Valid {
-			c.ResolvedAt = resolvedAt.Time
-		}
-
-		conflicts = append(conflicts, c)
-	}
-
-	return conflicts, rows.Err()
-}
-
-// ResolveConflict marks a conflict as resolved.
-func (d *Database) ResolveConflict(id int64, resolution string) error {
-	query := `UPDATE conflicts SET resolution = ?, resolved_at = CURRENT_TIMESTAMP WHERE id = ?`
-	_, err := d.db.Exec(query, resolution, id)
-	return err
 }
 
 // LogActivity logs a sync activity.

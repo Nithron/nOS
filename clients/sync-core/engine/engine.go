@@ -1103,13 +1103,17 @@ func (e *Engine) handleConflict(shareID, path string, localModTime time.Time, lo
 			e.logger.Error().Err(err).Str("share", shareID).Str("path", path).Msg(what)
 		}
 	}
+	// What was done, for the desktop app's list (pre-v1 #79).
+	var kind, copyPath string
 	switch e.cfg.ConflictPolicy {
 	case "keep_local":
 		// Upload local version
+		kind = db.ConflictKeptLocal
 		logErr("queue the local version for upload", e.database.EnqueueOperation(shareID, path, "upload", 2))
 
 	case "keep_remote":
 		// Download remote version
+		kind = db.ConflictKeptRemote
 		logErr("download the remote version", e.downloadFile(shareID, shareName, path, localPath))
 
 	case "keep_both":
@@ -1125,9 +1129,11 @@ func (e *Engine) handleConflict(shareID, path string, localModTime time.Time, lo
 		conflictPath := fmt.Sprintf("%s (Conflict %s)%s", base, time.Now().Format("2006-01-02 15-04-05"), ext)
 		conflictLocalPath := filepath.Join(sharePath, conflictPath)
 		if err := os.Rename(localPath, conflictLocalPath); err != nil {
+			kind = db.ConflictNotResolved
 			logErr("keep the local version as a conflict copy; the remote version was not downloaded", err)
 			break
 		}
+		kind, copyPath = db.ConflictBothKept, conflictPath
 		logErr("download the remote version", e.downloadFile(shareID, shareName, path, localPath))
 		logErr("queue the conflict copy for upload", e.database.EnqueueOperation(shareID, conflictPath, "upload", 0))
 	}
@@ -1136,6 +1142,8 @@ func (e *Engine) handleConflict(shareID, path string, localModTime time.Time, lo
 	logErr("record the conflict", e.database.AddConflict(&db.Conflict{
 		ShareID:      shareID,
 		Path:         path,
+		Kind:         kind,
+		CopyPath:     copyPath,
 		LocalHash:    localHash,
 		RemoteHash:   remote.Hash,
 		LocalModTime: localModTime,

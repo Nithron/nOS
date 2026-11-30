@@ -14,6 +14,8 @@ import {
   UploadIcon,
   type MarkState,
 } from './icons';
+import { errorText, formatBytes, formatTime } from './format';
+import { noProblems, ProblemsRow, ProblemsView, type Problems } from './Problems';
 
 // Wails runtime bindings
 declare global {
@@ -35,6 +37,11 @@ declare global {
           SelectFolder: () => Promise<string>;
           Quit: () => Promise<void>;
           GetSystemInfo: () => Promise<SystemInfo>;
+          GetProblems: () => Promise<Problems>;
+          RetryFailed: (id: number) => Promise<void>;
+          RetryAllFailed: () => Promise<void>;
+          DismissConflict: (id: number) => Promise<void>;
+          ShowInFolder: (shareId: string, path: string) => Promise<void>;
         };
       };
     };
@@ -114,19 +121,14 @@ interface SystemInfo {
   log_dir: string;
 }
 
-type View = 'main' | 'setup' | 'settings';
-
-/** Wails rejects with the Go error's text, not an Error. */
-function errorText(err: unknown, fallback: string): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === 'string' && err) return err;
-  return fallback;
-}
+type View = 'main' | 'setup' | 'settings' | 'problems';
 
 function App() {
   const [config, setConfig] = useState<Config | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [problems, setProblems] = useState<Problems>(noProblems);
+  const [problemsError, setProblemsError] = useState('');
   const [view, setView] = useState<View>('main');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -142,6 +144,13 @@ function App() {
       setStatus(sts);
       setActivity(act || []);
       setLoadError('');
+      // Read apart: the list failing doesn't hide the rest of the state.
+      try {
+        setProblems(await window.go.app.App.GetProblems());
+        setProblemsError('');
+      } catch (err) {
+        setProblemsError(`Could not read the files that need attention: ${errorText(err, 'no reason given')}`);
+      }
 
       if (!cfg.is_configured) {
         setView('setup');
@@ -191,8 +200,18 @@ function App() {
         <SetupView onComplete={() => { setView('main'); loadData(); }} />
       ) : view === 'settings' ? (
         <SettingsView config={config} onBack={() => setView('main')} onUpdate={loadData} />
+      ) : view === 'problems' ? (
+        <ProblemsView problems={problems} onBack={() => setView('main')} onChange={loadData} />
       ) : (
-        <MainView config={config} status={status} activity={activity} onSettings={() => setView('settings')} />
+        <MainView
+          config={config}
+          status={status}
+          activity={activity}
+          problems={problems}
+          problemsError={problemsError}
+          onSettings={() => setView('settings')}
+          onReview={() => setView('problems')}
+        />
       )}
     </div>
   );
@@ -313,7 +332,7 @@ function SetupView({ onComplete }: { onComplete: () => void }) {
   );
 }
 
-function syncState(status: Status): { state: MarkState; words: string } {
+function syncState(status: Status, problems: Problems): { state: MarkState; words: string } {
   if (!status.is_connected) return { state: 'off', words: 'Not connected' };
   switch (status.state) {
     case 'syncing':
@@ -323,6 +342,8 @@ function syncState(status: Status): { state: MarkState; words: string } {
     case 'error':
       return { state: 'failed', words: 'Sync stopped on an error' };
     default:
+      // Not "up to date" while files did not sync (pre-v1 #79).
+      if (problems.failed.length > 0) return { state: 'warning', words: 'Some files did not sync' };
       return { state: 'ok', words: 'Up to date' };
   }
 }
@@ -331,17 +352,23 @@ function MainView({
   config,
   status,
   activity,
+  problems,
+  problemsError,
   onSettings,
+  onReview,
 }: {
   config: Config;
   status: Status;
   activity: Activity[];
+  problems: Problems;
+  problemsError: string;
   onSettings: () => void;
+  onReview: () => void;
 }) {
   const isSyncing = status.state === 'syncing';
   const isPaused = status.state === 'paused';
   const [actionError, setActionError] = useState('');
-  const { state, words } = syncState(status);
+  const { state, words } = syncState(status, problems);
 
   const run = async (what: () => Promise<void>, failed: string) => {
     setActionError('');
@@ -406,6 +433,8 @@ function MainView({
           {actionError}
         </p>
       )}
+
+      <ProblemsRow problems={problems} readError={problemsError} onReview={onReview} />
 
       <section className="mt-8" aria-labelledby="activity-title">
         <h2 id="activity-title" className="label mb-2">
@@ -597,25 +626,6 @@ function SettingsView({
       </div>
     </main>
   );
-}
-
-function formatBytes(bytes: number): string {
-  if (!bytes) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-}
-
-/** Recent times relative, older ones as a date, in the reader's locale. */
-function formatTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const diff = Date.now() - date.getTime();
-  const rel = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-  if (diff < 60_000) return rel.format(0, 'second');
-  if (diff < 3_600_000) return rel.format(-Math.floor(diff / 60_000), 'minute');
-  if (diff < 86_400_000) return rel.format(-Math.floor(diff / 3_600_000), 'hour');
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 export default App;

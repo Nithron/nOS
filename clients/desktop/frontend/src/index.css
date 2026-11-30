@@ -175,6 +175,12 @@
     border-color: var(--ink);
   }
 
+  /* A button inside a row or a toolbar: 32 px high. */
+  .btn-compact {
+    min-height: var(--control-height-compact);
+    padding: 0 0.75rem;
+  }
+
   /* An icon-only button: 32 px, its name for a screen reader. */
   .icon-btn {
     display: inline-flex;
