@@ -1152,6 +1152,14 @@ described above.
 
 ### Found while fixing
 
+120. **The Android app crashed as soon as it was paired** (`RootNavigator`
+     passed the tab bar component as `tabBar`, which the navigator calls as a
+     function, so its hooks threw "Invalid hook call"; every pairing ended on
+     the error screen, on main too; the JS tests never render the
+     navigator). Found on the emulator while fixing 19. **Fixed** there: the
+     bar is rendered as a component; before, main's APK hit the error after
+     pairing; after, pairing, Files, folders, files, On this phone and
+     Settings run without one (the status page captures come from it).
 119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
      `pkg/backup/restore.go`: every path starts with "/", so the services
      for "/" were always added; the agent stopped itself in the middle of
