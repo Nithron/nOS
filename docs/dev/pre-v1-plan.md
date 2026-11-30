@@ -2058,6 +2058,21 @@ described above.
     identical; result never checked against the server hash; `DownloadRange`
     accepts a 200 full body as a block. Verify the hash; require 206.
     Reported, medium.
+    **Fixed** (branch `revision/issue-75-delta-download`).
+    - **Before:** confirmed with a fake server, three ways: blocks all here
+      in another order left the old file ("AAAABBBBCCCC" for the server's
+      "BBBBAAAACCCC"); a server answering ranges with the whole file (200)
+      made "AAAAAAAAXXXXCCCCCCCC" of a 12-byte file; a block list that
+      said everything was here while the file's hash differed left the
+      old file.
+    - **Fix:** nothing to do only when the whole files' SHA-256 match;
+      otherwise the file is rebuilt (local blocks through a map), and the
+      result must hash to the server's file or it is dropped and the whole
+      file downloaded. `DownloadRange` takes only 206 with exactly the
+      length asked.
+    - **After:** the three cases give the server's file, with no temp file
+      left. sync-core tests pass with `-race`, lint clean; the desktop app
+      builds.
 76. **Server-supplied paths** not checked for `..`/absolute before local writes
     and `RemoveAll`. Reject them. Reported, medium.
 77. **Pairing accepts `http://`** (desktop and mobile): tokens in clear text.
