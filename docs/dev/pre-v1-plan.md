@@ -44,6 +44,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 | D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
 | D-14 | 2026-11-30 | **NFS access by user ID:** NFS clients send a user ID, and shares decide by the owner and reader IDs of nOS's Unix accounts. nOS now shows each user's ID (Users, "User ID (NFS)"; the API's `unix_uid`), and the guide says to give the client's user the same ID. Root on a client stays squashed. No squash-everyone-to-one-user option for now. | Claude, on Thiago's "use your best judgment" | With no ID shown, a client reached a share only when its user happened to have the same ID (often 1000 at home). Showing the ID is the smallest fix that makes NFS usable as documented; a squash option can come when someone needs it. |
+| D-16 | 2026-11-30 | **nOS runs systemd-networkd** for its network settings (131), set up by the installer, with systemd-resolved for DNS. A change of address is confirmed from the new address or reverted after 90 seconds. | Claude | ifupdown, what the installer sets up today, has no way to apply a change to one interface and check it; systemd-networkd is part of systemd, reconfigures one interface at a time, and is what the agent's settings and the first-boot guide already target. Thiago can overrule it on the status page. |
 
 ---
 
@@ -1681,6 +1682,22 @@ described above.
     part 3: removed, with its unpackaged units; F-10 builds retention anew.
 55. **Network and NTP settings report success when they fail** (agent
     `system.go:177-300`); nmcli connection name = interface name. Reported, medium.
+    **Fixed** (branch `revision/issue-55-network-ntp`).
+    - **Before:** confirmed. Every step of the NTP and network settings
+      ran as `_ = exec.CommandContext(...).Run()` or `_ = os.WriteFile`, and
+      the answer was always `{"result":"success"}`. NetworkManager
+      connections were changed by the interface's name, which isn't how it
+      names them ("Wired connection 1").
+    - **Fix:** each step's failure is the answer (500, naming the step and
+      its output), and the steps stop at the first failure. The
+      NetworkManager path looks up the connection on the interface (`nmcli
+      -g GENERAL.CONNECTION device show`), changes it in one `con mod` and
+      brings it up; no connection is an error. The plain `ip` path replaces
+      the default route instead of failing when one exists.
+    - **After:** new tests (none existed): a failed timesyncd or networkd
+      restart is reported; NetworkManager is driven through the
+      interface's connection, never its name, and a missing connection is
+      reported. Agent tests pass. Found doing it: 131, the bigger problem.
 56. **Tar rollback** doesn't remove files created after the snapshot; the
     pre-rollback archive is written inside the restored folder
     (`/etc/nos/.rollback`) and grows into every later snapshot. Reported, medium.
@@ -1864,6 +1881,30 @@ described above.
 
 ### Found while fixing
 
+131. **The network settings target a stack nOS doesn't run.** The
+     installer (debian-installer's `netcfg`) sets up ifupdown:
+     `/etc/network/interfaces` with DHCP on the first interface. Nothing
+     installs NetworkManager or enables systemd-networkd (the late command
+     and the package lists don't touch the network). The agent's settings
+     therefore take the systemd-networkd path: they write
+     `/etc/systemd/network/10-<iface>.network` and restart
+     systemd-networkd, which then runs beside ifupdown's DHCP client until
+     the next boot, when it stays disabled and the setting is gone. The
+     first-boot guide names `/etc/systemd/network/*.network` as the network
+     configuration. Found doing 55. **Open**, planned (D-16):
+     - The installer's late command writes the DHCP `.network` file for the
+       installed interface, enables systemd-networkd and systemd-resolved
+       (added to the ISO), and takes the interface out of
+       `/etc/network/interfaces`.
+     - The agent writes the interface's file, keeps the previous one, and
+       runs `networkctl reload` and `networkctl reconfigure <iface>`.
+     - A change of address is confirmed or reverted, like the firewall:
+       unless nosd confirms from the new address within 90 seconds, the
+       agent puts the previous file back and reconfigures.
+     - nosd and the Settings page follow the confirm step (drawn with the
+       nithron-site session).
+     - The ISO test sets the address it got by DHCP as static, confirms,
+       restarts the machine, and finds the address static.
 129. **A rate-limit test failed in some shuffled orders.**
      `TestOTPAndLoginRateLimitIntegration` (limit of 2 setup-code tries)
      used the package's shared rate-limit file, which held other tests'
