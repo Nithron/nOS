@@ -9,7 +9,6 @@ import (
 	"nos/backend/nosd/internal/disks"
 	"nos/backend/nosd/internal/pools"
 
-	// "nos/backend/nosd/pkg/firewall"
 	"nos/backend/nosd/pkg/httpx"
 	poolroots "nos/backend/nosd/pkg/pools"
 

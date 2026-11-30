@@ -5,7 +5,6 @@ import (
 
 	"nos/backend/nosd/internal/api"
 	"nos/backend/nosd/pkg/agentclient"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // registerServices serves dashboard status, health, storage, schedules, shares and backup.

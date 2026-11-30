@@ -4,7 +4,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"errors"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // registerSync serves NithronSync (on pr, signed-in users) and WebDAV (on root; it checks sync device tokens itself).

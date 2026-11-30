@@ -12,7 +12,6 @@ import (
 
 	"nos/backend/nosd/internal/pools"
 	"nos/backend/nosd/pkg/agentclient"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // registerObservability serves Prometheus metrics and pprof when enabled (pprof from localhost only).

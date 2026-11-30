@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 
 	"github.com/go-chi/chi/v5"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // registerSettings serves network, updates, users, appearance and about.

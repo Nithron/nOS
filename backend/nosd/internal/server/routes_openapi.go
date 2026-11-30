@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"github.com/go-chi/chi/v5"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // registerOpenAPI serves the OpenAPI document, generated from the router on

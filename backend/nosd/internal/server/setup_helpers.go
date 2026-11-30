@@ -9,8 +9,6 @@ import (
 
 	"nos/backend/nosd/internal/config"
 
-	// "nos/backend/nosd/pkg/firewall"
-
 	"github.com/gorilla/securecookie"
 )
 

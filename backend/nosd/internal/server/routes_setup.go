@@ -14,7 +14,6 @@ import (
 	pwhash "nos/backend/nosd/internal/auth/hash"
 	userstore "nos/backend/nosd/internal/auth/store"
 
-	// "nos/backend/nosd/pkg/firewall"
 	"nos/backend/nosd/pkg/httpx"
 
 	firstboot "nos/backend/nosd/internal/setup/firstboot"

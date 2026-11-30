@@ -11,7 +11,6 @@ import (
 	"nos/backend/nosd/internal/pools"
 	"nos/backend/nosd/pkg/agentclient"
 
-	// "nos/backend/nosd/pkg/firewall"
 	"nos/backend/nosd/pkg/httpx"
 )
 
