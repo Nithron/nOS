@@ -1,7 +1,8 @@
 /**
- * "Keep on this phone" for a file or a folder: a switch with On/Off in words,
- * the file's state under it. Turning it off asks first, and says that only
- * the copy on this phone goes.
+ * "Keep on this phone" for a file or a folder: the identity's Off | On
+ * switch, its description saying what it does or, once on, the file's state
+ * (no row of its own). Turning it off asks first, and says that only the
+ * copy on this phone goes.
  */
 
 import React, {useState} from 'react';
@@ -15,7 +16,6 @@ import {PinStateLine} from './PinState';
 import {showToast} from './Toast';
 import {Toggle} from './Toggle';
 import {fileName} from '../utils/format';
-import {metrics, Palette, useThemedStyles} from '../theme/theme';
 
 interface KeepOnPhoneProps {
   shareId: string;
@@ -28,7 +28,6 @@ export function KeepOnPhone({
   path,
   isDir,
 }: KeepOnPhoneProps): React.JSX.Element | null {
-  const styles = useThemedStyles(keepStyles);
   const {pins, reload} = usePins();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,11 +61,23 @@ export function KeepOnPhone({
     }
   };
 
-  const detail = byFolder
-    ? `Kept with the folder ${fileName(byFolder)}.`
-    : isDir
-    ? 'Every file in it is downloaded and kept up to date with the NAS.'
-    : 'Downloaded and kept up to date with the NAS.';
+  // Once a file is kept, its description is its state: "Downloaded and
+  // kept up to date" in plain words, or the mark and words of anything else.
+  const detail = byFolder ? (
+    `Kept with the folder ${fileName(byFolder)}.`
+  ) : file && !isDir && file.state !== 'downloaded' ? (
+    <PinStateLine file={file} />
+  ) : pinned ? (
+    isDir ? (
+      'Every file in it is downloaded and kept up to date with the NAS.'
+    ) : (
+      'Downloaded and kept up to date with the NAS.'
+    )
+  ) : isDir ? (
+    'Downloads every file in it and keeps them up to date with the NAS.'
+  ) : (
+    'Downloads it and keeps it up to date with the NAS.'
+  );
 
   return (
     <View>
@@ -77,11 +88,6 @@ export function KeepOnPhone({
         disabled={byFolder !== null}
         onChange={on => (on ? turnOn() : setAsking(true))}
       />
-      {file && !isDir ? (
-        <View style={styles.state}>
-          <PinStateLine file={file} />
-        </View>
-      ) : null}
       <ConfirmDialog
         visible={asking}
         title={`Remove ${isDir ? 'this folder' : 'this file'} from this phone?`}
@@ -93,12 +99,3 @@ export function KeepOnPhone({
     </View>
   );
 }
-
-const keepStyles = (p: Palette) => ({
-  state: {
-    paddingHorizontal: metrics.gutter,
-    paddingVertical: metrics.space3,
-    borderBottomWidth: metrics.hair,
-    borderBottomColor: p.hairline,
-  },
-});

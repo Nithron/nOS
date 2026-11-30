@@ -13,8 +13,7 @@ import {useSyncStore} from '../../stores/syncStore';
 import {SyncShare} from '../../api/types';
 import {FilesStackParamList} from '../../navigation/RootNavigator';
 import {EmptyState, Row} from '../../components/layout';
-import {PhoneIcon} from '../../components/icons';
-import {TwoWay} from '../../components/TwoWay';
+import {Choice} from '../../components/Choice';
 import {offlineAvailable} from '../../native/sync';
 import {OnThisPhone} from './OnThisPhone';
 import {StatusMark, Working} from '../../components/pixel';
@@ -34,15 +33,20 @@ const wholeScreen = {flex: 1};
 export function SharesScreen(): React.JSX.Element {
   const [view, setView] = useState<View_>('all');
   const offline = offlineAvailable();
+  const styles = useThemedStyles(sharesStyles);
   const chooser = offline ? (
-    <TwoWay<View_>
-      options={[
-        {value: 'all', label: 'All files'},
-        {value: 'phone', label: 'On this phone', icon: PhoneIcon},
-      ]}
-      value={view}
-      onChange={setView}
-    />
+    <View style={styles.chooser}>
+      <Choice<View_>
+        options={[
+          {value: 'all', label: 'All files'},
+          {value: 'phone', label: 'On this phone'},
+        ]}
+        value={view}
+        onChange={setView}
+        accessibilityLabel="Show"
+        fill
+      />
+    </View>
   ) : null;
   return (
     <View style={wholeScreen}>
@@ -141,6 +145,13 @@ function AllShares(): React.JSX.Element {
 
 const sharesStyles = (p: Palette) => ({
   screen: {flex: 1, backgroundColor: p.page},
+  chooser: {
+    paddingHorizontal: metrics.gutter,
+    paddingVertical: metrics.space3,
+    borderBottomWidth: metrics.hair,
+    borderBottomColor: p.hairline,
+    backgroundColor: p.page,
+  },
   loading: {padding: metrics.gutter},
   problem: {
     padding: metrics.gutter,

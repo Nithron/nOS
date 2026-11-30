@@ -22,11 +22,18 @@ import {Button} from './Button';
 import {Field} from './Field';
 import {Group, InfoRow} from './layout';
 import {StatusMark} from './pixel';
+import {CheckIcon} from './icons';
 import {showToast} from './Toast';
 import {Toggle} from './Toggle';
 import {formatDateTime} from '../utils/datetime';
 import {countOf} from '../utils/format';
-import {metrics, Palette, type, useThemedStyles} from '../theme/theme';
+import {
+  metrics,
+  Palette,
+  type,
+  usePalette,
+  useThemedStyles,
+} from '../theme/theme';
 
 /** Asks for the photos and videos (both, on Android 13 and later). */
 async function mayReadMedia(): Promise<boolean> {
@@ -43,6 +50,7 @@ async function mayReadMedia(): Promise<boolean> {
 }
 
 export function CameraUploadSettings(): React.JSX.Element | null {
+  const p = usePalette();
   const styles = useThemedStyles(cameraStyles);
   const {shares, refreshShares} = useSyncStore();
   const [s, setS] = useState<CameraUpload | null>(null);
@@ -108,36 +116,36 @@ export function CameraUploadSettings(): React.JSX.Element | null {
   return (
     <Group label="Camera upload">
       <Toggle
-        label="Camera upload"
-        detail="New photos and videos go to a folder on the NAS. Nothing is deleted from this phone."
+        label="Upload new photos and videos"
+        detail="To a folder on the NAS. Nothing is deleted from this phone."
         value={s.enabled}
         onChange={turn}
       />
       {s.enabled ? (
         <View>
           <Text style={styles.sub}>Share</Text>
+          {/* A choice list: the check on the chosen share. */}
           {shares.map(sh => {
             const chosen = sh.share_id === s.shareId;
             return (
               <Pressable
                 key={sh.share_id}
                 accessibilityRole="radio"
-                accessibilityState={{selected: chosen}}
+                accessibilityState={{selected: chosen, checked: chosen}}
                 onPress={() => save({shareId: sh.share_id})}
                 style={({pressed}) => [
                   styles.choice,
                   pressed && styles.pressed,
                 ]}>
-                <Text style={chosen ? styles.chosen : styles.other}>
-                  {sh.share_name}
-                </Text>
-                <Text style={styles.word}>{chosen ? 'Chosen' : ''}</Text>
+                <Text style={styles.shareName}>{sh.share_name}</Text>
+                {chosen ? <CheckIcon color={p.ink} /> : null}
               </Pressable>
             );
           })}
           <View style={styles.field}>
             <Field
               label="Folder"
+              mono
               help="Photos go in it by year and month, as Camera/2026/11."
               value={folder}
               onChangeText={setFolder}
@@ -171,11 +179,7 @@ export function CameraUploadSettings(): React.JSX.Element | null {
           />
           <InfoRow
             label="Uploaded"
-            value={countOf(
-              s.uploaded,
-              'photo or video uploaded',
-              'photos and videos uploaded',
-            )}
+            value={countOf(s.uploaded, 'photo or video', 'photos and videos')}
           />
           {s.message ? (
             <View style={styles.field}>
@@ -190,7 +194,7 @@ export function CameraUploadSettings(): React.JSX.Element | null {
 
 const cameraStyles = (p: Palette) => ({
   sub: {
-    ...type.label,
+    ...type.fieldLabel,
     color: p.ink2,
     paddingHorizontal: metrics.gutter,
     paddingTop: metrics.space3,
@@ -206,8 +210,6 @@ const cameraStyles = (p: Palette) => ({
     borderBottomColor: p.hairline,
   },
   pressed: {backgroundColor: p.pressed},
-  chosen: {...type.strong, color: p.ink},
-  other: {...type.small, color: p.ink2},
-  word: {...type.label, color: p.ink2},
+  shareName: {...type.small, color: p.ink},
   field: {padding: metrics.gutter, gap: metrics.space2},
 });

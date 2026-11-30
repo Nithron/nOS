@@ -12,7 +12,10 @@
 import React from 'react';
 import Svg, {Path} from 'react-native-svg';
 
-import {icons as pixel, type IconName as PixelName} from '../vendor/nithron-icons';
+import {
+  icons as pixel,
+  type IconName as PixelName,
+} from '../vendor/nithron-icons';
 import {iconSide, type IconSize} from '../theme/pixel';
 
 export interface IconProps {
@@ -75,6 +78,7 @@ export const BackIcon = pixelIcon('back', 'BackIcon');
 export const ChevronRightIcon = pixelIcon('chevron-right', 'ChevronRightIcon');
 export const CloseIcon = pixelIcon('close', 'CloseIcon');
 export const ConflictsIcon = wordsOnly('ConflictsIcon');
+export const CheckIcon = pixelIcon('check', 'CheckIcon');
 export const CopyIcon = pixelIcon('copy', 'CopyIcon');
 export const DeleteIcon = pixelIcon('delete', 'DeleteIcon');
 export const EditIcon = pixelIcon('edit', 'EditIcon');

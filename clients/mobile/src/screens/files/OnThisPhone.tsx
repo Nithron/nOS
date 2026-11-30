@@ -1,10 +1,11 @@
 /**
  * "On this phone": the pinned files, each with its state and size; a
  * downloaded one opens in another app, a conflict opens Conflicts, a failed
- * one has "Try again". Removing one deletes only the copy on this phone.
+ * one has "Try again". A file is taken off the phone on its own screen, with
+ * the same Keep on this phone switch, not from a button on every row.
  */
 
-import React, {useState} from 'react';
+import React from 'react';
 import {FlatList, Pressable, Text, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
@@ -14,7 +15,6 @@ import {usePins} from '../../sync/usePins';
 import {useSyncStore} from '../../stores/syncStore';
 import {MainTabsParamList} from '../../navigation/RootNavigator';
 import {Button} from '../../components/Button';
-import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {EmptyState} from '../../components/layout';
 import {PinStateLine, pinStateWords} from '../../components/PinState';
 import {SyncIcon} from '../../components/icons';
@@ -29,10 +29,8 @@ export function OnThisPhone(): React.JSX.Element {
   const styles = useThemedStyles(phoneStyles);
   const navigation =
     useNavigation<BottomTabNavigationProp<MainTabsParamList>>();
-  const {pins, reload, loaded} = usePins();
+  const {pins, loaded} = usePins();
   const {shares} = useSyncStore();
-  const [removing, setRemoving] = useState<PinnedFile | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const shareName = (id: string) =>
     shares.find(s => s.share_id === id)?.share_name ?? 'A share';
@@ -58,26 +56,6 @@ export function OnThisPhone(): React.JSX.Element {
     }
   };
 
-  const remove = async () => {
-    if (!removing) {
-      return;
-    }
-    setBusy(true);
-    try {
-      // A file kept with its folder goes with the folder.
-      await nativeSync?.unpin(
-        removing.shareId,
-        removing.folder || removing.path,
-      );
-      await reload();
-      setRemoving(null);
-    } catch (e) {
-      showToast('failed', errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const renderFile = ({item}: {item: PinnedFile}) => (
     <View style={styles.row}>
       <Pressable
@@ -100,24 +78,13 @@ export function OnThisPhone(): React.JSX.Element {
           {item.size > 0 ? formatBytes(item.size) : ''}
         </Text>
       </Pressable>
-      <View style={styles.actions}>
-        {item.state === 'failed' ? (
+      {item.state === 'failed' ? (
+        <View style={styles.actions}>
           <Button kind="line" label="Try again" onPress={syncNow} />
-        ) : null}
-        <Button
-          kind="line"
-          label="Remove from this phone"
-          onPress={() => setRemoving(item)}
-        />
-      </View>
+        </View>
+      ) : null}
     </View>
   );
-
-  const removingWhat = removing?.folder
-    ? `the folder ${fileName(removing.folder)}`
-    : removing
-    ? fileName(removing.path)
-    : '';
 
   return (
     <View style={styles.screen}>
@@ -150,14 +117,6 @@ export function OnThisPhone(): React.JSX.Element {
             </View>
           )
         }
-      />
-      <ConfirmDialog
-        visible={removing !== null}
-        title={`Remove ${removingWhat} from this phone?`}
-        message="Only the copy on this phone is deleted. The files stay on the NAS."
-        actions={[{label: 'Remove from this phone', onPress: remove}]}
-        onCancel={() => setRemoving(null)}
-        busy={busy}
       />
     </View>
   );

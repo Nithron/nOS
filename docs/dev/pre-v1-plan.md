@@ -800,8 +800,36 @@ sync-core's engine, so nothing could share them.
     phone change uploaded;
   - a new photo in MediaStore uploaded to `Camera/YYYY/MM`, not sent twice.
 - sync-core tests with the race detector.
-**Still to do:** captures of the screens on the status page for Thiago (D-6);
-F-5 (iOS).
+
+**Identity review (2026-11-30):** Thiago saw the first captures and found
+the switches, the file icons, the faces and some pixel marks off the
+identity. The nithron-site session reviewed them against DESIGN-V3, and
+the screens now follow its answers:
+- **Switches:** the identity's switch (§8): a frame with a 1 px edge and
+  8 px corners holding worded options in mono, the chosen one filled with
+  ink; no knob, no animation, 48 dp high (`Choice`, `OnOff`). It replaces
+  React Native's `Switch` everywhere, and the same frame, full width, is
+  the Files "All files | On this phone" choice.
+- **Icons:** none in file and folder rows, none on the tab bar (words only
+  until icon round 3); the phone icon is gone. Buttons keep shared pixel
+  icons on whole device pixels.
+- **Faces:** sans for words, field labels included; mono for data (sizes,
+  dates, paths, counts, Off and On). Dates read `2026-11-30 10:23`.
+- **Rows and copy:** no remove button on "On this phone" rows (a file
+  comes off the phone from its own screen); "Try again" only on a failed
+  row. The pin state is the Keep row's description, not a row of its own.
+  Camera upload's switch is "Upload new photos and videos"; the share is a
+  choice list with the `check` icon; "1 photo or video". "Delete from the
+  NAS" is last, below the hairline, a line button, confirmed first.
+- **Found while capturing:** a conflict was marked, then cleared by the
+  next sync pass before anyone saw it. A conflict now stays marked until
+  the file changes again (JVM test: a pass with nothing new keeps it, a
+  change clears it).
+
+Light and dark captures at the emulator's own pixels (1080 × 2400) went to
+the site session and to Thiago's status page.
+**Still to do:** Thiago's word on the reworked screens before #48 and #49
+merge; the same conflict fix in the iOS pass (F-5, #49).
 
 ### 20. Signed builds and signed release files
 CI + clients · high · **open** · feature F-6.

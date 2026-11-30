@@ -112,7 +112,11 @@ class OfflineSync(
         val base = if (local.isFile) pin.syncedHash else ""
         val action = decide(Sides(base, pin.syncedHash, localHash, remoteHash))
         when (action) {
-            SyncAction.NONE -> store.set(pin.copy(state = PinState.DOWNLOADED, progress = 0, message = "", size = local.length()))
+            // A conflict stays marked until the file changes again (the next
+            // pass used to clear it before anyone saw it).
+            SyncAction.NONE -> if (pin.state != PinState.CONFLICT) {
+                store.set(pin.copy(state = PinState.DOWNLOADED, progress = 0, message = "", size = local.length()))
+            }
             SyncAction.RECORD -> synced(pin, local, localHash)
             SyncAction.DOWNLOAD -> {
                 download(pin, local)

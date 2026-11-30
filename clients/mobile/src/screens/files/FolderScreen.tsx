@@ -18,7 +18,7 @@ import {FolderEntry} from '../../api/types';
 import {FilesStackParamList} from '../../navigation/RootNavigator';
 import {errorMessage} from '../../stores/authStore';
 import {Button} from '../../components/Button';
-import {ChevronRightIcon, FileIcon, FolderIcon} from '../../components/icons';
+import {ChevronRightIcon} from '../../components/icons';
 import {EmptyState} from '../../components/layout';
 import {StatusMark, Working} from '../../components/pixel';
 import {RefreshButton, Toolbar, useRefresh} from '../../components/Refresh';
@@ -84,14 +84,12 @@ export function FolderScreen(): React.JSX.Element {
   };
 
   const renderEntry = ({item}: {item: FolderEntry}) => {
-    const Icon = item.isDir ? FolderIcon : FileIcon;
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${item.name}, ${describeEntry(item)}`}
         style={({pressed}) => [styles.row, pressed && styles.rowPressed]}
         onPress={() => openEntry(item)}>
-        <Icon color={p.ink} />
         <View style={styles.rowText}>
           <Text style={styles.name} numberOfLines={1}>
             {item.name}
