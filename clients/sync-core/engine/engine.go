@@ -93,7 +93,10 @@ type Engine struct {
 	// tells the sync loop to read the poll interval again (ApplySettings).
 	throttle        *api.Throttle
 	settingsChanged chan struct{}
-	resumeChan      chan struct{}
+	// meteredHold: the loop's syncs wait for a connection that isn't
+	// metered (holdForMetered).
+	meteredHold atomic.Bool
+	resumeChan  chan struct{}
 
 	// Event callbacks
 	onStateChange func(State)
@@ -112,6 +115,9 @@ type Progress struct {
 	PendingDownloads int64
 	TotalFiles       int64
 	SyncedFiles      int64
+	// WaitingForUnmetered: syncing waits for a connection that isn't
+	// metered (pre-v1 #80).
+	WaitingForUnmetered bool
 }
 
 // Conflict represents a sync conflict.
@@ -329,12 +335,13 @@ func (e *Engine) GetProgress() Progress {
 	}
 
 	return Progress{
-		State:            e.getState(),
-		CurrentFile:      currentFile,
-		UploadedBytes:    e.uploadedBytes.Load(),
-		DownloadedBytes:  e.downloadedBytes.Load(),
-		PendingUploads:   e.pendingUploads.Load(),
-		PendingDownloads: e.pendingDownloads.Load(),
+		State:               e.getState(),
+		CurrentFile:         currentFile,
+		UploadedBytes:       e.uploadedBytes.Load(),
+		DownloadedBytes:     e.downloadedBytes.Load(),
+		PendingUploads:      e.pendingUploads.Load(),
+		PendingDownloads:    e.pendingDownloads.Load(),
+		WaitingForUnmetered: e.WaitingForUnmetered(),
 	}
 }
 
@@ -470,7 +477,7 @@ func (e *Engine) syncLoop() {
 	defer timer.Stop()
 
 	// Initial sync
-	e.SyncNow()
+	e.autoSync()
 
 	for {
 		select {
@@ -479,13 +486,13 @@ func (e *Engine) syncLoop() {
 
 		case <-e.settingsChanged:
 			timer.Reset(e.pollInterval())
+			if e.WaitingForUnmetered() { // metered connections may be allowed now
+				e.autoSync()
+			}
 
 		case <-timer.C:
 			timer.Reset(e.pollInterval())
-			if e.getState() == StatePaused {
-				continue
-			}
-			e.SyncNow()
+			e.autoSync()
 
 		case <-e.pauseChan:
 			// Wait for resume
