@@ -291,36 +291,15 @@ func (r *Restorer) runRestore(job *BackupJob, plan *RestorePlan) {
 	r.logger.Info().Str("job", job.ID).Msg("Restore completed")
 }
 
+// getAffectedServices are the services stopped while a restore swaps a pool
+// subvolume: the ones that can hold its files open. Never nosd, nos-agent or
+// Caddy: every path started with "/", so every restore stopped them, and the
+// agent stopped itself in the middle of the restore it was running.
 func (r *Restorer) getAffectedServices(targetPath string) []string {
-	var services []string
-
-	// Map of paths to services that use them
-	pathServices := map[string][]string{
-		"/":         {"nosd", "nos-agent", "caddy"},
-		"/home":     {},
-		"/var":      {"nosd", "nos-agent"},
-		"/var/log":  {"rsyslog"},
-		"/srv/apps": {"docker"},
+	if strings.HasPrefix(targetPath, "/srv/apps/") || strings.Contains(targetPath, "/apps/") {
+		return []string{"docker"}
 	}
-
-	// Find matching services
-	for path, svcs := range pathServices {
-		if strings.HasPrefix(targetPath, path) {
-			services = append(services, svcs...)
-		}
-	}
-
-	// Remove duplicates
-	seen := make(map[string]bool)
-	unique := []string{}
-	for _, svc := range services {
-		if !seen[svc] {
-			seen[svc] = true
-			unique = append(unique, svc)
-		}
-	}
-
-	return unique
+	return []string{"smbd", "nfs-server"}
 }
 
 func (r *Restorer) createSafetySnapshot(targetPath string) error {

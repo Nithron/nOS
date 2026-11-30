@@ -8,6 +8,10 @@ Group=root
 ExecStart=/usr/sbin/nos-agent
 RuntimeDirectory=nos-agent
 RuntimeDirectoryMode=0750
+# Its own state (snapshot archives of /etc/nos, which hold the secret key):
+# root only. /var/lib/nos belongs to the nos user.
+StateDirectory=nos-agent
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=2s
 # Create and own the socket; group nos can access

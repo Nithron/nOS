@@ -331,6 +331,33 @@ removed (nothing calls them; pool create, destroy, import and mount options
 edit those files themselves).
 After: the new allowlist test (7 allowed, 12 refused), adding the system disk
 refused, all agent tests; lint clean.
+**Part 3, the snapshot operations — fixed** (branch
+`revision/issue-7-agent-snapshots`, with 12, 46, 54, 56 and 119).
+Before (2026-11-30): confirmed in the code: `/v1/snapshot/create` archived any
+directory (e.g. `/etc`, `/root`) into `/var/lib/nos/snapshots` (owned by
+nos, archives 0664) and stopped any unit named in `stop_services`;
+`/v1/snapshot/rollback` took any path but `/` and an unchecked snapshot id
+(`../`), and extracted the archive as root; `/v1/btrfs/snapshot` took any
+path and a name with `../`; `/v1/snapshot/prune` deleted all but the newest
+entries of any `.snapshots` folder; and nosd's restore asked the agent to
+stop nosd, nos-agent and Caddy for every path (119).
+Fix: one set of rules (`snapshot_policy.go`): tar snapshots of `/etc/nos`
+only; btrfs snapshots of clean pool paths below /srv or /mnt, never through a
+symbolic link; snapshot ids in the agent's own format; a restore may stop
+only smbd, nmbd, nfs-server, docker or `nos-app@<id>`. Create, list, delete
+and rollback all apply them. Tar archives live in nos-agent's root-only state
+folder (`/var/lib/nos-agent/snapshots`, `StateDirectory=` mode 0700), each
+0600 (they hold the secret key). `/v1/btrfs/snapshot` and `/v1/snapshot/prune`
+are removed (the pool snapshot route uses `/v1/snapshot/create`; nothing
+called prune; its unpackaged units, which called `/usr/sbin/curl`, are gone
+too). Snapshot commands run with a 10-minute deadline.
+Decisions: archives made before this change (in `/var/lib/nos/snapshots`) are
+not moved: no release has shipped, so no install has any. A btrfs restore
+works in place (12, below).
+After: agent tests (tar create 0600 in the state folder; tar rollback: content
+back, a file made later gone, the pre-rollback archive kept outside the
+folder, nothing left beside it; invalid ids, paths and types refused); nosd
+tests; the storage end-to-end pass restores a real btrfs subvolume (below).
 
 ### 8. ZFS and Docker decisions not carried out
 Packaging + docs · high · verified · **open**
@@ -388,7 +415,7 @@ schedule that wasn't running).
 invalid calendar is refused.
 
 ### 12. Backup restores fail (btrfs rollback)
-Agent · high · reported · **open**
+Agent · high · reported · **fixed** (branch `revision/issue-7-agent-snapshots`)
 `snapshot_rollback.go:72-104` creates `.rollback/current-*` and `tmp-restore-*`
 inside the subvolume it then deletes (which also holds `.snapshots/*`), so the
 delete fails with ENOTEMPTY; if it succeeded it would delete the restore too.
@@ -397,6 +424,26 @@ The failure to snapshot current state is ignored; the test turns failure into
 subvolume (in the pool's top level), swap by rename, keep the previous state
 as a snapshot; run the rollback test as root in CI (container with a loop
 device, like the storage E2E) and in the storage E2E.
+**Before (2026-11-30):** confirmed in the code and on real btrfs in the live
+container: a subvolume holding snapshots in `.snapshots` can't be deleted
+("Directory not empty"), which the old rollback tried first. Its test turned
+the failure into a skip, and CI ran it without root.
+**Fix:** the restore works in place: the current state becomes a read-only
+`<time>-pre-rollback` snapshot, the subvolume's contents except `.snapshots`
+are removed, and the snapshot's are copied back with `cp -a --reflink=auto`
+(shared blocks on btrfs: no time, no space). The subvolume, its snapshots and
+its mounts stay. A subvolume holding other subvolumes is refused before
+anything is removed.
+**Decision:** not a swap of subvolumes. Tried on real btrfs first: a folder
+can't be renamed across subvolumes ("invalid cross-device link") and btrfs
+won't rename a read-only snapshot ("Read-only file system"), so a swapped-in
+copy can't take the existing snapshots along without making them writable,
+which would spoil them as parents of incremental backups.
+**After:** the storage end-to-end pass, on a real RAID1 pool: a file written,
+a snapshot through the backup API, the file changed and another added, a full
+restore through `/api/v1/backup/restore/apply`; the job succeeds, the file is
+back, the later file is gone, the snapshot and a `-pre-rollback` one are
+there, the subvolume is writable, nothing is left in the pool folder.
 
 ### 13. SMART: the self-test only pretends, and readings come back empty
 Web + backend · high · reported · **open**
@@ -574,7 +621,10 @@ described above.
 45. **Telemetry consent** runs `systemctl enable` as `nos` and ignores the
     error. Through the agent. Reported, low.
 46. **`POST /pools/{id}/snapshots`** ignores `{id}` and the body decode error.
-    Reported, low.
+    Reported, low. **Fixed** with 7 part 3: the body must decode (400), the
+    pool must exist (404), the subvolume must be in that pool (the pool's
+    `data` by default), and it goes through `/v1/snapshot/create`; agent
+    errors answer 502.
 47. **Long functions**: `registerAuth` 263 lines, `handleApplyDevice` 233,
     `handleMonitoringSystem` 228, `registerSetup` 205, `registerUpdates` 150,
     `UpgradeApp` 145, `registerStorage` 138; files over 800 lines:
@@ -624,12 +674,17 @@ described above.
 54. **`/v1/snapshot/prune`** deletes all but N newest entries of any
     `.snapshots` folder (including parents needed by incremental send);
     nothing calls it; its unit isn't packaged and calls `/usr/sbin/curl`.
-    Remove or rebuild for F-10's retention. Reported, medium.
+    Remove or rebuild for F-10's retention. Reported, medium. **Fixed** with 7
+    part 3: removed, with its unpackaged units; F-10 builds retention anew.
 55. **Network and NTP settings report success when they fail** (agent
     `system.go:177-300`); nmcli connection name = interface name. Reported, medium.
 56. **Tar rollback** doesn't remove files created after the snapshot; the
     pre-rollback archive is written inside the restored folder
     (`/etc/nos/.rollback`) and grows into every later snapshot. Reported, medium.
+    **Fixed** with 7 part 3: the archive is extracted into a new folder next
+    to it and swapped in (so later files go), the pre-rollback archive is kept
+    with the other archives (`<time>-pre-rollback.tar.gz`), nothing is left
+    beside the folder. After: the tar rollback test checks all four.
 57. **Apply ignores a running rollback** (`updates_apply.go:66`). Reported, low.
 58. **CI: PRs touching `agent/`, `backend/`, `web/` skip the ISO install/update
     test** (`ci.yml:39` filter). Add them. Reported, medium.
@@ -802,6 +857,12 @@ described above.
 
 ### Found while fixing
 
+119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
+     `pkg/backup/restore.go`: every path starts with "/", so the services
+     for "/" were always added; the agent stopped itself in the middle of
+     the restore it ran). Found while fixing 7 part 3. **Fixed** there: a
+     restore stops only what can hold a pool subvolume's files (Samba and
+     NFS, or Docker for app data), and the agent refuses any other unit.
 118. **Renaming a sync device that doesn't exist answered 200 with `null`**
      (`UpdateDevice`, found by the route walk in 4). **Fixed** with 4: 404 when
      the device isn't found, 403 when it isn't the caller's.

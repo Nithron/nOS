@@ -117,6 +117,7 @@ code="$(api_status POST "/api/v1/pools/$pool_id/mount-options" '{"mountOptions":
 log "ok: mount options applied: $line"
 
 log "snapshot of $MOUNT/data"
+in_box "echo before > $MOUNT/data/restore-me.txt"
 code="$(api_status POST /api/v1/backup/snapshots/create "$(jq -nc --arg s "$MOUNT/data" '{subvolumes:[$s], tag:"e2e"}')")"
 [ "$code" -lt 300 ] || fail "snapshot create: $code $(cat "$API_BODY_FILE")"
 snap=""
@@ -128,6 +129,31 @@ done
 [ -n "$snap" ] || fail "the snapshot isn't listed: $(api GET /api/v1/backup/snapshots)"
 [ "$(in_box "btrfs property get -ts '$snap' ro")" = "ro=true" ] || fail "snapshot $snap isn't read-only"
 log "ok: snapshot $snap"
+
+# Restore: the data subvolume goes back to the snapshot through the backup
+# API. It never worked: nos-agent deleted the subvolume while it still held
+# its own .snapshots (nested subvolumes), and the delete failed.
+snap_id="$(api GET /api/v1/backup/snapshots | jq -r --arg p "$snap" '.snapshots[] | select(.path == $p) | .id')"
+[ -n "$snap_id" ] || fail "no id for $snap"
+in_box "echo after > $MOUNT/data/restore-me.txt && echo x > $MOUNT/data/made-later.txt"
+log "restoring $MOUNT/data from $snap_id"
+code="$(api_status POST /api/v1/backup/restore/apply "$(jq -nc --arg id "$snap_id" --arg t "$MOUNT/data" '{source_type:"local", source_id:$id, restore_type:"full", target_path:$t}')")"
+[ "$code" = 202 ] || fail "restore apply: $code $(cat "$API_BODY_FILE")"
+job="$(jq -r .id "$API_BODY_FILE")"
+state=""
+for _ in $(seq 1 60); do
+	state="$(api GET "/api/v1/backup/jobs/$job" | jq -r '.state // empty')"
+	case "$state" in succeeded | failed) break ;; esac
+	sleep 1
+done
+[ "$state" = succeeded ] || fail "restore job $state: $(api GET "/api/v1/backup/jobs/$job" | jq -c '{error,logs}')"
+[ "$(in_box "cat $MOUNT/data/restore-me.txt")" = before ] || fail "restore-me.txt wasn't restored"
+in_box "test ! -e $MOUNT/data/made-later.txt" || fail "a file made after the snapshot survived the restore"
+in_box "btrfs subvolume show $snap" >/dev/null || fail "the snapshot itself is gone after the restore"
+in_box "ls $MOUNT/data/.snapshots" | grep -q -- '-pre-rollback$' || fail "no pre-rollback snapshot: $(in_box "ls $MOUNT/data/.snapshots")"
+[ -z "$(in_box "ls -A $MOUNT | grep -E '^\.data\.(old|restore)-'" || true)" ] || fail "left behind: $(in_box "ls -A $MOUNT")"
+[ "$(in_box "btrfs property get -ts $MOUNT/data ro")" = "ro=false" ] || fail "the restored subvolume is read-only"
+log "ok: restored, the snapshots kept"
 
 log "scrub"
 api POST /api/v1/scrub/start "$(jq -nc --arg m "$MOUNT" '{mount:$m}')" >/dev/null || fail "scrub start"

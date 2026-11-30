@@ -3,6 +3,8 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -37,21 +39,38 @@ func (d *routeDeps) registerMaintenance(pr chi.Router) {
 		pr.ServeHTTP(w, r2)
 	})
 
+	// A read-only snapshot of a subvolume of this pool (the pool's data
+	// subvolume by default), through nos-agent's snapshot operation. It used
+	// to ignore the pool id and the body and pass any path to the agent.
 	pr.With(adminRequired).Post("/api/v1/pools/{id}/snapshots", func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
 		var body struct {
-			Subvol string
-			Name   string
+			Subvol string `json:"subvol"`
+			Name   string `json:"name"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		client := agentclient.New("/run/nos-agent.sock")
-		var resp map[string]any
-		err := client.PostJSON(r.Context(), "/v1/btrfs/snapshot", map[string]any{"path": body.Subvol, "name": body.Name}, &resp)
-		if err != nil {
-			httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
+			httpx.WriteTypedError(w, http.StatusBadRequest, "snapshot.invalid", "The request could not be read", 0)
 			return
 		}
-		_ = id // unused for now
+		mount, err := findPoolMountByID(r, chi.URLParam(r, "id"))
+		if err != nil {
+			httpx.WriteTypedError(w, http.StatusNotFound, "pool.not_found", "Pool not found", 0)
+			return
+		}
+		subvol := filepath.Clean(strings.TrimSpace(body.Subvol))
+		if body.Subvol == "" {
+			subvol = filepath.Join(mount, "data")
+		}
+		if subvol != mount && !strings.HasPrefix(subvol, mount+"/") {
+			httpx.WriteTypedError(w, http.StatusBadRequest, "snapshot.invalid", "The subvolume must be in this pool", 0)
+			return
+		}
+		var resp map[string]any
+		err = agentclient.New(cfg.AgentSocket()).PostJSON(r.Context(), "/v1/snapshot/create",
+			map[string]any{"path": subvol, "mode": "btrfs", "reason": body.Name}, &resp)
+		if err != nil {
+			httpx.WriteTypedError(w, http.StatusBadGateway, "snapshot.failed", "Could not take the snapshot: "+err.Error(), 0)
+			return
+		}
 		writeJSON(w, resp)
 	})
 }
