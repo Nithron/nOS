@@ -15,6 +15,7 @@ import {useAuthStore} from '../stores/authStore';
 import {unresolvedCount, useSyncStore} from '../stores/syncStore';
 import {HistoryIcon, SettingsIcon, ShareIcon} from '../components/icons';
 import {makeTabBar, StackHeader} from '../components/navigation';
+import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import {Working} from '../components/pixel';
 import {metrics, usePalette} from '../theme/theme';
 import {fileName} from '../utils/format';
@@ -159,13 +160,17 @@ const TabBar = makeTabBar({
   Activity: HistoryIcon,
   Settings: SettingsIcon,
 });
+// The navigator calls tabBar as a function; the bar's hooks need it rendered
+// as a component. (Passed as tabBar={TabBar}, the app crashed with "Invalid
+// hook call" as soon as it was paired.)
+const renderTabBar = (props: BottomTabBarProps) => <TabBar {...props} />;
 
 // Main Tab Navigator
 function MainNavigator() {
   const conflicts = useSyncStore(s => unresolvedCount(s.conflicts));
 
   return (
-    <MainTabs.Navigator tabBar={TabBar} screenOptions={{headerShown: false}}>
+    <MainTabs.Navigator tabBar={renderTabBar} screenOptions={{headerShown: false}}>
       <MainTabs.Screen
         name="Files"
         component={FilesNavigator}
