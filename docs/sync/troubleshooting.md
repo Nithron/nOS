@@ -132,16 +132,15 @@ This guide helps resolve common NithronSync issues.
    - Ensure "Enable NithronSync" is on
 
 3. **Check file isn't excluded**
-   - Review exclude patterns on share
-   - Common exclusions: `*.tmp`, `~$*`, `.git/**`
+   - nOS's list and your own `exclude_patterns` (see the client setup
+     guide): `*.tmp`, `~*`, `.git`, `.env`, …
 
-4. **Check file size limits**
-   - Shares can have max sync size
-   - Very large files may be excluded
+4. **Check the file's size**
+   - Files larger than 50 GiB don't sync; the desktop app lists them under
+     Needs attention
 
-5. **Force rescan**
-   - Client settings → Sync → Rescan local files
-   - Or restart the sync client
+5. **Restart the sync client**
+   - At start it compares the folder with what it last synced
 
 ### Conflicting Files
 

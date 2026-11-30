@@ -18,6 +18,7 @@ import (
 	"nos/clients/sync-core/api"
 	"nos/clients/sync-core/config"
 	"nos/clients/sync-core/db"
+	"nos/clients/sync-core/exclude"
 	"nos/clients/sync-core/hash"
 	"nos/clients/sync-core/watcher"
 )
@@ -225,6 +226,8 @@ func (e *Engine) Start() error {
 		}
 
 		watcherCfg := watcher.DefaultConfig(sharePath)
+		// The share's list from the server and the user's own (pre-v1 #81).
+		watcherCfg.ExcludePatterns = exclude.ForShare(share.ExcludePatterns, e.cfg.GetExcludePatterns())
 
 		w, err := watcher.New(watcherCfg, e.logger)
 		if err != nil {
@@ -571,6 +574,10 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 	localPath, err := shareLocalPath(sharePath, change.Path)
 	if err != nil {
 		return err
+	}
+	// A path left out here isn't downloaded, nor deleted (pre-v1 #81).
+	if e.excluded(shareID, change.Path) {
+		return nil
 	}
 	oldPath := ""
 	if change.OldPath != "" {
@@ -978,6 +985,10 @@ func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath,
 
 	if info.IsDir() {
 		return e.webdav.MkdirAll(ctx, shareID, remotePath)
+	}
+	// Larger than the share takes: not sent (pre-v1 #81).
+	if limit := e.maxSyncSize(shareID); limit > 0 && info.Size() > limit {
+		return fmt.Errorf("%w: %d bytes, the share takes up to %d", errTooLarge, info.Size(), limit)
 	}
 
 	e.currentFile.Store(remotePath)

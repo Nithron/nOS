@@ -141,8 +141,15 @@ assembleDebug` (Node, JDK 17 and the Android SDK; the APK is in
 - If a file changed on both sides since the last sync, the server's version
   is downloaded and yours is kept next to it as a conflict copy (the default
   `conflict_policy`, `keep_both`).
-- Temporary and system files (`*.tmp`, `~$*`, `.DS_Store`, `Thumbs.db`,
-  `desktop.ini`, `.git`, `node_modules`, …) are not synced.
+- Some files are left alone on both sides: nOS's list, sent with each share
+  (`*.tmp`, `*.temp`, `~*`, `.DS_Store`, `Thumbs.db`, `desktop.ini`,
+  `.git`, `.svn`, `*.swp`, `*.bak`, `.env`, …). Add your own in the
+  configuration's `exclude_patterns`, for example `"node_modules"` or
+  `"build/*"`: a pattern without `/` matches a file or folder name
+  anywhere, one with `/` matches from the share's root, and what is inside
+  a left-out folder is left out too.
+- Files larger than nOS syncs (50 GiB) aren't sent; the desktop app lists
+  them under Needs attention.
 
 ## WebDAV (file managers)
 

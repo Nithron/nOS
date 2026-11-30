@@ -5,8 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	nosync "nos/backend/nosd/pkg/sync"
 )
 
 // A share with sync turned off isn't offered to sync clients and its sync
@@ -42,6 +45,18 @@ func TestShareSyncSwitch(t *testing.T) {
 	list := device("/api/v1/sync/shares").Body.String()
 	if !strings.Contains(list, `"docs"`) || strings.Contains(list, `"media"`) {
 		t.Fatalf("sync shares: %s", list)
+	}
+	// Each share carries what the clients leave alone and the largest file
+	// that syncs (pre-v1 #81: the clients never got either).
+	var synced struct {
+		Shares []struct {
+			ExcludePatterns []string `json:"exclude_patterns"`
+			MaxSyncSize     int64    `json:"max_sync_size"`
+		}
+	}
+	if err := json.Unmarshal([]byte(list), &synced); err != nil || len(synced.Shares) != 1 ||
+		!slices.Contains(synced.Shares[0].ExcludePatterns, ".git") || synced.Shares[0].MaxSyncSize != nosync.MaxFileSize {
+		t.Fatalf("the share's patterns and size limit: %s", list)
 	}
 	var shares []struct {
 		ID, Name string
