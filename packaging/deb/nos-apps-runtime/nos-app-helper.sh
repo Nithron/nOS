@@ -57,9 +57,17 @@ compose_down() {
         down
 }
 
+# compose_ps prints the app's containers as one JSON array. The project is
+# nos-app-<id>, where the folder is /srv/apps/<id>/config (it was named after
+# "config", so it never found a container). Compose 2.21 and later print one
+# object per line, older ones an array: both become an array.
 compose_ps() {
     local project_dir="$1"
-    local app_id="$(basename "$project_dir")"
+    local app_id
+    app_id="$(basename "$project_dir")"
+    if [[ "$app_id" == config ]]; then
+        app_id="$(basename "$(dirname "$project_dir")")"
+    fi
     
     if [[ ! -d "$project_dir" ]]; then
         error "Project directory not found: $project_dir"
@@ -68,7 +76,8 @@ compose_ps() {
     docker compose \
         --project-directory "$project_dir" \
         --project-name "nos-app-${app_id}" \
-        ps --format json
+        ps --all --format json |
+        jq -s 'if length == 1 and (.[0] | type) == "array" then .[0] else [.[] | if type == "array" then .[] else . end] end'
 }
 
 # Health check for a container
@@ -179,7 +188,7 @@ app_status() {
             app_id: $app_id,
             running_containers: $running,
             total_containers: $total,
-            status: (if $total == 0 then "stopped" elif $running == $total then "running" else "partial" end),
+            status: (if $running == 0 then "stopped" elif $running == $total then "running" else "partial" end),
             containers: $containers
         }'
 }

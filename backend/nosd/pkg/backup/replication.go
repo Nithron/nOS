@@ -2,6 +2,7 @@ package backup
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -515,6 +516,20 @@ func (r *Replicator) saveStateLocked() error {
 	return os.Rename(tmpFile, r.stateFile)
 }
 
+// ErrNotAPrivateKey: what was sent as a destination's key isn't one.
+var ErrNotAPrivateKey = errors.New("not a private key: paste the whole key, from -----BEGIN to the -----END line")
+
+// normalizePrivateKey checks a pasted private key and gives it Unix line
+// ends and a final newline: without one OpenSSH can't read it ("error in
+// libcrypto"), and a key copied from a terminal or a form loses it.
+func normalizePrivateKey(key string) (string, error) {
+	key = strings.TrimSpace(strings.ReplaceAll(key, "\r\n", "\n"))
+	if !strings.HasPrefix(key, "-----BEGIN ") || !strings.Contains(key, "PRIVATE KEY-----") || !strings.HasSuffix(key, "-----") {
+		return "", ErrNotAPrivateKey
+	}
+	return key + "\n", nil
+}
+
 // StoreSSHKey stores an SSH private key for a destination
 func (r *Replicator) StoreSSHKey(destID string, keyContent string) error {
 	r.mu.Lock()
@@ -535,9 +550,13 @@ func (r *Replicator) StoreSSHKey(destID string, keyContent string) error {
 		dest.UpdatedAt = time.Now()
 	}
 
+	key, err := normalizePrivateKey(keyContent)
+	if err != nil {
+		return err
+	}
 	// Write key to file
 	keyPath := filepath.Join(r.keysDir, dest.KeyRef)
-	if err := os.WriteFile(keyPath, []byte(keyContent), 0600); err != nil {
+	if err := os.WriteFile(keyPath, []byte(key), 0600); err != nil {
 		return fmt.Errorf("failed to write SSH key: %w", err)
 	}
 

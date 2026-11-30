@@ -40,6 +40,8 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
 | D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
 | D-10 | 2026-11-30 | **Audit log (F-7):** nosd writes it, as JSON lines in `/var/lib/nos/audit/` (0600). It is hash-chained: each entry carries the SHA-256 of the one before, so an edit or a deletion shows in `/api/v1/audit/verify`. The file rotates at 8 MB and keeps 365 days by default (configurable). It records every request that changes something made with a session or an API token (who, by which, from where, the route, the result), every sign-in with the name tried, setup, and recovery. Sync devices' own calls are left out; they are the sync's, and the sync activity log has them. nos-agent's privileged operations are not logged a second time: each is asked for by an audited nosd route, and the agent keeps its own authpriv log. Only admins with a session can read or export the log; no token can. | Claude, on Thiago's "use your best judgment" | One writer keeps the chain simple and whole. A middleware covers every route, including ones added later, which is what the route-table test checks. Logging request bodies would copy passwords and keys into the log; the route, its parameters and the result say what happened without them. |
+| D-11 | 2026-11-30 | **Quotas (F-8):** a share's quota is a Btrfs qgroup limit on its subvolume, set by nos-agent when shares are applied. The first quota on a pool turns quotas on for it: simple quotas (`--simple`, kernel 6.7 and later; Debian 13 has 6.12) where possible, full qgroups otherwise. Shares on Btrfs are subvolumes already, and on an install `/srv/shares` is on the Btrfs root. A share in a plain folder gets a warning, not a quota; its data isn't moved into a subvolume. | Claude, on Thiago's "use your best judgment" | Simple quotas enforce limits with almost none of full qgroups' cost on snapshot-heavy pools. Quotas are only on where someone asked for one. Moving data to convert a folder is a separate, risky operation, not a side effect of saving a share. |
+| D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 
 ---
 
@@ -792,7 +794,7 @@ command), like the archive key.
 certificate, and the Apple developer account.
 
 ### 21. Audit log, quotas and data export
-Backend + web · high · **in progress**: F-7 (audit log) built (branch `revision/issue-21-audit`, per D-10); F-8 and F-9 next · features F-7, F-8, F-9.
+Backend + web · high · **in progress**: F-7 (audit log, #51, D-10) and F-8 (quotas, #52, D-11) merged; F-9 (export and import, #53, D-12) built · features F-7, F-8, F-9.
 **Before (2026-11-30):** no audit log; the sessions doc said there was one
 (fixed in 17 to "not available yet").
 **Fix, F-7:**
@@ -821,9 +823,66 @@ Backend + web · high · **in progress**: F-7 (audit log) built (branch `revisio
   deletion found where they are, retention pruning, search and paging.
 - All nosd and web tests pass, lint and the type check are clean, and the
   path check passes.
+**Fix, F-8:**
+- **The share:** `quota_bytes` (0 is no limit; 1 MiB to 1 EiB).
+- **nos-agent:** sets or lifts the subvolume's qgroup limit when shares are
+  applied, turning quotas on for the pool the first time (simple, else full).
+  A plain folder gets a warning. `GET /v1/shares/usage?path=` reads `btrfs
+  qgroup show -reF --raw`.
+- **nosd:** `GET /api/v1/shares/{name}/usage`.
+- **The share form:** a Quota field in GiB, and the usage when editing.
+- **Docs:** `docs/admin/shares.md`.
+**After, F-8:**
+- The done-when, live: the storage pass (`ONLY=storage`) mounts a Btrfs disk
+  on `/srv/shares`, makes a share with a 32 MiB quota through the API, finds
+  the limit on its subvolume, and a 48 MiB write fails. Usage reports
+  `{"quota":true,"used":33308672,"limit":33554432}`.
+- Agent tests: quotas turned on, then the limit, the limit lifted, a plain
+  folder warned, validation, and parsing `qgroup show`.
+- nosd test: the quota reaches the agent, usage comes back, 0 lifts the
+  limit, and 1000 bytes is refused.
+- All nosd, agent and web tests pass, and lint and the path check are clean.
+**Fix, F-9:**
+- **Export:** `GET /api/v1/system/export` builds a `nos-config` version 1
+  file from each section's own API: users (name and roles), groups, shares
+  (no id, path or dates), schedules, hostname, time zone, NTP, policy,
+  appearance, and apps (their parameters already without secrets).
+- **Import:** `POST /api/v1/system/import`, with `dry_run=1` for a preview,
+  replays the API as the importing admin, through the router with their
+  cookies and CSRF token: users, groups, shares, schedules, system, policy,
+  appearance, apps. An existing group or share is updated; an existing user
+  is left alone; a new user gets a random password, returned once.
+- Settings → Export and import (export, a preview of the import, then the
+  import with the one-time passwords).
+- `docs/admin/export-import.md`.
+**After, F-9:**
+- The done-when, live (`scripts/live-ui/config-roundtrip.sh`): settings made
+  on one install (a user, a group, a share, the policy) are exported. The
+  container is removed, a fresh one is set up, and the dry run changes
+  nothing. The import passes: the user signs in with the one-time password,
+  the share's folder exists, and the users, groups, shares, policy and
+  appearance exported from the new install are those of the file. No
+  password is in the file.
+- In the container only, the schedules fail: it has no systemd, so
+  `systemd-analyze` isn't there. The agent's message now says so; a real
+  install has it.
+- The router round-trip test: export, delete, import, export again, the same;
+  the dry run changes nothing; the one-time password works; a user can't
+  export; a token can't reach it. All nosd and web tests pass, and lint and
+  the path check are clean.
+**Merged with F-7 and F-8 (2026-11-30):**
+- The audit log: each call an import replays has its own entry, and the
+  import's entry says what it did ("created 3, updated 0, unchanged 1,
+  failed 0", after "dry run: " for a preview). The router test checks both.
+- Quotas travel with their shares: the export keeps each share's API record,
+  `quota_bytes` included.
+- The export lists users, groups, shares and apps by name, so two exports of
+  the same settings are the same file. Main's user list came back in a
+  different order, which the round-trip test caught.
+- The token route test's "never" list gains `/api/v1/audit`.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
-CI · high · **open**
+CI · high · **in progress**: the app lifecycle, backups and SMB done (branch `revision/issue-22-e2e`); NFS, WireGuard, ACME, alerts and uninstall next
 The ISO and live tests cover install, first boot, storage create/scrub,
 shares (agent level), apps install, sync, update and rollback, and every page.
 Missing: backup schedules, retention, replication over SSH and restore;
@@ -832,6 +891,36 @@ local test CA (pebble) and DNS-01 (F-12); alert delivery (email to a local SMTP
 sink, webhook); app stop/start/restart/upgrade/remove and its reverse proxy;
 SMB and NFS access from a client on the installed system; uninstall.
 **Fix:** each added to the live container or the ISO install test.
+**Part 1, the app lifecycle (2026-11-30):** the live apps pass now stops
+whoami (no container, no answer), starts it, restarts it (the container's
+start time changes), upgrades it (to its version again, through the
+pre-upgrade snapshot and the health wait), removes it without its data
+(container, listing and `/srv/apps/whoami` gone), and installs it again.
+Before: the upgrade failed and rolled back, because of 121. After: every
+step passes (`ONLY=apps scripts/live-ui/run.sh`).
+**Part 2, backups (2026-11-30):** a new live pass (`ONLY=backup`).
+- **Schedule and retention:** a schedule on a Btrfs subvolume every 10 s,
+  keeping 2, runs on its own; after several runs 2 snapshots are left, in
+  the list and on disk.
+- **Replication over SSH:** to another Btrfs disk on the same machine,
+  through sshd with a key the test makes and stores through the API. The
+  destination test passes, the job succeeds, and the file is in the
+  received subvolume.
+- **The live image:** now has sshd, and a `systemd-run` stand-in whose unit
+  states mirror systemd's oneshot units (activating, then active (exited)
+  or failed), which `systemctl show` reports.
+- **Bugs found:** 123 (schedules) and 124 (keys). Before: 500 on the
+  schedule, then exit 255 on the send. After: the pass passes, twice in a
+  row. (Restoring from a remote point is F-10's; the local restore is in
+  the storage pass.)
+**Part 3, SMB from a client (2026-11-30):** a new live pass (`ONLY=smb`).
+Three users get SMB passwords through `/api/v1/smb/users`, and a share has
+an owner and a reader. With smbclient (SMB3) against the container's Samba:
+- the owner writes a file, which is theirs on disk;
+- the reader lists and reads it, but writing is `NT_STATUS_ACCESS_DENIED`;
+- a user with no access and a wrong password are refused.
+The live image now runs smbd; the `systemctl` stand-in reports its state and
+reloads it as nos-agent asks.
 
 **Uninstall (D-13).**
 **Before (2026-11-30, from the scripts in the CI-built packages of 1078b04):**
@@ -1223,6 +1312,21 @@ described above.
 
 ### Found while fixing
 
+124. **An SSH key for a backup destination failed when pasted without its
+     final newline** ("error in libcrypto", "Permission denied (publickey)").
+     A key copied from a terminal or a form usually loses it. Found by the
+     backup pass of 22. **Fixed** there: the key is checked (`-----BEGIN …
+     PRIVATE KEY-----` to `-----END`; a 400 otherwise), given Unix line ends
+     and a final newline. Before: replication exited 255 with that error.
+     After: it replicates; unit test with CRLF and a missing newline.
+123. **No backup schedule could be made, and none ever ran** (`pkg/backup`:
+     the scheduler was built `cron.WithSeconds()`, six fields only, while
+     every schedule becomes five fields. Making an enabled schedule answered
+     500 "failed to schedule job", and one loaded at startup was logged and
+     skipped). Found by the backup pass of 22. **Fixed** there: one parser
+     (seconds optional) for validation, the next run and the scheduler.
+     Before: the new test (every frequency type) fails. After: it passes, and
+     a schedule every 10 s runs live with its retention pruning.
 122. **The sync watcher could panic when stopped** (`watcher.go`: a
      debounce timer firing after `Stop` sent on the closed events channel;
      "panic: send on closed channel" in CI, on unrelated PRs). **Fixed**:
@@ -1230,6 +1334,18 @@ described above.
      timers' lock; a late timer or event is dropped. Before: the new test
      (50 stops with pending events) panics. After: it passes, with the race
      detector.
+121. **App status and health never saw a container, so every app upgrade
+     rolled back** (`nos-app-helper.sh compose_ps`: it named the Compose
+     project after the folder it got, `/srv/apps/<id>/config`, so it asked
+     for `nos-app-config`. It also read `ps --format json` as one array,
+     which Compose 2.21 and later print as one object per line). App status
+     said "stopped", the health monitor's parse failed, and an upgrade's
+     health wait never saw "running": it rolled back after 60 s. Found by the
+     lifecycle steps of 22. **Fixed** there: the project is `nos-app-<id>`,
+     the output becomes one array either way, and status counts running
+     containers (`--all`, so a stopped app reads stopped). Before: upgrading
+     whoami answered 500 "Upgrade failed and was rolled back". After: the
+     live apps pass upgrades it.
 119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
      `pkg/backup/restore.go`: every path starts with "/", so the services
      for "/" were always added; the agent stopped itself in the middle of
@@ -1325,13 +1441,13 @@ and the agent; UI page (filter, export) per D-6; retention setting; exported in
 the support bundle (redacted). **Done when:** the route-table test checks that
 every mutating admin route writes an audit entry.
 
-### F-8. Quotas
+### F-8. Quotas (built: issue 21)
 **Plan:** Btrfs qgroups per share subvolume (shares become subvolumes where
 they aren't), set and shown in the share dialog; usage reported; enforcement
 tested in the storage E2E (write past the limit fails). Note qgroup performance
 cost on large pools: enable per pool, documented.
 
-### F-9. Data export
+### F-9. Data export (built: issue 21; metrics export is the monitor's CSV, still to do)
 **Plan:** export of settings (users without password hashes, shares, groups,
 apps and their params minus secrets, schedules, network) as a versioned JSON
 file, and import on a new install; metrics and audit log as CSV/JSON. **Done

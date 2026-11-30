@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 
@@ -33,6 +34,12 @@ type SharesHandler struct {
 	applier *sharesApplier
 }
 
+// The quota range nos-agent accepts.
+const (
+	minShareQuota = 1 << 20
+	maxShareQuota = 1 << 60
+)
+
 // shareInput is the body of create, update and test. Pointers tell "not
 // sent" from "false/empty", so an update changes only what it sends.
 type shareInput struct {
@@ -46,6 +53,8 @@ type shareInput struct {
 	Sync        *struct {
 		Enabled bool `json:"enabled"`
 	} `json:"sync"`
+	// QuotaBytes: 0 lifts the limit.
+	QuotaBytes *int64 `json:"quota_bytes"`
 }
 
 // fieldError is one problem with a share, as the UI's test call shows it.
@@ -61,6 +70,7 @@ func (h *SharesHandler) Routes(adminRequired func(http.Handler) http.Handler) ch
 	r := chi.NewRouter()
 	r.Get("/", h.list)
 	r.Get("/{name}", h.get)
+	r.Get("/{name}/usage", h.usage)
 	r.Group(func(r chi.Router) {
 		r.Use(adminRequired)
 		r.Post("/", h.create)
@@ -85,6 +95,33 @@ func (h *SharesHandler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, newShareView(sh))
+}
+
+// shareUsage is a share's space against its quota (nos-agent reads the
+// subvolume's qgroup).
+type shareUsage struct {
+	Quota bool  `json:"quota"`
+	Used  int64 `json:"used"`
+	Limit int64 `json:"limit"`
+}
+
+// usage answers GET /api/v1/shares/{name}/usage.
+func (h *SharesHandler) usage(w http.ResponseWriter, r *http.Request) {
+	sh, ok := h.store.Lookup(chi.URLParam(r, "name"))
+	if !ok {
+		httpx.WriteTypedError(w, http.StatusNotFound, "shares.not_found", "Share not found", 0)
+		return
+	}
+	var u shareUsage
+	if h.applier == nil || h.applier.agent == nil {
+		httpx.WriteTypedError(w, http.StatusServiceUnavailable, "shares.usage_unavailable", "nos-agent isn't available", 0)
+		return
+	}
+	if err := h.applier.agent.GetJSON(r.Context(), "/v1/shares/usage?path="+url.QueryEscape(sh.Path), &u); err != nil {
+		httpx.WriteTypedError(w, http.StatusBadGateway, "shares.usage_failed", "Could not read the share's usage", 0)
+		return
+	}
+	writeJSON(w, u)
 }
 
 func decodeShareInput(w http.ResponseWriter, r *http.Request) (shareInput, bool) {
@@ -128,6 +165,9 @@ func (in shareInput) merge(sh *shares.Share) {
 	}
 	if in.Sync != nil {
 		sh.SyncDisabled = !in.Sync.Enabled
+	}
+	if in.QuotaBytes != nil {
+		sh.QuotaBytes = *in.QuotaBytes
 	}
 }
 
@@ -173,6 +213,9 @@ func (h *SharesHandler) check(sh shares.Share) []fieldError {
 				}
 			}
 		}
+	}
+	if sh.QuotaBytes != 0 && (sh.QuotaBytes < minShareQuota || sh.QuotaBytes > maxShareQuota) {
+		add("quota_bytes", "shares.invalid_quota", "A quota is between 1 MiB and 1 EiB, or none")
 	}
 	for _, id := range sh.Apps {
 		if err := validate.AppID(id); err != nil {
