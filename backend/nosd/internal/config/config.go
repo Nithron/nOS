@@ -21,6 +21,9 @@ type Config struct {
 	FirstBootIssuePath string
 	SessionsPath       string
 	RateLimitPath      string
+	// EventsPath is the event log the apps manager writes and the dashboard
+	// reads (pre-v1 #29).
+	EventsPath         string
 	SharesPath         string
 	SessionHashKey     []byte
 	SessionBlockKey    []byte
@@ -79,6 +82,7 @@ func Defaults() Config {
 		FirstBootIssuePath:       "/run/nos/firstboot.issue",
 		SessionsPath:             "/var/lib/nos/sessions.json",
 		RateLimitPath:            "/var/lib/nos/ratelimit.json",
+		EventsPath:               "/var/lib/nos/events.jsonl",
 		SharesPath:               "/etc/nos/shares.json",
 		SessionHashKey:           nil,
 		SessionBlockKey:          nil,
@@ -172,6 +176,9 @@ func applyEnv(cfg Config) Config {
 	}
 	if v := os.Getenv("NOS_SESSIONS_PATH"); v != "" {
 		cfg.SessionsPath = v
+	}
+	if v := os.Getenv("NOS_EVENTS_PATH"); v != "" {
+		cfg.EventsPath = v
 	}
 	if v := os.Getenv("NOS_SECRET_PATH"); v != "" {
 		cfg.SecretPath = v
