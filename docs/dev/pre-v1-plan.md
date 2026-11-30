@@ -1249,6 +1249,19 @@ described above.
 25. **Realtime WebSocket**: identity from client headers, any origin, any
     channel; real sync clients get 401; nothing publishes. Remove (16) unless a
     feature needs it, then behind device or session auth. Reported, medium.
+    **Fixed** (branch `revision/issue-25-realtime`): removed.
+    - **Before:** `/api/v1/sync/realtime/ws` took the user and device from
+      `X-Device-User-ID` and `X-Device-ID`, headers the client sends, so any
+      signed-in user could claim to be anyone. `CheckOrigin` returned true.
+      Nothing in nosd published to it, and no client connected: the web's
+      `openWS` helper had callers only in its own tests. Its `/stats`,
+      `/presence` and `/locks` routes reported an empty hub.
+    - **Fix:** removed. That's `pkg/sync/realtime` (1,425 lines), the
+      handler, its routes, the web's `openWS` and its tests, and the `/ws`
+      path prefix. `gorilla/websocket` leaves `go.mod`. No feature needs
+      it; live sync changes go through the change feed.
+    - **After:** nosd and web build and test. The OpenAPI document no longer
+      lists `/sync/realtime/*`.
 26. **Support bundle** open to every signed-in user; redaction misses JSON
     `"password": "x"`. Admin-only; redact by key in JSON and YAML. Reported, medium.
 27. **Journal endpoints** run `journalctl` as `nos` (no journal access): logs
@@ -1283,6 +1296,7 @@ described above.
 35. **Stubs reachable from routes**: `/system/services` returns "unknown" with a
     hard-coded enabled flag; `/maintenance/status` always idle;
     `/sync/realtime/locks` always empty. Real data or removed. Reported, medium.
+    (`/sync/realtime/locks` is gone with 25.)
 36. **Delta upload** replaces the file's inode: owner becomes `nos:nos` and
     explicit POSIX ACL entries are lost (an SMB user can no longer edit it);
     copy ops are not bounded by output size (fills the disk). Keep owner and

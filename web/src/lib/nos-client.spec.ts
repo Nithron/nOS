@@ -21,7 +21,7 @@ vi.mock('axios', () => {
 });
 
 import axios from 'axios';
-import http, { openSSE, openWS, ProxyMisconfiguredError } from './nos-client';
+import http, { openSSE, ProxyMisconfiguredError } from './nos-client';
 
 
 describe('nos-client', () => {
@@ -97,30 +97,6 @@ describe('nos-client', () => {
 				'http://localhost:3000/api/v1/updates/progress/stream',
 				{ withCredentials: true }
 			);
-			(window as any).location = originalLocation;
-		});
-	});
-
-	describe('WebSocket helper', () => {
-		it('should create WebSocket with correct URL for HTTP', () => {
-			const originalLocation = window.location;
-			delete (window as any).location;
-			(window as any).location = { protocol: 'http:', host: 'localhost:3000' } as any;
-			const mockWebSocket = vi.fn();
-			(global as any).WebSocket = mockWebSocket;
-			openWS('/v1/apps/123/logs');
-			expect(mockWebSocket).toHaveBeenCalledWith('ws://localhost:3000/api/v1/apps/123/logs');
-			(window as any).location = originalLocation;
-		});
-
-		it('should create WebSocket with correct URL for HTTPS', () => {
-			const originalLocation = window.location;
-			delete (window as any).location;
-			(window as any).location = { protocol: 'https:', host: 'app.example.com' } as any;
-			const mockWebSocket = vi.fn();
-			(global as any).WebSocket = mockWebSocket;
-			openWS('/v1/apps/123/logs');
-			expect(mockWebSocket).toHaveBeenCalledWith('wss://app.example.com/api/v1/apps/123/logs');
 			(window as any).location = originalLocation;
 		});
 	});
