@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
@@ -24,7 +23,6 @@ func main() {
 	server.SetRuntimeTrustProxy(cfg.TrustProxy)
 	server.SetLogLevel(cfg.LogLevel)
 	ensureSecret(cfg.SecretPath)
-	ensureAgentToken("/etc/nos/agent-token")
 
 	r, startBackground := server.NewServer(cfg)
 	startBackground()
@@ -139,33 +137,4 @@ func dirOf(p string) string {
 		}
 	}
 	return "."
-}
-
-// ensureAgentToken makes sure the agent bootstrap token exists as 64 hex
-// characters. Earlier versions wrote 32 raw bytes, which the agent sends in a
-// JSON string (invalid UTF-8 gets replaced), so registration rarely matched;
-// such tokens are replaced.
-func ensureAgentToken(path string) {
-	if path == "" {
-		return
-	}
-	if b, err := os.ReadFile(path); err == nil && isHexToken(strings.TrimSpace(string(b))) {
-		return
-	}
-	if dir := dirOf(path); dir != "" {
-		_ = os.MkdirAll(dir, 0o755)
-	}
-	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return
-	}
-	_ = os.WriteFile(path, []byte(hex.EncodeToString(b[:])+"\n"), 0o600)
-}
-
-func isHexToken(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	_, err := hex.DecodeString(s)
-	return err == nil
 }

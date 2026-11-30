@@ -19,19 +19,6 @@
         ]
       }
     },
-    "/api/v1/agents/register": {
-      "post": {
-        "operationId": "postAgentsRegister",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "agents"
-        ]
-      }
-    },
     "/api/v1/alerts": {
       "get": {
         "operationId": "getAlerts",

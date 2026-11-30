@@ -10,7 +10,6 @@ File: `/etc/nos/config.yaml` (env overrides allowed). Safe fields can be hot-rel
 - `logging.level`: `trace|debug|info|warn|error`
 - `sessions`: `accessTTL`, `refreshTTL` (Go durations)
 - `metrics`: `enabled`, `pprof`, `allowlist`
-- `agents`: `allowRegistration`
 
 ## Env overrides
 Examples:

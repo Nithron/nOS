@@ -376,6 +376,18 @@ atomically (0600).
 After: agent tests (four timezone names accepted, eight refused, a symbolic
 link out of zoneinfo included; nosd's rendered script applied and saved; seven
 scripts reaching outside table inet nos refused with nft never run).
+**Part 5, state root acts on — fixed** (branch `revision/issue-7-agent-state`,
+with 41 and 58).
+Before (2026-11-30): confirmed in the code: the update revert installs the
+kept `.deb`s from `/var/lib/nos/update-debs` as root, and `/var/lib/nos`
+belongs to the nos user (nosd could swap a package in); the agent wrote
+`/var/lib/nos/agent-auth.json` as root on every start (registration, 41).
+Fix: the kept packages live in nos-agent's root-only state folder
+(`/var/lib/nos-agent/update-debs`, with the snapshot archives from part 3).
+Agent registration is removed on both sides (below).
+After: agent and nosd tests, lint clean; the ISO update test keeps and
+reinstalls the previous packages from the new folder (CI now runs it for
+this change, 58).
 
 ### 8. ZFS and Docker decisions not carried out
 Packaging + docs · high · verified · **open**
@@ -631,6 +643,14 @@ described above.
     dummy password. Reported, low.
 41. **Agent registration** on by default, unauthenticated, writes a file nothing
     reads. Remove (and its line in the route walk's `openIssues`). Reported, low.
+    **Fixed** with 7 part 5. Before: confirmed (nosd wrote a bootstrap token
+    to `/etc/nos/agent-token`; the agent sent it to `/api/v1/agents/register`
+    on every start and wrote the answer to `/var/lib/nos/agent-auth.json`;
+    nosd wrote `/var/lib/nos/agents.json`; nothing read either). Fix: the
+    route, the setting (`AllowAgentRegistration`, `NOS_ALLOW_AGENT_REG`,
+    `agents.allowRegistration`), the bootstrap token and the agent's
+    registration are removed; the route walk's exception goes. After: nosd
+    and agent tests; the route walk no longer lists the route.
 42. **Last-admin check race** (`users_handler.go:280`). Check and change under
     one lock in the store. Reported, low.
 43. **SMART proxy query not escaped; agent socket path hard-coded** in three
@@ -713,7 +733,11 @@ described above.
     beside the folder. After: the tar rollback test checks all four.
 57. **Apply ignores a running rollback** (`updates_apply.go:66`). Reported, low.
 58. **CI: PRs touching `agent/`, `backend/`, `web/` skip the ISO install/update
-    test** (`ci.yml:39` filter). Add them. Reported, medium.
+    test** (`ci.yml:39` filter). Add them. Reported, medium. **Fixed** with 7
+    part 5 (it needed the update test). Before: confirmed (PRs #26, #28, #29
+    and #30 of this plan ran without it). Fix: the filter also matches
+    `agent/`, `backend/`, `web/` and `tests/packaging/`. After: this PR's CI
+    runs the ISO build and install test.
 59. **CI: "Unit tests: Shares ACL"** runs `go test` in a container without Go,
     failure swallowed. Make it run or remove it. Reported, medium.
 60. **CI: promoting a pre-release** fires `released`, not `published`: never
