@@ -322,7 +322,13 @@ function UserRow({
           <option value="admin">{roleLabel.admin}</option>
         </select>
       </TableCell>
-      <TableCell className="font-mono text-ink-2">{user.unix_uid ?? '—'}</TableCell>
+      <TableCell className="text-right">
+        {user.unix_uid !== undefined ? (
+          <span className="font-mono text-ink-2">{user.unix_uid}</span>
+        ) : (
+          <span className="text-[length:var(--text-small)] text-ink-2">No Unix account</span>
+        )}
+      </TableCell>
       <TableCell>
         {user.two_factor_enabled ? (
           <Badge>On</Badge>
@@ -382,7 +388,7 @@ export function Users() {
     <div className="space-y-6">
       <PageHeader
         title="Users"
-        description="People who sign in to nOS and to the file shares. Over NFS, a computer's user reaches a person's shares when it has the same user ID."
+        description="People who sign in to nOS and to the file shares. Over NFS, a computer reaches a person's shares when its user has the same user ID."
         actions={
           <Button onClick={() => setAdding(true)}>
             <AddUserIcon className="mr-2 h-4 w-4" aria-hidden />
@@ -401,7 +407,7 @@ export function Users() {
               <TableRow>
                 <TableHead>Username</TableHead>
                 <TableHead>Role</TableHead>
-                <TableHead>User ID (NFS)</TableHead>
+                <TableHead className="text-right">User ID (NFS)</TableHead>
                 <TableHead>Two-factor</TableHead>
                 <TableHead>Last sign-in</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
