@@ -64,9 +64,9 @@ export interface MaintenanceStatus {
   balance: MaintenanceOp
 }
 
+/** Whether a scrub or balance runs on any pool; "unknown" when nOS couldn't read it. */
 export interface MaintenanceOp {
-  state: 'idle' | 'running' | 'scheduled'
-  nextISO: string
+  state: 'idle' | 'running' | 'unknown'
 }
 
 export interface EventInfo {
@@ -114,10 +114,6 @@ export const dashboardApi = {
   getInstalledApps: async (): Promise<AppInfo[]> => {
     const response = await http.get<AppInfo[]>('/v1/apps/installed')
     return Array.isArray(response) ? response : []
-  },
-
-  getMaintenanceStatus: async (): Promise<MaintenanceStatus> => {
-    return await http.get<MaintenanceStatus>('/v1/maintenance/status')
   },
 
   getRecentEvents: async (limit = 10): Promise<EventInfo[]> => {

@@ -84,7 +84,7 @@ func (d *routeDeps) forgetUser(ctx context.Context, username string) {
 // dashboardSources feeds the dashboard's shares and apps widgets from the
 // real stores (one row per protocol a share is exported over).
 func (d *routeDeps) dashboardSources() api.DashboardSources {
-	src := api.DashboardSources{Disks: d.smart.get}
+	src := api.DashboardSources{Disks: d.smart.get, Maintenance: poolMaintenance{agent: d.agentClient}.summary}
 	if d.sharesStore != nil {
 		src.Shares = func() []api.ShareInfo {
 			out := []api.ShareInfo{}

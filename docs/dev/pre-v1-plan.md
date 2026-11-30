@@ -1413,6 +1413,29 @@ described above.
     hard-coded enabled flag; `/maintenance/status` always idle;
     `/sync/realtime/locks` always empty. Real data or removed. Reported, medium.
     (`/sync/realtime/locks` is gone with 25.)
+    **Fixed** (branch `revision/issue-35-services`).
+    - **Before:** `/system/services` answered "unknown" for every service
+      but nosd, and "enabled" was true for nosd, nos-agent, Caddy and
+      Docker whatever they were, and for Samba and NFS by name. The
+      dashboard's maintenance card was always "idle", from a function that
+      returned that; `/maintenance/status` served the same, polled every
+      second by a web hook that nothing used.
+    - **Fix:** each service's state and boot setting come from
+      `systemctl is-active` and `is-enabled` (reading needs no privileges),
+      mapped onto the states the web knows: running, stopped, failed,
+      unknown. The maintenance card is the pools' scrub and balance from
+      the agent, the same per-pool code as `/scrub/status` and
+      `/balance/status` now share: running if any pool's runs, unknown if
+      a pool (or the pool list) can't be read, idle otherwise, with its own
+      3-second timeout (the CPU reading uses most of the dashboard's). The
+      card shows "Unknown" for that instead of "Idle", and its "Next:" line,
+      which never had a date, is gone. `/maintenance/status` and the unused
+      hook are removed.
+    - **After:** unit tests: systemd's answers give running, stopped,
+      failed and unknown, and enabled only when systemd says so; the
+      summary is running, idle, or unknown when the agent fails or the
+      pools can't be listed. Every nosd test passes, shuffled too; the
+      web type-checks and its tests pass. OpenAPI regenerated.
 36. **Delta upload** replaces the file's inode: owner becomes `nos:nos` and
     explicit POSIX ACL entries are lost (an SMB user can no longer edit it);
     copy ops are not bounded by output size (fills the disk). Keep owner and

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -97,23 +99,23 @@ func (h *SystemHandler) GetServices(w http.ResponseWriter, r *http.Request) {
 		{
 			Name:    "nosd",
 			Status:  "running", // We're running if we're serving this request
-			Enabled: true,
+			Enabled: h.isServiceEnabled("nosd"),
 			Uptime:  uint64(time.Since(startTime).Seconds()),
 		},
 		{
 			Name:    "nos-agent",
 			Status:  h.checkServiceStatus("nos-agent"),
-			Enabled: true,
+			Enabled: h.isServiceEnabled("nos-agent"),
 		},
 		{
 			Name:    "caddy",
 			Status:  h.checkServiceStatus("caddy"),
-			Enabled: true,
+			Enabled: h.isServiceEnabled("caddy"),
 		},
 		{
 			Name:    "docker",
 			Status:  h.checkServiceStatus("docker"),
-			Enabled: true,
+			Enabled: h.isServiceEnabled("docker"),
 		},
 		{
 			Name:    "smbd",
@@ -134,25 +136,36 @@ func (h *SystemHandler) GetServices(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// checkServiceStatus checks if a systemd service is running
-func (h *SystemHandler) checkServiceStatus(service string) string {
-	// This is a simplified check - in production, you'd use systemd D-Bus API
-	// or parse systemctl output
-
-	// For now, return "unknown" for services we can't check
-	// In a real implementation, you'd execute:
-	// systemctl is-active <service>
-
-	return "unknown"
+// systemctlQuery asks systemd about a unit (is-active, is-enabled): the
+// word it prints, with an error when it exits non-zero, as it does for
+// "inactive" or "disabled". Reading a unit's state needs no privileges.
+// Tests replace it.
+var systemctlQuery = func(args ...string) (string, error) {
+	out, err := exec.Command("systemctl", args...).Output()
+	return strings.TrimSpace(string(out)), err
 }
 
-// isServiceEnabled checks if a systemd service is enabled
-func (h *SystemHandler) isServiceEnabled(service string) bool {
-	// This is a simplified check - in production, you'd use systemd D-Bus API
-	// or parse systemctl output
+// checkServiceStatus is a unit's state as the web shows it (pre-v1 #35: it
+// was always "unknown").
+func (h *SystemHandler) checkServiceStatus(service string) string {
+	state, _ := systemctlQuery("is-active", service)
+	switch state {
+	case "active":
+		return "running"
+	case "inactive":
+		return "stopped"
+	case "failed":
+		return "failed"
+	default:
+		return "unknown"
+	}
+}
 
-	// For now, return true for critical services
-	return service == "smbd" || service == "nfs-server"
+// isServiceEnabled is whether the unit starts at boot (pre-v1 #35: true for
+// Samba and NFS whatever they were, and assumed for the rest).
+func (h *SystemHandler) isServiceEnabled(service string) bool {
+	state, _ := systemctlQuery("is-enabled", service)
+	return state == "enabled"
 }
 
 var startTime = time.Now()

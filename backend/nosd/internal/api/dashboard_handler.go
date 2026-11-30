@@ -88,10 +88,9 @@ type MaintenanceStatus struct {
 	Balance MaintenanceOp `json:"balance"`
 }
 
-// MaintenanceOp status
+// MaintenanceOp is whether a scrub or balance runs on any pool.
 type MaintenanceOp struct {
-	State   string `json:"state"` // idle, running, scheduled
-	NextISO string `json:"nextISO"`
+	State string `json:"state"` // idle, running, unknown
 }
 
 // EventInfo for recent activity
@@ -110,6 +109,21 @@ type DashboardSources struct {
 	Apps   func() []AppInfo
 	// Disks is the disks' SMART health (the server caches it).
 	Disks func() DisksSummary
+	// Maintenance is the pools' scrub and balance, from the agent.
+	Maintenance func(context.Context) MaintenanceStatus
+}
+
+// maintenanceTimeout bounds the agent calls for the maintenance card; they
+// get their own context, as the CPU reading uses most of the dashboard's.
+const maintenanceTimeout = 3 * time.Second
+
+func (s DashboardSources) maintenance(r *http.Request) MaintenanceStatus {
+	if s.Maintenance == nil {
+		return MaintenanceStatus{Scrub: MaintenanceOp{State: "unknown"}, Balance: MaintenanceOp{State: "unknown"}}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), maintenanceTimeout)
+	defer cancel()
+	return s.Maintenance(ctx)
 }
 
 func (s DashboardSources) disks() DisksSummary {
@@ -157,7 +171,7 @@ func handleDashboard(w http.ResponseWriter, r *http.Request, src DashboardSource
 		Disks:       src.disks(),
 		Shares:      src.shares(),
 		Apps:        src.apps(),
-		Maintenance: getMaintenanceStatus(ctx),
+		Maintenance: src.maintenance(r),
 		Events:      getRecentEvents(ctx),
 	}
 
@@ -250,15 +264,6 @@ func getStorageSummary(ctx context.Context) StorageSummary {
 	summary.PoolsOnline = len(list)
 	summary.PoolsTotal = len(list)
 	return summary
-}
-
-func getMaintenanceStatus(ctx context.Context) MaintenanceStatus {
-	// Live scrub and balance progress is at /api/v1/{scrub,balance}/status;
-	// no next run is shown (it used to be a made-up date a week ahead).
-	return MaintenanceStatus{
-		Scrub:   MaintenanceOp{State: "idle"},
-		Balance: MaintenanceOp{State: "idle"},
-	}
 }
 
 // EventsPath is the event log: the apps manager writes it, the dashboard
@@ -397,23 +402,6 @@ func HandleRecentEvents(w http.ResponseWriter, r *http.Request) {
 	events := getRecentEvents(ctx)
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(events); err != nil {
-		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
-	}
-}
-
-// HandleMaintenanceStatus returns maintenance status
-func HandleMaintenanceStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Millisecond)
-	defer cancel()
-
-	status := getMaintenanceStatus(ctx)
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(status); err != nil {
 		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
 	}
 }
