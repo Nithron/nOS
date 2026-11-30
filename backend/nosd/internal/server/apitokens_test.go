@@ -61,6 +61,12 @@ func TestAPITokenScopes(t *testing.T) {
 			t.Errorf("%s %s with shares:read: %d", c.method, c.path, res.Code)
 		}
 	}
+	// The decoded path looked like a share's (or a pool's snapshots) while chi
+	// routes the raw one.
+	_, snapTok := createToken(t, e, `{"name":"snap","scopes":["snapshots:read"]}`)
+	if res := e.callToken(http.MethodGet, "/api/v1/pools/a%2fsnapshots", "", snapTok); !strings.Contains(res.Body.String(), "token.path") {
+		t.Errorf("an encoded slash reached a handler: %d %s", res.Code, res.Body.String())
+	}
 	if res := e.callToken(http.MethodGet, "/api/v1/shares", "", tok+"x"); res.Code != http.StatusUnauthorized {
 		t.Errorf("a wrong token: %d", res.Code)
 	}

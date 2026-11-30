@@ -93,6 +93,13 @@ func (d *routeDeps) withAPIToken(mux *chi.Mux) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
+			// An encoded slash makes chi route the raw path while Match reads
+			// the decoded one (a%2fsnapshots looked like the snapshots route
+			// and reached the pool's); no API path needs one.
+			if r.URL.RawPath != "" {
+				httpx.WriteTypedError(w, http.StatusBadRequest, "token.path", "Encoded characters in the path are not accepted with an API token", 0)
+				return
+			}
 			tok, err := d.tokens.Verify(value, clientIP(r, d.cfg))
 			if err != nil {
 				httpx.WriteTypedError(w, http.StatusUnauthorized, "token.invalid", "Invalid or expired API token", 0)

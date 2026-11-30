@@ -37,6 +37,14 @@ Any other route answers 403, and so do the routes no token can ever reach:
 sign-in, users and groups, tokens, setup, network, updates, recovery,
 support and the system settings. If that administrator is deleted or stops
 being one, the token stops working. A token needs no CSRF token.
+Paths with encoded characters (such as `%2f`) are refused with a token.
+
+Give "read and change" only where a service needs it. With it a token can do
+what an administrator can in that area:
+
+- **Pools:** includes destroying or importing a pool.
+- **Shares:** includes setting SMB passwords.
+- **Health:** includes restarting services and adding alert channels, which can carry webhook addresses.
 
 With `nosctl`, pass the token as its API token. Tokens are made in the web
 UI, because making one needs a session.

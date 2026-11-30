@@ -72,6 +72,12 @@ type Store struct {
 	path string
 	mu   sync.Mutex
 	now  func() time.Time
+	// tokens is the file, read once: nosd is its only writer, and a bad
+	// token must not cost a file read (anyone can send one).
+	tokens []Token
+	loaded bool
+	// saved is when each token's last use was last written.
+	saved map[string]time.Time
 }
 
 func New(path string) *Store { return &Store{path: path, now: time.Now} }
@@ -80,19 +86,28 @@ type file struct {
 	Tokens []Token `json:"tokens"`
 }
 
+// load returns the tokens (callers hold s.mu); the slice is not shared.
 func (s *Store) load() ([]Token, error) {
-	var f file
-	if _, err := fsatomic.LoadJSON(s.path, &f); err != nil {
-		return nil, fmt.Errorf("read tokens: %w", err)
+	if !s.loaded {
+		var f file
+		if _, err := fsatomic.LoadJSON(s.path, &f); err != nil {
+			return nil, fmt.Errorf("read tokens: %w", err)
+		}
+		s.tokens, s.loaded, s.saved = f.Tokens, true, map[string]time.Time{}
 	}
-	return f.Tokens, nil
+	return append([]Token(nil), s.tokens...), nil
 }
 
+// save writes ts and, once written, makes it the tokens in memory.
 func (s *Store) save(ts []Token) error {
 	if ts == nil {
 		ts = []Token{}
 	}
-	return fsatomic.SaveJSON(s.path, file{Tokens: ts}, 0o600)
+	if err := fsatomic.SaveJSON(s.path, file{Tokens: ts}, 0o600); err != nil {
+		return err
+	}
+	s.tokens = ts
+	return nil
 }
 
 // ValidScopes checks a requested scope list and returns it sorted and
@@ -234,6 +249,8 @@ func (s *Store) Revoke(id string) error {
 }
 
 // Verify finds the live token with this value and notes its use from ip.
+// The use is kept in memory at once and written at most once a minute per
+// token (a failed write is tried again a minute later).
 func (s *Store) Verify(value, ip string) (Token, error) {
 	if !strings.HasPrefix(value, Prefix) {
 		return Token{}, ErrInvalid
@@ -241,24 +258,26 @@ func (s *Store) Verify(value, ip string) (Token, error) {
 	h := hashOf(value)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ts, err := s.load()
-	if err != nil {
+	if _, err := s.load(); err != nil {
 		return Token{}, err
 	}
 	now := s.now().UTC()
-	for i, t := range ts {
+	for i := range s.tokens {
+		t := &s.tokens[i]
 		if subtle.ConstantTimeCompare([]byte(t.Hash), []byte(h)) != 1 {
 			continue
 		}
 		if t.ExpiresAt != nil && !now.Before(*t.ExpiresAt) {
 			return Token{}, ErrInvalid
 		}
-		if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) >= lastUsedEvery || t.LastUsedIP != ip {
-			ts[i].LastUsedAt, ts[i].LastUsedIP = &now, ip
+		used := now
+		t.LastUsedAt, t.LastUsedIP = &used, ip
+		if last, ok := s.saved[t.ID]; !ok || now.Sub(last) >= lastUsedEvery {
+			s.saved[t.ID] = now
+			ts := append([]Token(nil), s.tokens...)
 			_ = fsatomic.WithLock(s.path, func() error { return s.save(ts) })
-			t = ts[i]
 		}
-		return t, nil
+		return *t, nil
 	}
 	return Token{}, ErrInvalid
 }

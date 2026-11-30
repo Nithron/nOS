@@ -81,3 +81,31 @@ func TestCreateRefusesBadInput(t *testing.T) {
 		}
 	}
 }
+
+// A use is kept at once; the file is written at most once a minute.
+func TestLastUseIsWrittenAtMostOnceAMinute(t *testing.T) {
+	s := newStore(t)
+	_, value, _ := s.Create("a", []string{"apps:read"}, "", "u1")
+	start := time.Now()
+	s.now = func() time.Time { return start }
+	if _, err := s.Verify(value, "192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return start.Add(10 * time.Second) }
+	got, _ := s.Verify(value, "192.0.2.2")
+	if got.LastUsedIP != "192.0.2.2" {
+		t.Fatalf("in memory: %+v", got)
+	}
+	disk := New(s.path)
+	ts, _ := disk.List()
+	if ts[0].LastUsedIP != "192.0.2.1" {
+		t.Fatalf("written within the minute: %+v", ts[0])
+	}
+	s.now = func() time.Time { return start.Add(61 * time.Second) }
+	_, _ = s.Verify(value, "192.0.2.3")
+	disk = New(s.path)
+	ts, _ = disk.List()
+	if ts[0].LastUsedIP != "192.0.2.3" {
+		t.Fatalf("not written after a minute: %+v", ts[0])
+	}
+}

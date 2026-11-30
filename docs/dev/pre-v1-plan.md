@@ -730,6 +730,18 @@ sync or the system settings is open to one. Live (`ONLY=tokens
 scripts/live-ui/run.sh`, new): the same against the real nosd, the file 0600
 without the token, the list showing the last use and no hash. The page walk
 opens the new page (it walks every route in App.tsx).
+**Security review (2026-11-30, a separate reviewer on the diff):** it found no
+way into a closed area and no CSRF bypass (path, case, dot-segment, method and
+session-plus-token tricks were tried). It found one bug: an encoded slash
+(`/pools/a%2fsnapshots`) matched the snapshots scope while chi routed it to the
+pool's details. A `snapshots:read` token could read a pool. Token requests with
+an encoded path are now refused (`token.path`); the test failed before this fix
+and passes after. Its other findings are also fixed. A bad token cost a file
+read under the lock; the tokens are now kept in memory (nosd is the only
+writer). The last use is written at most once a minute per token, whatever the
+address, and a failed write is not retried on every request. The doc says
+what "read and change" allows for pools (destroy, import), shares (SMB
+passwords) and health (service restarts, alert webhooks).
 
 ### 19. Mobile file sync and the iOS app
 Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
