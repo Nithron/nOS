@@ -1,5 +1,7 @@
 #import "AppDelegate.h"
 
+#import <RCTAppDelegate+Protected.h>
+
 #import <React/RCTBundleURLProvider.h>
 #import <React/RCTDataRequestHandler.h>
 #import <React/RCTFileRequestHandler.h>
@@ -26,7 +28,7 @@
 - (id<RCTTurboModule>)getModuleInstanceFromClass:(Class)moduleClass
 {
   if (moduleClass == RCTNetworking.class) {
-    return [[RCTNetworking alloc] initWithHandlersProvider:^NSArray<id<RCTURLRequestHandler>> *(RCTModuleRegistry *moduleRegistry) {
+    return (id<RCTTurboModule>)[[RCTNetworking alloc] initWithHandlersProvider:^NSArray<id<RCTURLRequestHandler>> *(RCTModuleRegistry *moduleRegistry) {
       return @[
         [NosHTTPRequestHandler new],
         [RCTDataRequestHandler new],
