@@ -21,7 +21,8 @@ type FailedFile struct {
 	ShareName string `json:"share_name"`
 	Path      string `json:"path"`
 	Operation string `json:"operation"` // upload, download, delete_remote, ...
-	Error     string `json:"error"`
+	Reason    string `json:"reason"`    // a plain sentence (PlainReason)
+	Error     string `json:"error"`     // the raw error, shown after it
 }
 
 // OpenConflict is a conflict the user hasn't dismissed.
@@ -45,7 +46,7 @@ func (e *Engine) Problems() (Problems, error) {
 	}
 	for _, op := range failed {
 		p.Failed = append(p.Failed, FailedFile{ID: op.ID, ShareID: op.ShareID, ShareName: e.getShareName(op.ShareID),
-			Path: op.Path, Operation: op.Operation, Error: op.LastError})
+			Path: op.Path, Operation: op.Operation, Reason: PlainReason(op.Operation, op.LastError), Error: op.LastError})
 	}
 	conflicts, err := e.database.OpenConflicts()
 	if err != nil {

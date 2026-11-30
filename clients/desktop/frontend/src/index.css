@@ -102,6 +102,14 @@
     color: var(--ink-2);
   }
 
+  /* A group's heading (Recent activity, Conflicts, Sync): words, so the
+     sans face at the label size, 560, in ink. Mono stays for data. */
+  .group-title {
+    font-size: var(--text-label);
+    font-weight: var(--weight-strong);
+    color: var(--ink);
+  }
+
   /* Fields: 44 px high, a 1 px --edge line that turns ink on focus. */
   .field {
     display: block;

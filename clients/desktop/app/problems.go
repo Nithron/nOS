@@ -22,6 +22,7 @@ type ActivityResponse struct {
 	Action           string    `json:"action"`
 	Status           string    `json:"status"`
 	Message          string    `json:"message"`
+	Reason           string    `json:"reason,omitempty"` // a plain sentence, for a failed row
 	BytesTransferred int64     `json:"bytes_transferred"`
 	CreatedAt        time.Time `json:"created_at"`
 }
@@ -29,8 +30,12 @@ type ActivityResponse struct {
 func activityResponses(acts []db.Activity) []ActivityResponse {
 	out := make([]ActivityResponse, 0, len(acts))
 	for _, a := range acts {
-		out = append(out, ActivityResponse{ID: a.ID, ShareID: a.ShareID, Path: a.Path, Action: a.Action, Status: a.Status,
-			Message: a.Message, BytesTransferred: a.BytesTransferred, CreatedAt: a.CreatedAt})
+		row := ActivityResponse{ID: a.ID, ShareID: a.ShareID, Path: a.Path, Action: a.Action, Status: a.Status,
+			Message: a.Message, BytesTransferred: a.BytesTransferred, CreatedAt: a.CreatedAt}
+		if a.Status == "error" && a.Message != "" {
+			row.Reason = engine.PlainReason(a.Action, a.Message)
+		}
+		out = append(out, row)
 	}
 	return out
 }

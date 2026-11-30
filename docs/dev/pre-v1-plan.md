@@ -2175,7 +2175,15 @@ described above.
       tests pass with `-race`, lint clean, the frontend type-checks,
       passes `check:ui` and builds. Captures with sample data (main, the
       screen, empty; light and dark at 1024 by 768, light at 480): no
-      horizontal overflow. UI review by the nithron-site session (D-6).
+      horizontal overflow. UI review by the nithron-site session (D-6):
+      approved with three changes, made: group headings in the sans face
+      at the label size, 560, in ink (mono stays for data), on Settings
+      too; the back arrow with its word "Back" above the title, on
+      Settings too; a failed file or activity row leads with a plain
+      sentence (`PlainReason`: no space on nOS, file locked, this computer
+      would not let NithronSync write it, nOS could not be reached, ...)
+      and the raw error after it in mono. A table test covers the
+      sentences for the client's real error texts.
 80. **Desktop settings that do nothing**: the Sync toggle, metered connections,
     bandwidth limit (advertised in its README), poll interval until restart.
     Build them (D-4). Reported, medium.

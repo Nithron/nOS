@@ -1,6 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import {
-  BackIcon,
   CloseIcon,
   DownloadIcon,
   FailedIcon,
@@ -14,6 +13,7 @@ import {
   UploadIcon,
   type MarkState,
 } from './icons';
+import { BackButton, FailureText } from './controls';
 import { errorText, formatBytes, formatTime } from './format';
 import { noProblems, ProblemsRow, ProblemsView, type Problems } from './Problems';
 
@@ -94,6 +94,7 @@ interface Activity {
   action: string;
   status: string;
   message: string;
+  reason?: string;
   bytes_transferred: number;
   created_at: string;
 }
@@ -437,7 +438,7 @@ function MainView({
       <ProblemsRow problems={problems} readError={problemsError} onReview={onReview} />
 
       <section className="mt-8" aria-labelledby="activity-title">
-        <h2 id="activity-title" className="label mb-2">
+        <h2 id="activity-title" className="group-title mb-2">
           Recent activity
         </h2>
         {activity.length === 0 ? (
@@ -456,7 +457,7 @@ function MainView({
                 <p className="mt-1 truncate pl-6 font-mono text-xs" title={item.path}>
                   {item.path}
                 </p>
-                {item.status !== 'success' && item.message && <p className="pl-6 text-xs text-ink-2">{item.message}</p>}
+                {item.status !== 'success' && item.message && <FailureText reason={item.reason} raw={item.message} />}
               </li>
             ))}
           </ul>
@@ -553,15 +554,11 @@ function SettingsView({
 
   return (
     <main className="p-6">
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={onBack} className="icon-btn" aria-label="Back">
-          <BackIcon />
-        </button>
-        <h1 className="screen-title">Settings</h1>
-      </div>
+      <BackButton onBack={onBack} />
+      <h1 className="screen-title mt-2">Settings</h1>
 
       <section className="mt-6" aria-labelledby="connection-title">
-        <h2 id="connection-title" className="label mb-2">
+        <h2 id="connection-title" className="group-title mb-2">
           Connection
         </h2>
         <dl className="divide-y divide-hairline border-y border-hairline">
@@ -577,7 +574,7 @@ function SettingsView({
       </section>
 
       <section className="mt-6" aria-labelledby="sync-title">
-        <h2 id="sync-title" className="label mb-2">
+        <h2 id="sync-title" className="group-title mb-2">
           Sync
         </h2>
         <div className="divide-y divide-hairline border-y border-hairline">

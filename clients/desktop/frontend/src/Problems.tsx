@@ -5,7 +5,8 @@
  * keeps or deletes one in the folder.
  */
 import { useState } from 'react';
-import { BackIcon, FailedIcon, FolderIcon, RefreshIcon, StatusMark } from './icons';
+import { BackButton, FailureText } from './controls';
+import { FailedIcon, FolderIcon, RefreshIcon, StatusMark } from './icons';
 import { count, errorText, formatTime } from './format';
 
 export interface FailedFile {
@@ -14,6 +15,7 @@ export interface FailedFile {
   share_name: string;
   path: string;
   operation: string;
+  reason: string;
   error: string;
 }
 
@@ -155,7 +157,7 @@ function FailedRow({ f, busy, act }: { f: FailedFile; busy: string; act: Act }) 
       <p id={pathId} className="mt-1 truncate pl-6 font-mono text-xs" title={`${f.share_name}/${f.path}`}>
         {f.share_name}/{f.path}
       </p>
-      {f.error && <p className="break-words pl-6 text-xs text-ink-2">{f.error}</p>}
+      <FailureText reason={f.reason} raw={f.error} />
       <div className="mt-2 pl-6">
         <button
           type="button"
@@ -191,12 +193,8 @@ export function ProblemsView({ problems, onBack, onChange }: { problems: Problem
 
   return (
     <main className="p-6">
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={onBack} className="icon-btn" aria-label="Back">
-          <BackIcon />
-        </button>
-        <h1 className="screen-title">Needs attention</h1>
-      </div>
+      <BackButton onBack={onBack} />
+      <h1 className="screen-title mt-2">Needs attention</h1>
 
       {error && (
         <p role="alert" className="mt-4 flex items-start gap-2">
@@ -214,7 +212,7 @@ export function ProblemsView({ problems, onBack, onChange }: { problems: Problem
 
       {problems.conflicts.length > 0 && (
         <section className="mt-6" aria-labelledby="conflicts-title">
-          <h2 id="conflicts-title" className="label mb-2">
+          <h2 id="conflicts-title" className="group-title mb-2">
             Conflicts
           </h2>
           <ul className="divide-y divide-hairline border-y border-hairline">
@@ -228,7 +226,7 @@ export function ProblemsView({ problems, onBack, onChange }: { problems: Problem
       {problems.failed.length > 0 && (
         <section className="mt-8" aria-labelledby="failed-title">
           <div className="mb-2 flex items-center justify-between gap-4">
-            <h2 id="failed-title" className="label">
+            <h2 id="failed-title" className="group-title">
               Did not sync
             </h2>
             <button

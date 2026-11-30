@@ -18,6 +18,10 @@ func TestActivityJSONNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b2, _ := json.Marshal(activityResponses([]db.Activity{{Action: "upload", Status: "error", Message: "upload failed with status 507: x"}}))
+	if !strings.Contains(string(b2), `"reason":"nOS has no space left on this share."`) {
+		t.Fatalf("a failed row without its plain reason: %s", b2)
+	}
 	for _, want := range []string{`"id":7`, `"path":"a.txt"`, `"status":"success"`, `"action":"upload"`, `"bytes_transferred":3`, `"created_at":`} {
 		if !strings.Contains(string(b), want) {
 			t.Fatalf("%s has no %s", b, want)

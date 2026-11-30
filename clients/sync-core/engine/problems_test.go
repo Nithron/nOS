@@ -17,7 +17,7 @@ func TestProblemsRetryAndDismiss(t *testing.T) {
 	d := r.e.database
 	_ = d.EnqueueOperation("s", "big.iso", "upload", 1)
 	ops, _ := d.DequeueOperations("s", 10)
-	if _, err := d.FailOperation(ops[0], "HTTP 507: no space left", 0, 0); err != nil {
+	if _, err := d.FailOperation(ops[0], "upload failed with status 507: no space left", 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	_ = d.AddConflict(&db.Conflict{ShareID: "s", Path: "Readme.md", Kind: db.ConflictCaseClash})
@@ -27,7 +27,8 @@ func TestProblemsRetryAndDismiss(t *testing.T) {
 	if err != nil || len(p.Failed) != 1 || len(p.Conflicts) != 2 {
 		t.Fatalf("problems %+v %v", p, err)
 	}
-	if f := p.Failed[0]; f.ShareName != "docs" || f.Path != "big.iso" || f.Operation != "upload" || f.Error != "HTTP 507: no space left" {
+	if f := p.Failed[0]; f.ShareName != "docs" || f.Path != "big.iso" || f.Operation != "upload" || f.Error != "upload failed with status 507: no space left" ||
+		f.Reason != "nOS has no space left on this share." {
 		t.Fatalf("failed %+v", f)
 	}
 	names := map[string]string{}
