@@ -1,221 +1,105 @@
-# nOS v1.0 Release Checklist
+# nOS 1.0 release checklist
 
-This checklist must be completed before the v1.0 release can be published.
+Every item says what proves it: a job in `.github/workflows/ci.yml` (by its
+name, as GitHub shows it) or a check a person makes. Nothing is ticked in
+advance. On release day, tick each item against the CI run of the tagged
+commit and the manual checks, and leave a note where something isn't true.
+What isn't built or proven yet is in `docs/dev/pre-v1-plan.md`.
 
-## Automated Checks ✅
+## 1. Proven by CI on every change
 
-These are verified automatically by CI:
+| Item | CI job | What it runs |
+|---|---|---|
+| [ ] Go code is clean | Lint & Static Analysis | golangci-lint, staticcheck and govulncheck on nosd and nos-agent; `go.mod` tidy; version strings match `VERSION`; the TOTP window property test |
+| [ ] Web code is clean | Lint & Static Analysis | ESLint, the interface rules (shared icons, no raw colours), the type check, `npm audit` of runtime dependencies (high and above) |
+| [ ] Unit tests pass | Test (backend, agent, web) | `go test ./...` for nosd and nos-agent, the web tests, the nosd systemd sandbox smoke test |
+| [ ] Sync engine and CLI | Go modules (sync-core, nosctl) | lint, build and tests of each |
+| [ ] Every endpoint the web calls exists | Contract: FE-BE endpoint check | the web's API paths against nosd's routes |
+| [ ] It works end to end | E2E: sync, storage, every page | nosd and nos-agent in a container: the sync client, storage (RAID1 on loop devices), SMB from a client, backups (schedules, retention, replication over SSH), app lifecycle, API tokens, WireGuard, alert delivery, an ACME certificate (Let's Encrypt's test CA), and a walk of every page |
+| [ ] Packages build | Build Debian packages | every package from this commit |
+| [ ] Uninstall is clean (D-13) | Packages install, remove and purge | install on Debian with systemd, make a share, remove (nothing serves, settings kept), purge (settings gone); the data in `/srv` is always kept |
+| [ ] The ISO builds | Build ISO (amd64) | the ISO, the app catalog's files checked, the GRUB theme |
+| [ ] The ISO installs and works | ISO install test (bios), (uefi) | unattended install in QEMU; the setup code on the console and the API; nos-agent applies shares; WebDAV; no unit fails at boot; a share from another machine over SMB and NFS; update to the next version and roll back |
+| [ ] Desktop sync client builds | Desktop client (ubuntu-latest, windows-latest, macos-latest) | lint and build on each system |
+| [ ] Android app builds | Mobile (Android) | type check, lint, tests, the APK, the JVM tests |
+| [ ] Docs build | Build Documentation | `mkdocs build --strict`: a broken link or a missing page fails |
+| [ ] Release files are signed | SBOMs and checksums | an SBOM per package and for the ISO; `SHA256SUMS` signed with the archive key and verified |
 
-- [x] All unit tests passing (Go + Web)
-- [x] All integration tests passing
-- [x] All E2E tests passing (Playwright)
-- [x] ISO smoke test passing (< 90s boot)
-- [x] Storage E2E tests passing
-- [x] Upgrade tests passing (N-1 → N)
-- [x] Static analysis clean (golangci-lint, ESLint)
-- [x] No security vulnerabilities (dependabot)
-- [x] Code coverage > 70%
-- [x] Documentation builds without errors
-- [x] All packages signed with GPG
-- [x] SBOMs generated for all artifacts
-- [x] Checksums generated (SHA256)
+Not on main yet, in open pull requests:
+- WireGuard, alert delivery and the ACME certificate in the E2E job (#57);
+- SMB and NFS from another machine in the ISO install test (#58);
+- the Android emulator tests and the iOS app build (issue 19, #48 and #49).
 
-## Performance Targets ✅
+## 2. Not proven yet
 
-Verified by CI metrics:
+Each is open in the pre-v1 plan and must be done or decided before 1.0.
 
-- [x] Boot time < 90 seconds
-- [x] ISO size < 2 GB
-- [x] Idle memory usage < 512 MB
-- [x] API p95 response time < 100ms
-- [x] Web UI initial load < 3 seconds
-- [x] Dashboard refresh < 1 second
+- [ ] **Secure Boot.** The ISO hasn't been installed or booted with Secure
+  Boot on (issue 23).
+- [ ] **Real hardware.** nOS has only been installed in QEMU (issue 23; the
+  manual list below).
+- [ ] **The features still to build.** Section E of the plan (F-1 to F-16),
+  each with its own done-when.
+- [ ] **Performance.** Nothing measures boot time, memory, API latency or
+  page loads. The earlier targets (boot under 90 s, idle memory under
+  512 MB, API p95 under 100 ms, the web UI loaded in 3 s) were never
+  measured. Before 1.0, measure them in CI or drop them from this list.
+- [ ] **Test coverage.** CI doesn't measure it; there is no gate.
+- [ ] **Dependency updates.** govulncheck and `npm audit` run in CI; nothing
+  proposes updates (no Dependabot or Renovate).
+- [ ] **Signed apps.** Android, Windows, macOS and iOS builds are signed only
+  once their keys are in the repository's secrets (issue 20).
 
-## Manual Verification Required 🔍
+## 3. Checked by hand before the release
 
-These items must be manually verified before release:
+Done by the project lead on the release candidate, with a note of what was
+used.
 
-### UI/UX Polish
+- [ ] **Hardware** (issue 23): at least two machines, one booting with BIOS
+  and one with UEFI and Secure Boot, one with a real disk array. On each:
+  - install from the ISO and finish setup;
+  - make a pool and a share;
+  - reach the share from Windows or macOS over SMB, and from Linux over NFS;
+  - update, then roll back.
+- [ ] **Browsers and a screen reader:** the web interface in Firefox, Safari
+  and Chrome, and with a screen reader.
+- [ ] **Phones:** the signed Android app and the iOS app on real phones:
+  pairing, Keep on this phone, camera upload.
+- [ ] **Desktop sync:** on Windows, macOS and Linux: pairing, a two-way
+  sync, a conflict.
+- [ ] **Release notes and changelog:** `.github/RELEASE_NOTES.md` and
+  `CHANGELOG.md` say what this release is, and nothing it isn't.
 
-- [ ] Favicon appears on all pages
-- [ ] Logo displays correctly (light/dark mode)
-- [ ] 404 page is styled and helpful
-- [ ] About page shows correct version
-- [ ] No placeholder text visible anywhere
-- [ ] All forms have proper validation
-- [ ] Error messages are user-friendly
-- [ ] Loading states are smooth
-- [ ] Animations are performant
-- [ ] Mobile responsive (tablet minimum)
+## 4. What a release publishes
 
-### Functionality
+Made by the release jobs when the release is published:
 
-- [ ] First-boot flow works end-to-end
-- [ ] OTP displays clearly on console
-- [ ] Setup wizard completes successfully
-- [ ] All navigation links work
-- [ ] Search functionality works
-- [ ] Filters and sorting work
-- [ ] Data export works (CSV/JSON)
-- [ ] File uploads work correctly
-- [ ] WebSocket connections stable
-- [ ] SSE events stream properly
+- **Upload Release Assets:**
+  - the ISO;
+  - `SHA256SUMS` and `SHA256SUMS.asc`;
+  - an SBOM per package and for the ISO;
+  - a zip of each CI build: the ISO, the packages, the web interface, the
+    desktop clients and the Android debug APK.
+- **Signed client builds:** the signed Android APK when its key exists.
+  Windows, macOS and iOS follow when their keys do.
+- **Publish to the package repository:** the packages in the APT repository
+  at `https://nos.nithron.com/apt`. A release goes to `stable`, a
+  pre-release to `beta`.
 
-### Security
+- [ ] The release page has the ISO, `SHA256SUMS`, `SHA256SUMS.asc` and the
+  SBOMs, and `gpg --verify SHA256SUMS.asc` passes with the archive key.
+- [ ] `apt update` on an installed system sees the new version in its
+  channel.
+- [ ] The website's download page points at this release (tell the
+  nithron-site maintainers).
 
-- [ ] Default credentials documented
-- [ ] No debug endpoints exposed
-- [ ] HTTPS redirect works
-- [ ] CSP headers present
-- [ ] Rate limiting active
-- [ ] Session timeout works
-- [ ] 2FA enrollment works
-- [ ] Password policies enforced
-- [ ] Audit logs capture all events
-- [ ] No sensitive data in logs
+## 5. Licences
 
-### Storage
-
-- [ ] Pool creation works
-- [ ] Snapshot creation/deletion works
-- [ ] Scrub can be initiated
-- [ ] SMART data displays
-- [ ] Disk health alerts work
-- [ ] Space usage accurate
-- [ ] Mount options correct
-- [ ] Quotas can be set
-
-### Applications
-
-- [ ] App catalog loads
-- [ ] Sample apps install correctly
-- [ ] App lifecycle works (start/stop/restart)
-- [ ] App logs stream
-- [ ] App updates work
-- [ ] App data persists
-- [ ] App backups work
-- [ ] Reverse proxy works
-
-### Backup & Recovery
-
-- [ ] Scheduled backups run
-- [ ] Manual backups work
-- [ ] Retention policy applies
-- [ ] Replication works (SSH)
-- [ ] Restore wizard works
-- [ ] File-level restore works
-- [ ] Cloud sync works (if configured)
-
-### Monitoring
-
-- [ ] Metrics collect properly
-- [ ] Charts render correctly
-- [ ] Alerts fire when expected
-- [ ] Notifications deliver
-- [ ] Historical data retained
-- [ ] Export works
-
-### Networking
-
-- [ ] Firewall rules apply
-- [ ] WireGuard setup works
-- [ ] Let's Encrypt works
-- [ ] Port forwarding works
-- [ ] DNS resolution works
-
-### Documentation
-
-- [ ] Installation guide complete
-- [ ] User guide complete
-- [ ] Admin guide complete
-- [ ] API reference complete
-- [ ] CLI reference complete
-- [ ] Troubleshooting guide complete
-- [ ] All screenshots current
-- [ ] All examples work
-- [ ] No broken links
-- [ ] Search works
-
-### Packaging
-
-- [ ] Debian packages install cleanly
-- [ ] Dependencies resolved
-- [ ] Services start automatically
-- [ ] Uninstall removes cleanly
-- [ ] Upgrade path works
-- [ ] ISO boots on various hardware
-- [ ] ISO installer works
-
-### Accessibility
-
-- [ ] Keyboard navigation works
-- [ ] Screen reader compatible
-- [ ] Color contrast sufficient
-- [ ] Focus indicators visible
-- [ ] Alt text on images
-
-## Release Artifacts ✅
-
-Ensure all artifacts are present:
-
-- [x] `nos-1.0.0-amd64.iso`
-- [x] `nos-1.0.0-amd64.iso.sig`
-- [x] `nos-1.0.0-amd64.iso.sha256`
-- [x] `nosd_1.0.0_amd64.deb`
-- [x] `nos-agent_1.0.0_amd64.deb`
-- [x] `nos-web_1.0.0_amd64.deb`
-- [x] `nosctl_1.0.0_linux_amd64.tar.gz`
-- [x] `sbom-packages.spdx.json`
-- [x] `sbom-iso.spdx.json`
-- [x] Release notes
-- [x] Changelog
-
-## Marketing & Communication
-
-- [ ] Website updated
-- [ ] Blog post drafted
-- [ ] Social media posts prepared
-- [ ] Email announcement ready
-- [ ] Demo video recorded
-- [ ] Screenshots updated
-
-## Legal & Compliance
-
-- [ ] License files present
-- [ ] Copyright headers correct
-- [ ] Third-party licenses documented
-- [ ] Export compliance checked
-- [ ] Privacy policy updated
-- [ ] Terms of service updated
-
-## Post-Release
-
-- [ ] Docker images pushed
-- [ ] Homebrew formula updated
-- [ ] AUR package updated
-- [ ] Documentation site live
-- [ ] Demo environment updated
-- [ ] Support channels monitored
-
----
+- [ ] `LICENSE` and `NOTICE` are current, and the SBOMs list the third-party
+  components and their licences.
 
 ## Sign-off
 
-Release v1.0 is approved by:
+- [ ] Project lead: _________________ Date: _______
 
-- [ ] Project Lead: _________________ Date: _______
-- [ ] Tech Lead: ___________________ Date: _______
-- [ ] QA Lead: _____________________ Date: _______
-- [ ] Security Lead: ________________ Date: _______
-
-## Notes
-
-Add any additional notes or concerns here:
-
-```
-[Notes section - to be filled in during release]
-```
-
----
-
-**DO NOT RELEASE** until all automated checks pass and all manual items are verified!
+Don't publish 1.0 while any item above is unticked without a note saying why.

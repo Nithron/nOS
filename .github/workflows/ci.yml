@@ -500,29 +500,6 @@ jobs:
           echo "[ci] Listening TCP sockets (post-validate, informational)"
           ss -lnt || true
 
-      - name: "Unit tests: Shares ACL and templates"
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "[ci] Running shares unit tests..."
-          cd backend/nosd
-          go test -v ./pkg/shares/... || {
-            echo "[ci] Some tests failed (continuing)"
-            true
-          }
-
-      - name: "E2E test: Shares functionality (VM only)"
-        if: false  # Enable when running in VM with full services
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "[ci] Testing shares E2E functionality..."
-          chmod +x scripts/test-shares-e2e.sh
-          ./scripts/test-shares-e2e.sh || {
-            echo "[ci] E2E tests failed (expected in CI without full services)"
-            true  # Don't fail CI for now
-          }
-
       - name: "Test: App Catalog templates validation"
         shell: bash
         run: |
@@ -546,18 +523,6 @@ jobs:
             fi
           done
           echo "[ci] All app templates validated successfully"
-
-      - name: "E2E test: App Catalog API (VM only)"
-        if: false  # Enable when running in VM with Docker
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "[ci] Testing App Catalog API..."
-          chmod +x scripts/ci-test-apps.sh
-          CI=true ./scripts/ci-test-apps.sh || {
-            echo "[ci] App Catalog tests failed (expected in CI without Docker)"
-            true  # Don't fail CI for now
-          }
 
       - name: "ISO smoke: GRUB theme verification"
         shell: bash
