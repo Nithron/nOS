@@ -1889,6 +1889,23 @@ described above.
 65. **Delete then quick restore** deletes the file on the server (queue unique
     per path+op, upload priority above delete, concurrent batch). One pending
     op per path, last one wins. Reported, high.
+    **Fixed** (branch `revision/issue-65-last-op-wins`).
+    - **Before:** confirmed. A new test queued a delete and then an upload
+      for one path: both stayed, and the dequeue returned the upload first
+      (priority 1), then the delete, which removed the restored file from
+      the server. The engine sent a delete without looking whether the file
+      was back (the test, with no WebDAV client, panicked on the send).
+    - **Fix:** the queue is keyed by path: a new operation replaces the
+      pending one (last wins; the same operation keeps the higher
+      priority). A retried operation is put back only if nothing else was
+      queued for its path meanwhile. Databases from before are rebuilt
+      with the newest pending operation of each path. A delete whose file
+      exists again is not sent.
+    - **After:** queue tests: delete-then-upload leaves the upload, the
+      reverse the delete; a retried delete doesn't replace a newer upload;
+      an old database migrates to one operation per path and then keeps the
+      last. Engine test: a delete of a file that is back isn't sent.
+      sync-core tests pass, lint clean.
 66. **Local renames** never delete the old remote path. Handle fsnotify
     `Rename` as a remote move (or delete + upload). Reported, high.
     **Fixed** (branch `revision/issue-66-local-renames`).
@@ -1929,6 +1946,27 @@ described above.
 68. **At-most-once queue**: rows deleted before processing; dropped silently
     after retries. Mark in progress, delete on success, keep failures visible.
     Reported, high.
+    **Fixed** (branch `revision/issue-68-queue-at-least-once`, on 65's).
+    - **Before:** confirmed: `DequeueOperations` deleted the rows it
+      returned, so an operation taken by a run that stopped (a crash, a
+      power cut, the app closed mid-upload) was lost. Only failed uploads
+      and deletes were re-queued, by the code that ran them; after their
+      retries, or any other failure (a folder), the operation was gone
+      with nothing left to show.
+    - **Fix:** taking an operation marks it with a claim; it leaves the
+      queue on success (`CompleteOperation`), or on failure
+      (`FailOperation`) is retried after the delay and, out of retries,
+      kept as failed: not retried, listed by `FailedOperations` for the
+      apps to show (79), cleared by the next change to its path. Neither
+      touches an operation queued for the path while it ran (65). At start
+      the engine releases the claims a stopped run left. The batch loop
+      does this for every operation; the inline re-queues are gone. Old
+      databases get the two columns.
+    - **After:** queue tests: a taken operation isn't handed out twice,
+      comes back after a restart, and leaves when done; a failure is
+      retried twice then kept as failed and listed, until a new change; a
+      newer operation outlives the one that was running. sync-core tests
+      pass with `-race`, lint clean; the desktop app builds.
 69. **Cursor advances past failed remote changes**; a later local edit then
     overwrites a newer server version. Don't advance past a failed change.
     Reported, high.

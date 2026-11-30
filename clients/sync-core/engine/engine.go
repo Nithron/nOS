@@ -195,6 +195,9 @@ func (e *Engine) Start() error {
 		return fmt.Errorf("failed to create sync folder: %w", err)
 	}
 
+	// Operations a stopped run had taken run again (pre-v1 #68).
+	e.dbErr("ReleaseClaims", e.database.ReleaseClaims())
+
 	// Start file watchers for each share
 	for _, share := range shares {
 		if !e.isShareEnabled(share.ID) {
@@ -875,9 +878,7 @@ func (e *Engine) processLocalOperations(shareID, shareName string, held map[stri
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if err := e.processOperation(e.ctx, shareID, shareName, op); err != nil {
-					e.logger.Error().Err(err).Str("path", op.Path).Str("op", op.Operation).Msg("Local change not synced")
-				}
+				e.finishOperation(op, e.processOperation(e.ctx, shareID, shareName, op))
 			}()
 		}
 		wg.Wait()
@@ -887,15 +888,41 @@ func (e *Engine) processLocalOperations(shareID, shareName string, held map[stri
 	}
 }
 
+// finishOperation takes a done operation out of the queue, or records its
+// failure: retried after the retry delay, then kept as failed, visible
+// (pre-v1 #68: an operation left the queue when taken, so a stopped run
+// lost it, and one out of retries was dropped silently).
+func (e *Engine) finishOperation(op db.QueueOperation, err error) {
+	if err == nil {
+		e.dbErr("CompleteOperation", e.database.CompleteOperation(op))
+		return
+	}
+	retrying, dbErr := e.database.FailOperation(op, err.Error(), e.cfg.RetryAttempts, time.Duration(e.cfg.RetryDelaySecs)*time.Second)
+	e.dbErr("FailOperation", dbErr)
+	log := e.logger.Error().Err(err).Str("path", op.Path).Str("op", op.Operation)
+	if retrying {
+		log.Msg("Local change not synced; it will be retried")
+	} else {
+		log.Msg("Local change not synced after its retries; kept as failed")
+	}
+}
+
 func (e *Engine) processOperation(ctx context.Context, shareID, shareName string, op db.QueueOperation) error {
 	sharePath := filepath.Join(e.cfg.SyncFolder, shareName)
 	localPath := filepath.Join(sharePath, op.Path)
 
 	switch op.Operation {
 	case "upload":
-		return e.uploadFile(ctx, shareID, shareName, op.Path, localPath, op.RetryCount)
+		return e.uploadFile(ctx, shareID, shareName, op.Path, localPath)
 
 	case "delete_remote":
+		// The file is back (restored, or recreated) since the delete was
+		// queued: its upload is queued too, and the server keeps it
+		// (pre-v1 #65).
+		if _, err := os.Lstat(localPath); err == nil {
+			e.logger.Info().Str("path", op.Path).Msg("Not deleting on the server: the file is back")
+			return nil
+		}
 		// Only the version last synced: another device's change since is
 		// kept, and comes down with the next changes (pre-v1 #70).
 		if err := e.webdav.DeleteIf(ctx, shareID, op.Path, e.syncedVersion(shareID, op.Path)); err != nil {
@@ -903,11 +930,6 @@ func (e *Engine) processOperation(ctx context.Context, shareID, shareName string
 				e.logger.Info().Str("path", op.Path).Msg("Not deleting on the server: another device changed it since")
 				e.dbErr("LogActivity", e.database.LogActivity(shareID, op.Path, "delete_remote", "skipped", "changed on the server", 0))
 				return nil
-			}
-			e.logger.Error().Err(err).Str("path", op.Path).Msg("Failed to delete remote file")
-			// Requeue if not permanent failure
-			if op.RetryCount < e.cfg.RetryAttempts {
-				e.dbErr("RequeueOperation", e.database.RequeueOperation(shareID, op.Path, op.Operation, err.Error(), op.RetryCount+1, time.Duration(e.cfg.RetryDelaySecs)*time.Second))
 			}
 			return err
 		}
@@ -923,7 +945,7 @@ func (e *Engine) processOperation(ctx context.Context, shareID, shareName string
 	return nil
 }
 
-func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath, localPath string, retryCount int) error {
+func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath, localPath string) error {
 	info, err := os.Stat(localPath)
 	if os.IsNotExist(err) {
 		// File was deleted before upload
@@ -971,10 +993,6 @@ func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath,
 			return e.changedOnServer(ctx, shareID, remotePath, localPath, sum, info)
 		}
 		e.dbErr("LogActivity", e.database.LogActivity(shareID, remotePath, "upload", "error", err.Error(), 0))
-
-		if retryCount < e.cfg.RetryAttempts {
-			e.dbErr("RequeueOperation", e.database.RequeueOperation(shareID, remotePath, "upload", err.Error(), retryCount+1, time.Duration(e.cfg.RetryDelaySecs)*time.Second))
-		}
 		return err
 	}
 

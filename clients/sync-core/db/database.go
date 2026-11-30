@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -121,7 +123,9 @@ func (d *Database) migrate() error {
 		last_error TEXT,
 		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		scheduled_at DATETIME,
-		UNIQUE(share_id, path, operation)
+		claim INTEGER NOT NULL DEFAULT 0,
+		failed INTEGER NOT NULL DEFAULT 0,
+		UNIQUE(share_id, path)
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_queue_priority ON sync_queue(priority DESC, created_at ASC);
@@ -154,8 +158,86 @@ func (d *Database) migrate() error {
 	CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at DESC);
 	`
 
-	_, err := d.db.Exec(schema)
-	return err
+	if _, err := d.db.Exec(schema); err != nil {
+		return err
+	}
+	if err := d.migrateQueueToOnePerPath(); err != nil {
+		return err
+	}
+	return d.addQueueColumns()
+}
+
+// addQueueColumns adds the claim and failed columns (pre-v1 #68) to a queue
+// made before them.
+func (d *Database) addQueueColumns() error {
+	have := map[string]bool{}
+	rows, err := d.db.Query(`PRAGMA table_info(sync_queue)`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		have[name] = true
+	}
+	rows.Close()
+	for _, col := range []string{"claim", "failed"} {
+		if !have[col] {
+			if _, err := d.db.Exec(`ALTER TABLE sync_queue ADD COLUMN ` + col + ` INTEGER NOT NULL DEFAULT 0`); err != nil {
+				return fmt.Errorf("add %s to the sync queue: %w", col, err)
+			}
+		}
+	}
+	return nil
+}
+
+// migrateQueueToOnePerPath rebuilds a queue from before pre-v1 #65, keyed
+// by path and operation, to one operation per path: the newest pending one.
+func (d *Database) migrateQueueToOnePerPath() error {
+	var def string
+	if err := d.db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_queue'`).Scan(&def); err != nil {
+		return err
+	}
+	if !strings.Contains(def, "UNIQUE(share_id, path, operation)") {
+		return nil
+	}
+	tx, err := d.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, q := range []string{
+		`CREATE TABLE sync_queue_one (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			share_id TEXT NOT NULL,
+			path TEXT NOT NULL,
+			operation TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			retry_count INTEGER NOT NULL DEFAULT 0,
+			last_error TEXT,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			scheduled_at DATETIME,
+			UNIQUE(share_id, path)
+		)`,
+		`INSERT INTO sync_queue_one (id, share_id, path, operation, priority, retry_count, last_error, created_at, scheduled_at)
+			SELECT id, share_id, path, operation, priority, retry_count, last_error, created_at, scheduled_at FROM sync_queue q
+			WHERE q.id = (SELECT id FROM sync_queue n WHERE n.share_id = q.share_id AND n.path = q.path
+				ORDER BY n.scheduled_at DESC, n.id DESC LIMIT 1)`,
+		`DROP TABLE sync_queue`,
+		`ALTER TABLE sync_queue_one RENAME TO sync_queue`,
+		`CREATE INDEX IF NOT EXISTS idx_queue_priority ON sync_queue(priority DESC, created_at ASC)`,
+		`CREATE INDEX IF NOT EXISTS idx_queue_scheduled ON sync_queue(scheduled_at)`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return fmt.Errorf("migrate the sync queue: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 // GetFile retrieves a file entry by share and path.
@@ -358,27 +440,47 @@ type QueueOperation struct {
 	LastError   string
 	CreatedAt   time.Time
 	ScheduledAt time.Time
+	// Claim marks the operation as taken by this run (see DequeueOperations).
+	Claim int64
 }
 
-// EnqueueOperation adds an operation to the sync queue.
+// EnqueueOperation queues an operation for a path. A path has one pending
+// operation, the last one queued: it replaces an earlier one of another
+// kind (pre-v1 #65: a delete and then an upload of a restored file were
+// both kept, the upload ran first, and the delete removed the file from
+// the server).
 func (d *Database) EnqueueOperation(shareID, path, operation string, priority int) error {
 	query := `INSERT INTO sync_queue (share_id, path, operation, priority, scheduled_at)
 			  VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-			  ON CONFLICT(share_id, path, operation) DO UPDATE SET
-			  priority = MAX(excluded.priority, sync_queue.priority),
+			  ON CONFLICT(share_id, path) DO UPDATE SET
+			  priority = CASE WHEN sync_queue.operation = excluded.operation
+			                  THEN MAX(excluded.priority, sync_queue.priority)
+			                  ELSE excluded.priority END,
+			  retry_count = CASE WHEN sync_queue.operation = excluded.operation THEN sync_queue.retry_count ELSE 0 END,
+			  last_error = CASE WHEN sync_queue.operation = excluded.operation THEN sync_queue.last_error ELSE NULL END,
+			  operation = excluded.operation,
+			  claim = 0,
+			  failed = 0,
 			  scheduled_at = CURRENT_TIMESTAMP`
 	_, err := d.db.Exec(query, shareID, path, operation, priority)
 	return err
 }
 
-// DequeueOperations retrieves and removes operations from the queue.
+// claims hands out claim marks, unique in this process.
+var claims atomic.Int64
+
+// DequeueOperations takes up to limit of a share's due operations for this
+// run. They stay in the queue, marked as taken, until CompleteOperation or
+// FailOperation: one taken by a run that stopped runs again after
+// ReleaseClaims (pre-v1 #68: they were deleted when taken, and lost if the
+// run stopped). A taken or failed operation isn't handed out.
 func (d *Database) DequeueOperations(shareID string, limit int) ([]QueueOperation, error) {
 	// One share's operations: the caller processes them as that share's.
 	// (Every share's were dequeued, and another share's files went up into
 	// the share being synced.)
 	query := `SELECT id, share_id, path, operation, priority, retry_count, last_error, created_at, scheduled_at
 			  FROM sync_queue
-			  WHERE share_id = ? AND scheduled_at <= CURRENT_TIMESTAMP
+			  WHERE share_id = ? AND claim = 0 AND failed = 0 AND scheduled_at <= CURRENT_TIMESTAMP
 			  ORDER BY priority DESC, created_at ASC
 			  LIMIT ?`
 
@@ -386,48 +488,100 @@ func (d *Database) DequeueOperations(shareID string, limit int) ([]QueueOperatio
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var ops []QueueOperation
+	var found []QueueOperation
 	for rows.Next() {
 		var op QueueOperation
 		var lastError sql.NullString
 		var scheduledAt sql.NullTime
-
-		err := rows.Scan(&op.ID, &op.ShareID, &op.Path, &op.Operation,
-			&op.Priority, &op.RetryCount, &lastError, &op.CreatedAt, &scheduledAt)
-		if err != nil {
+		if err := rows.Scan(&op.ID, &op.ShareID, &op.Path, &op.Operation,
+			&op.Priority, &op.RetryCount, &lastError, &op.CreatedAt, &scheduledAt); err != nil {
+			rows.Close()
 			return nil, err
 		}
-
 		op.LastError = lastError.String
 		if scheduledAt.Valid {
 			op.ScheduledAt = scheduledAt.Time
 		}
-
-		ops = append(ops, op)
+		found = append(found, op)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
 	}
 
-	// Remove dequeued operations
-	for _, op := range ops {
-		if _, err := d.db.Exec("DELETE FROM sync_queue WHERE id = ?", op.ID); err != nil {
-			return nil, fmt.Errorf("dequeue %d: %w", op.ID, err)
+	ops := make([]QueueOperation, 0, len(found))
+	for _, op := range found {
+		op.Claim = claims.Add(1)
+		res, err := d.db.Exec(`UPDATE sync_queue SET claim = ? WHERE id = ? AND claim = 0`, op.Claim, op.ID)
+		if err != nil {
+			return nil, fmt.Errorf("take %d: %w", op.ID, err)
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			ops = append(ops, op)
 		}
 	}
-
-	return ops, rows.Err()
+	return ops, nil
 }
 
-// RequeueOperation puts an operation back in the queue with a delay.
-func (d *Database) RequeueOperation(shareID, path, operation, lastError string, retryCount int, delay time.Duration) error {
-	query := `INSERT INTO sync_queue (share_id, path, operation, priority, retry_count, last_error, scheduled_at)
-			  VALUES (?, ?, ?, 0, ?, ?, datetime('now', '+' || ? || ' seconds'))
-			  ON CONFLICT(share_id, path, operation) DO UPDATE SET
-			  retry_count = excluded.retry_count,
-			  last_error = excluded.last_error,
-			  scheduled_at = excluded.scheduled_at`
-	_, err := d.db.Exec(query, shareID, path, operation, retryCount, lastError, int(delay.Seconds()))
+// CompleteOperation removes a done operation, unless another was queued
+// for its path while it ran (that one is newer and stays).
+func (d *Database) CompleteOperation(op QueueOperation) error {
+	_, err := d.db.Exec(`DELETE FROM sync_queue WHERE id = ? AND claim = ?`, op.ID, op.Claim)
 	return err
+}
+
+// FailOperation records a failed operation: it is retried after delay while
+// it has had fewer than maxRetries retries, then kept as failed, visible
+// (FailedOperations) and not retried until its path changes again. Nothing
+// changes if another operation was queued for the path while it ran.
+// retrying says whether it will run again.
+func (d *Database) FailOperation(op QueueOperation, lastError string, maxRetries int, delay time.Duration) (bool, error) {
+	retrying := op.RetryCount < maxRetries
+	var res sql.Result
+	var err error
+	if retrying {
+		res, err = d.db.Exec(`UPDATE sync_queue SET retry_count = retry_count + 1, last_error = ?, claim = 0,
+			scheduled_at = datetime('now', '+' || ? || ' seconds') WHERE id = ? AND claim = ?`,
+			lastError, int(delay.Seconds()), op.ID, op.Claim)
+	} else {
+		res, err = d.db.Exec(`UPDATE sync_queue SET failed = 1, last_error = ?, claim = 0 WHERE id = ? AND claim = ?`,
+			lastError, op.ID, op.Claim)
+	}
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	return retrying, nil
+}
+
+// ReleaseClaims makes every taken operation due again: a sync run starts
+// with none taken, so these are from a run that stopped.
+func (d *Database) ReleaseClaims() error {
+	_, err := d.db.Exec(`UPDATE sync_queue SET claim = 0 WHERE claim != 0`)
+	return err
+}
+
+// FailedOperations lists a share's operations that failed after their
+// retries.
+func (d *Database) FailedOperations(shareID string) ([]QueueOperation, error) {
+	rows, err := d.db.Query(`SELECT id, share_id, path, operation, priority, retry_count, last_error, created_at
+		FROM sync_queue WHERE share_id = ? AND failed = 1 ORDER BY path`, shareID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []QueueOperation
+	for rows.Next() {
+		var op QueueOperation
+		var lastError sql.NullString
+		if err := rows.Scan(&op.ID, &op.ShareID, &op.Path, &op.Operation, &op.Priority, &op.RetryCount, &lastError, &op.CreatedAt); err != nil {
+			return nil, err
+		}
+		op.LastError = lastError.String
+		out = append(out, op)
+	}
+	return out, rows.Err()
 }
 
 // Conflict represents a sync conflict.

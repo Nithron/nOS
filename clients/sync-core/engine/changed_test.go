@@ -89,7 +89,7 @@ func TestUploadOverAnotherDevicesChangeKeepsBoth(t *testing.T) {
 	withServer(t, r, f)
 	local := r.synced("doc.txt", "base") // what both had
 	r.write("doc.txt", "mine")
-	if err := r.e.uploadFile(context.Background(), "s", "docs", "doc.txt", local, 0); err != nil {
+	if err := r.e.uploadFile(context.Background(), "s", "docs", "doc.txt", local); err != nil {
 		t.Fatal(err)
 	}
 	if f.files["doc.txt"] != "theirs" {
@@ -117,7 +117,7 @@ func TestUploadOfTheSameContentIsNoConflict(t *testing.T) {
 	f := &fakeNos{files: map[string]string{"same.txt": "identical"}}
 	withServer(t, r, f)
 	local := r.write("same.txt", "identical") // unknown to the database: sent as new
-	if err := r.e.uploadFile(context.Background(), "s", "docs", "same.txt", local, 0); err != nil {
+	if err := r.e.uploadFile(context.Background(), "s", "docs", "same.txt", local); err != nil {
 		t.Fatal(err)
 	}
 	if copies, _ := filepath.Glob(filepath.Join(r.share, "same (Conflict *).txt")); len(copies) != 0 {
