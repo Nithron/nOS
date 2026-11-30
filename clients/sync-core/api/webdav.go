@@ -28,8 +28,9 @@ type WebDAVClient struct {
 func NewWebDAVClient(cfg *config.Config) *WebDAVClient {
 	return &WebDAVClient{
 		cfg: cfg,
+		// No limit on a whole transfer: doIdle gives a request up when no
+		// bytes move for transferIdleTimeout (pre-v1 #71).
 		httpClient: &http.Client{
-			Timeout: 5 * time.Minute, // Longer timeout for file transfers
 			Transport: &http.Transport{
 				MaxIdleConns:          10,
 				IdleConnTimeout:       90 * time.Second,
@@ -73,7 +74,7 @@ func (w *WebDAVClient) doRequest(ctx context.Context, method, url string, body i
 
 	req.Header.Set("User-Agent", "NithronSync/1.0.0")
 
-	return w.httpClient.Do(req)
+	return doIdle(w.httpClient, req, transferIdleTimeout)
 }
 
 // Download downloads a file from the server.
