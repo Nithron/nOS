@@ -48,6 +48,9 @@ func validCalendar(ctx context.Context, cal string) error {
 		return fmt.Errorf("%q: letters, digits, spaces and * : , . / ~ _ + - only", cal)
 	}
 	if out, err := scheduleCommand(ctx, "systemd-analyze", "calendar", cal); err != nil {
+		if out == "" { // systemd-analyze itself failed (missing, not run)
+			out = err.Error()
+		}
 		return fmt.Errorf("%q is not a systemd calendar: %s", cal, truncate(out, 200))
 	}
 	return nil

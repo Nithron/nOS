@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 
 	"nos/backend/nosd/internal/apitokens"
 	"nos/backend/nosd/internal/apps"
+	"nos/backend/nosd/internal/audit"
 	"nos/backend/nosd/internal/auth/session"
 	userstore "nos/backend/nosd/internal/auth/store"
 	"nos/backend/nosd/internal/config"
@@ -30,9 +32,12 @@ import (
 // routeDeps holds what the route files share. It is built once per router.
 // A nil service means it failed to start; its routes answer 503.
 type routeDeps struct {
-	cfg           config.Config
-	users         *userstore.Store
-	tokens        *apitokens.Store
+	cfg    config.Config
+	users  *userstore.Store
+	tokens *apitokens.Store
+	audit  *audit.Log
+	// mux is the router, for export and import to call the API (config_export.go).
+	mux           *chi.Mux
 	agentClient   *agentclient.Client
 	smart         *smartCache
 	sharesStore   *shares.Store
@@ -142,6 +147,7 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 		monitor: monitorHandler, monitorStart: monitorStart, backupStart: backupStart,
 		appsManager: appsManager,
 		tokens:      apitokens.New(filepath.Join(etcDir, "api-tokens.json")),
+		audit:       newAuditLog(cfg.SessionsPath),
 		rlStore:     rlStore, mgr: mgr, fb: fb,
 	}
 }

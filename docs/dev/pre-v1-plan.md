@@ -39,6 +39,9 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
 | D-9 | 2026-11-30 | **Mobile sync model (F-4, F-5):** no two-way mirroring of folders on phones. Two features instead. **Pinned files:** you pin a file or a folder, and the app keeps a copy in its own storage. A background job checks the pins and downloads server changes. A pinned file changed on the phone (opened for editing in another app through the app's file provider) is uploaded. When both sides changed, the server copy is kept, the phone's copy is uploaded as a conflict copy, and the conflict is shown. **Camera upload:** new photos and videos go to a chosen share and folder (`<folder>/YYYY/MM/`), on Wi-Fi only by default, never deleting from the phone. The decisions are one pure function (`Decide` in sync-core), ported to Kotlin and Swift and checked against one shared vector file. Background work is native: a WorkManager job on Android, BGTaskScheduler on iOS. A headless JavaScript task started from WorkManager runs into Android's limits on starting services from the background. The JavaScript only manages pins and settings through a native module. Transfers go through the pinned-key HTTP client, and the device token is kept in encrypted native storage so the job can use it. | Claude, on Thiago's "use your best judgment" | Android's storage rules (scoped storage, no lasting access to arbitrary folders) and iOS's sandbox make a mirrored folder fragile and surprising. Pinned files and camera upload are what people use a phone sync app for. One decision function with shared vectors keeps the desktop and phone from disagreeing about a conflict. |
+| D-10 | 2026-11-30 | **Audit log (F-7):** nosd writes it, as JSON lines in `/var/lib/nos/audit/` (0600). It is hash-chained: each entry carries the SHA-256 of the one before, so an edit or a deletion shows in `/api/v1/audit/verify`. The file rotates at 8 MB and keeps 365 days by default (configurable). It records every request that changes something made with a session or an API token (who, by which, from where, the route, the result), every sign-in with the name tried, setup, and recovery. Sync devices' own calls are left out; they are the sync's, and the sync activity log has them. nos-agent's privileged operations are not logged a second time: each is asked for by an audited nosd route, and the agent keeps its own authpriv log. Only admins with a session can read or export the log; no token can. | Claude, on Thiago's "use your best judgment" | One writer keeps the chain simple and whole. A middleware covers every route, including ones added later, which is what the route-table test checks. Logging request bodies would copy passwords and keys into the log; the route, its parameters and the result say what happened without them. |
+| D-11 | 2026-11-30 | **Quotas (F-8):** a share's quota is a Btrfs qgroup limit on its subvolume, set by nos-agent when shares are applied. The first quota on a pool turns quotas on for it: simple quotas (`--simple`, kernel 6.7 and later; Debian 13 has 6.12) where possible, full qgroups otherwise. Shares on Btrfs are subvolumes already, and on an install `/srv/shares` is on the Btrfs root. A share in a plain folder gets a warning, not a quota; its data isn't moved into a subvolume. | Claude, on Thiago's "use your best judgment" | Simple quotas enforce limits with almost none of full qgroups' cost on snapshot-heavy pools. Quotas are only on where someone asked for one. Moving data to convert a folder is a separate, risky operation, not a side effect of saving a share. |
+| D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 
 ---
 
@@ -845,10 +848,120 @@ the site session and to Thiago's status page.
 merge; the same conflict fix in the iOS pass (F-5, #49).
 
 ### 20. Signed builds and signed release files
-CI + clients · high · **open** · feature F-6.
+CI + clients · high · **in part fixed** (branch `revision/issue-20-signing`); the rest waits for Thiago's keys · feature F-6.
+**Before (2026-11-30):** `sign-and-sbom` made SHA256SUMS and SBOMs but
+signed nothing ("Signing is not set up yet"), and `upload-release-assets`
+attached neither of them, nor the ISO itself (only zips); the Android release
+build was never made in CI; nothing for Windows, macOS or iOS signing.
+**Fix:**
+- **Checksums:** SHA256SUMS (file names only, so `sha256sum -c` works) is
+  clearsigned with the archive key APT already trusts (`SHA256SUMS.asc`, a
+  release fails without the key). The ISO, SHA256SUMS, SHA256SUMS.asc and
+  the SBOMs are attached to the release beside the zips.
+- **Android:** `sign-clients` builds the release APK signed with
+  `ANDROID_KEYSTORE_*` (`scripts/release/android-release.sh`, checked with
+  apksigner) and attaches it.
+- **Windows, macOS, iOS:** each says "not set" and skips until its secrets
+  exist.
+- `docs/dev/signing.md`: what is signed, how to check, the secret names, and
+  how to make the Android key.
+**After:** the signing commands run against the real archive key in a
+throwaway GnuPG home ("Good signature"); the published
+`nos-archive-keyring.asc` is that key; the Android script built a release APK
+signed with a throwaway key and apksigner verified it (then deleted).
+**Decision:** the Android release key is the app's identity for good, so I
+did not make it: Thiago makes it and keeps it offline (signing.md has the
+command), like the archive key.
+**Waiting for Thiago:** the Android keystore secrets, a Windows code-signing
+certificate, and the Apple developer account.
 
 ### 21. Audit log, quotas and data export
-Backend + web · high · **open** · features F-7, F-8, F-9.
+Backend + web · high · **in progress**: F-7 (audit log, #51, D-10) and F-8 (quotas, #52, D-11) merged; F-9 (export and import, #53, D-12) built · features F-7, F-8, F-9.
+**Before (2026-11-30):** no audit log; the sessions doc said there was one
+(fixed in 17 to "not available yet").
+**Fix, F-7:**
+- **`internal/audit`:** JSON lines, each entry with the SHA-256 of the one
+  before. Rotated at 8 MB (the sequence number in the name), files older than
+  the retention pruned at rotation and at startup, details capped at 2 KB.
+  `Verify` finds an edit or a removal.
+- **`withAudit` middleware:** every change with a session or an API token
+  (actor, via, address, the route from the route table and its parameters,
+  the status), plus sign-ins (the name tried, through a note the handler
+  fills), setup and recovery. Refresh calls and sync devices' own calls are
+  left out.
+- **`/api/v1/audit`** (list, export as CSV or JSON lines, verify, retention):
+  admins with a session, no token.
+- **Elsewhere:** the support bundle carries the log; Settings → Audit log
+  (search, older entries, export, the chain check, retention);
+  `docs/admin/audit-log.md`.
+**After, F-7:**
+- The done-when: the route-table test calls every changing route (180 and
+  more) as a user they refuse and finds the entry for each, named by its
+  route.
+- Sign-ins are logged with the name tried, failures marked, the address
+  kept. A token's change says which token. A token can't read the log.
+  `/audit/verify` says whole.
+- The package tests: the chain across restarts and rotation, an edit and a
+  deletion found where they are, retention pruning, search and paging.
+- All nosd and web tests pass, lint and the type check are clean, and the
+  path check passes.
+**Fix, F-8:**
+- **The share:** `quota_bytes` (0 is no limit; 1 MiB to 1 EiB).
+- **nos-agent:** sets or lifts the subvolume's qgroup limit when shares are
+  applied, turning quotas on for the pool the first time (simple, else full).
+  A plain folder gets a warning. `GET /v1/shares/usage?path=` reads `btrfs
+  qgroup show -reF --raw`.
+- **nosd:** `GET /api/v1/shares/{name}/usage`.
+- **The share form:** a Quota field in GiB, and the usage when editing.
+- **Docs:** `docs/admin/shares.md`.
+**After, F-8:**
+- The done-when, live: the storage pass (`ONLY=storage`) mounts a Btrfs disk
+  on `/srv/shares`, makes a share with a 32 MiB quota through the API, finds
+  the limit on its subvolume, and a 48 MiB write fails. Usage reports
+  `{"quota":true,"used":33308672,"limit":33554432}`.
+- Agent tests: quotas turned on, then the limit, the limit lifted, a plain
+  folder warned, validation, and parsing `qgroup show`.
+- nosd test: the quota reaches the agent, usage comes back, 0 lifts the
+  limit, and 1000 bytes is refused.
+- All nosd, agent and web tests pass, and lint and the path check are clean.
+**Fix, F-9:**
+- **Export:** `GET /api/v1/system/export` builds a `nos-config` version 1
+  file from each section's own API: users (name and roles), groups, shares
+  (no id, path or dates), schedules, hostname, time zone, NTP, policy,
+  appearance, and apps (their parameters already without secrets).
+- **Import:** `POST /api/v1/system/import`, with `dry_run=1` for a preview,
+  replays the API as the importing admin, through the router with their
+  cookies and CSRF token: users, groups, shares, schedules, system, policy,
+  appearance, apps. An existing group or share is updated; an existing user
+  is left alone; a new user gets a random password, returned once.
+- Settings → Export and import (export, a preview of the import, then the
+  import with the one-time passwords).
+- `docs/admin/export-import.md`.
+**After, F-9:**
+- The done-when, live (`scripts/live-ui/config-roundtrip.sh`): settings made
+  on one install (a user, a group, a share, the policy) are exported. The
+  container is removed, a fresh one is set up, and the dry run changes
+  nothing. The import passes: the user signs in with the one-time password,
+  the share's folder exists, and the users, groups, shares, policy and
+  appearance exported from the new install are those of the file. No
+  password is in the file.
+- In the container only, the schedules fail: it has no systemd, so
+  `systemd-analyze` isn't there. The agent's message now says so; a real
+  install has it.
+- The router round-trip test: export, delete, import, export again, the same;
+  the dry run changes nothing; the one-time password works; a user can't
+  export; a token can't reach it. All nosd and web tests pass, and lint and
+  the path check are clean.
+**Merged with F-7 and F-8 (2026-11-30):**
+- The audit log: each call an import replays has its own entry, and the
+  import's entry says what it did ("created 3, updated 0, unchanged 1,
+  failed 0", after "dry run: " for a preview). The router test checks both.
+- Quotas travel with their shares: the export keeps each share's API record,
+  `quota_bytes` included.
+- The export lists users, groups, shares and apps by name, so two exports of
+  the same settings are the same file. Main's user list came back in a
+  different order, which the round-trip test caught.
+- The token route test's "never" list gains `/api/v1/audit`.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
 CI · high · **open**
@@ -1201,6 +1314,13 @@ described above.
      bar is rendered as a component; before, main's APK hit the error after
      pairing; after, pairing, Files, folders, files, On this phone and
      Settings run without one (the status page captures come from it).
+122. **The sync watcher could panic when stopped** (`watcher.go`: a
+     debounce timer firing after `Stop` sent on the closed events channel;
+     "panic: send on closed channel" in CI, on unrelated PRs). **Fixed**:
+     `Stop` stops the pending timers and marks the watcher closed under the
+     timers' lock; a late timer or event is dropped. Before: the new test
+     (50 stops with pending events) panics. After: it passes, with the race
+     detector.
 119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
      `pkg/backup/restore.go`: every path starts with "/", so the services
      for "/" were always added; the agent stopped itself in the middle of
@@ -1309,7 +1429,7 @@ storage; CI build on macOS (unsigned first, then with Thiago's Apple developer
 account, F-6); same feature set as Android (F-4). **Done when:** CI builds it and
 it passes the shared test suite on a simulator.
 
-### F-6. Signing
+### F-6. Signing (in part: issue 20)
 **Plan:** ISO and checksums signed with the archive key (or a release key) and
 attached to the release; `.deb`s already verified through the signed repository
 (#23); Windows desktop: code-signing certificate (Thiago to provide); macOS:
@@ -1317,7 +1437,7 @@ Developer ID + notarisation (Apple account); Android: release keystore held in
 CI secrets; iOS: App Store signing. Each needs Thiago's accounts; CI jobs are
 prepared with the secrets' names and skip clearly until they exist.
 
-### F-7. Audit log
+### F-7. Audit log (built: issue 21)
 **Now:** none; docs and checklist claim it.
 **Plan:** an append-only log (JSON lines, rotated, hash-chained so tampering
 shows) of every admin action, sign-in, failed sign-in, token use, setup and
@@ -1326,13 +1446,13 @@ and the agent; UI page (filter, export) per D-6; retention setting; exported in
 the support bundle (redacted). **Done when:** the route-table test checks that
 every mutating admin route writes an audit entry.
 
-### F-8. Quotas
+### F-8. Quotas (built: issue 21)
 **Plan:** Btrfs qgroups per share subvolume (shares become subvolumes where
 they aren't), set and shown in the share dialog; usage reported; enforcement
 tested in the storage E2E (write past the limit fails). Note qgroup performance
 cost on large pools: enable per pool, documented.
 
-### F-9. Data export
+### F-9. Data export (built: issue 21; metrics export is the monitor's CSV, still to do)
 **Plan:** export of settings (users without password hashes, shares, groups,
 apps and their params minus secrets, schedules, network) as a versioned JSON
 file, and import on a new install; metrics and audit log as CSV/JSON. **Done

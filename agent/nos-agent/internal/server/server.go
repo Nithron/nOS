@@ -92,6 +92,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/smb/user-delete", handleSMBUserDelete)
 	mux.HandleFunc("/v1/smb/users", handleSMBUsersList)
 	mux.HandleFunc("/v1/shares/apply", handleSharesApply)
+	mux.HandleFunc("/v1/shares/usage", handleShareUsage)
 	mux.HandleFunc("/v1/snapshot/create", handleSnapshotCreate)
 	mux.HandleFunc("/v1/snapshot/list", handleSnapshotList)
 	mux.HandleFunc("/v1/snapshot/rollback", handleSnapshotRollback)

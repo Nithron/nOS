@@ -83,6 +83,7 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	// routes used to be registered before withSession, so enabling metrics
 	// made nosd panic at startup.)
 	r := chi.NewRouter()
+	d.mux = r
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
 	// No RealIP middleware: it replaced RemoteAddr with the client-supplied
@@ -100,6 +101,8 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	r.Use(withSession(d.mgr, cfg))
 	// Or by an API token, for the routes its scopes allow (apitokens.go).
 	r.Use(d.withAPIToken(r))
+	// Every change, sign-in, setup and recovery goes in the audit log (D-10).
+	r.Use(d.withAudit(r))
 
 	r.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "version": version.Version})
