@@ -147,7 +147,13 @@ func main() {
 	// Check if configured
 	if !cfg.IsConfigured() {
 		log.Error().Msg("NithronSync is not configured")
-		log.Info().Msg("Run with --server and --token to set up, or use the desktop app")
+		if cfg.TokensInKeychain {
+			// The desktop app moved this configuration's tokens into the
+			// OS keychain, which the daemon doesn't read (pre-v1 #78).
+			log.Info().Msg("This configuration's tokens are in the desktop app's keychain: pair the daemon with a configuration of its own (--config <file> --pair -)")
+		} else {
+			log.Info().Msg("Run with --pair - (paste the pairing link) to set up, or use the desktop app")
+		}
 		os.Exit(1)
 	}
 

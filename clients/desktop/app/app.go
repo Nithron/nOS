@@ -54,7 +54,7 @@ func (a *App) Startup(ctx context.Context) {
 	}
 	// The device's tokens in the OS keychain, not the file (pre-v1 #78).
 	if err := cfg.UseSecretStore(keychain{service: keychainService}); err != nil {
-		a.logger.Warn().Err(err).Msg("The OS keychain isn't available: the device's tokens stay in the configuration file (readable by this user only)")
+		a.logger.Warn().Err(err).Msg("The OS keychain isn't available")
 	}
 	a.cfg = cfg
 

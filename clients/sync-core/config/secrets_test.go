@@ -84,3 +84,51 @@ func TestNoKeychainKeepsTheFile(t *testing.T) {
 		t.Fatalf("the file lost the token: %s", raw)
 	}
 }
+
+// The keychain couldn't be read at start and the device was paired again:
+// the file holds the new tokens and no longer points at the keychain, so
+// the keychain's old tokens don't come back once it works again.
+func TestPairingWithoutKeychainWins(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	keys := &memSecrets{m: map[string]string{}}
+	cfg, _ := LoadFrom(path)
+	_ = cfg.Update(func(c *Config) {
+		c.ServerURL, c.DeviceToken, c.RefreshToken = "https://nas.local", "nos_dt_a", "nos_rt_a"
+	})
+	_ = cfg.UseSecretStore(keys)
+
+	cfg, _ = LoadFrom(path)
+	if err := cfg.UseSecretStore(&memSecrets{fail: true}); err == nil {
+		t.Fatal("no error from a failing keychain")
+	}
+	_ = cfg.SetTokens("nos_dt_b", "nos_rt_b") // paired again
+	if raw, _ := os.ReadFile(path); !strings.Contains(string(raw), "nos_dt_b") || strings.Contains(string(raw), `"tokens_in_keychain": true`) {
+		t.Fatalf("file after pairing again: %s", raw)
+	}
+
+	cfg, _ = LoadFrom(path)
+	if err := cfg.UseSecretStore(keys); err != nil || cfg.GetDeviceToken() != "nos_dt_b" || keys.m["device_token"] != "nos_dt_b" {
+		t.Fatalf("token %q, keychain %v, %v", cfg.GetDeviceToken(), keys.m, err)
+	}
+}
+
+// While the keychain can't be read, a save of other settings keeps the
+// file pointing at it: the tokens come back once it works again.
+func TestKeychainPointerKeptWhileUnavailable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	keys := &memSecrets{m: map[string]string{}}
+	cfg, _ := LoadFrom(path)
+	_ = cfg.Update(func(c *Config) {
+		c.ServerURL, c.DeviceToken, c.RefreshToken = "https://nas.local", "nos_dt_a", "nos_rt_a"
+	})
+	_ = cfg.UseSecretStore(keys)
+
+	cfg, _ = LoadFrom(path)
+	_ = cfg.UseSecretStore(&memSecrets{fail: true})
+	_ = cfg.Update(func(c *Config) { c.PollIntervalSecs = 60 })
+
+	cfg, _ = LoadFrom(path)
+	if err := cfg.UseSecretStore(keys); err != nil || cfg.GetDeviceToken() != "nos_dt_a" {
+		t.Fatalf("token %q %v", cfg.GetDeviceToken(), err)
+	}
+}

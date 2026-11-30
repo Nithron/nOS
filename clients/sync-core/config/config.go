@@ -259,8 +259,14 @@ func (e *UnreadableError) Unwrap() error { return e.Err }
 func (c *Config) Save() error {
 	c.saveMu.Lock()
 	defer c.saveMu.Unlock()
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Without the keychain in use, tokens here are in the file now (paired
+	// again while it couldn't be read): the file no longer points at the
+	// keychain's older ones. With none, it still does.
+	if c.secrets == nil && (c.DeviceToken != "" || c.RefreshToken != "") {
+		c.TokensInKeychain = false
+	}
 
 	if c.configPath == "" {
 		configDir, err := GetConfigDir()
@@ -391,12 +397,15 @@ func (c *Config) UseSecretStore(s SecretStore) error {
 			}
 		}
 		c.mu.Unlock()
-		return err
+		if err != nil {
+			return fmt.Errorf("reading the device's tokens from the keychain: %w", err)
+		}
+		return nil
 	}
 	for _, kv := range [][2]string{{deviceTokenKey, c.DeviceToken}, {refreshTokenKey, c.RefreshToken}} {
 		if err := putSecret(s, kv[0], kv[1]); err != nil {
 			c.mu.Unlock()
-			return err
+			return fmt.Errorf("moving the device's tokens into the keychain (they stay in the file): %w", err)
 		}
 	}
 	c.secrets, c.stored = s, [2]string{c.DeviceToken, c.RefreshToken}
@@ -406,7 +415,7 @@ func (c *Config) UseSecretStore(s SecretStore) error {
 }
 
 // storeTokens gives the keychain the tokens when they changed. Called by
-// Save, with saveMu and a read lock held.
+// Save, with saveMu and mu held.
 func (c *Config) storeTokens() error {
 	now := [2]string{c.DeviceToken, c.RefreshToken}
 	if now == c.stored {

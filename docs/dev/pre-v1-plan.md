@@ -2180,10 +2180,16 @@ described above.
       move into the keychain and leave the file, which says
       `tokens_in_keychain`; later loads read them back, refreshes update
       them. Without a usable keychain (no Secret Service) the tokens stay in
-      the file and the log says so. The daemon, headless, keeps the file.
+      the file and the log says so. Paired again while the keychain can't
+      be read, the file holds the new tokens and stops pointing at the
+      keychain's older ones; a save of other settings meanwhile keeps the
+      pointer. The daemon, headless, keeps the file, and says so when it's
+      given a configuration whose tokens the desktop app holds.
     - **After:** tests with a keychain in memory: tokens move in, the file
       has none, a reload reads them, a refresh updates the keychain only; a
-      keychain that fails leaves the tokens in the file. The desktop
+      keychain that fails leaves the tokens in the file; pairing again
+      without it wins over the keychain's old tokens; other saves without
+      it keep the tokens reachable. The desktop
       adapter against go-keyring's mock. sync-core tests pass with
       `-race`; lint clean; the desktop app builds and lints, `go mod tidy`
       clean.
