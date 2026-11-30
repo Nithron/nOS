@@ -84,7 +84,7 @@ export function Field({
 
 const fieldStyles = (p: Palette) => ({
   block: {gap: metrics.space2},
-  label: {...type.label, color: p.ink2},
+  label: {...type.fieldLabel, color: p.ink2},
   field: {
     minHeight: metrics.controlHeight,
     borderWidth: metrics.hair,

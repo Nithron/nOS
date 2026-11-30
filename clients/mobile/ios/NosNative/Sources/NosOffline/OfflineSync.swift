@@ -127,6 +127,9 @@ public final class OfflineSync {
         let action = decide(Sides(baseLocal: here ? pin.syncedHash : "", baseRemote: pin.syncedHash, local: localHash, remote: remoteHash))
         switch action {
         case .none:
+            // A conflict stays marked until the file changes again (the
+            // next pass used to clear it before anyone saw it).
+            guard pin.state != .conflict else { break }
             var p = pin
             p.state = .downloaded
             p.progress = 0

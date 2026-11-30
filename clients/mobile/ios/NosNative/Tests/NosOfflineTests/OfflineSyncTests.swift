@@ -87,6 +87,11 @@ final class OfflineSyncTests: XCTestCase {
         XCTAssertTrue(copy.hasPrefix("notes/a (Conflict ") && copy.hasSuffix(").md"), copy)
         XCTAssertEqual(nos.files[copy], "phone")
         XCTAssertEqual(pin("notes/a.md")?.state, .conflict)
+        _ = try sync.run() // nothing new: still marked
+        XCTAssertEqual(pin("notes/a.md")?.state, .conflict)
+        nos.files["notes/a.md"] = "nas, again"
+        _ = try sync.run() // changed again: the mark goes
+        XCTAssertEqual(pin("notes/a.md")?.state, .downloaded)
     }
 
     func testDeletedOnTheNAS() throws {

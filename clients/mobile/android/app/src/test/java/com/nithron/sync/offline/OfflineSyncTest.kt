@@ -101,6 +101,11 @@ class OfflineSyncTest {
         assertTrue(copy, copy.startsWith("notes/a (Conflict ") && copy.endsWith(").md"))
         assertEquals("phone", nos.files[copy])
         assertEquals(PinState.CONFLICT, pin("notes/a.md")!!.state)
+        sync.run() // nothing new: still marked
+        assertEquals(PinState.CONFLICT, pin("notes/a.md")!!.state)
+        nos.files["notes/a.md"] = "nas, again"
+        sync.run() // changed again: the mark goes
+        assertEquals(PinState.DOWNLOADED, pin("notes/a.md")!!.state)
     }
 
     @Test

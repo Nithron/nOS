@@ -207,7 +207,7 @@ export const layoutStyles = (p: Palette) => ({
     borderBottomWidth: metrics.hair,
     borderBottomColor: p.hairline,
   },
-  infoLabel: {...type.label, color: p.ink2, width: LABEL_COLUMN, paddingTop: 1},
+  infoLabel: {...type.fieldLabel, color: p.ink2, width: LABEL_COLUMN, paddingTop: 1},
   infoValueBox: {flex: 1, alignItems: 'flex-end' as const},
   infoValue: {...type.mono, color: p.ink, textAlign: 'right' as const},
   titleBlock: {

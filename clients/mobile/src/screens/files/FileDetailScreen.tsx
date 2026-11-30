@@ -124,9 +124,12 @@ export function FileDetailScreen(): React.JSX.Element {
       <KeepOnPhone shareId={shareId} path={path} isDir={false} />
 
       <View style={styles.actions}>
+        {/* Deleting is from the NAS, apart from the switch above: last, below
+            its hairline, a line button (never filled), confirmed first. */}
         <Button
+          kind="line"
           icon={DeleteIcon}
-          label={isDeleting ? 'Deleting' : 'Delete file'}
+          label={isDeleting ? 'Deleting' : 'Delete from the NAS'}
           onPress={openConfirm}
           disabled={isDeleting}
         />
@@ -161,6 +164,12 @@ export function fileKind(name: string): string {
       return 'PNG image';
     case 'gif':
       return 'GIF image';
+    case 'heic':
+      return 'HEIC image';
+    case 'txt':
+      return 'Text file';
+    case 'md':
+      return 'Markdown text';
     case 'mp4':
       return 'MP4 video';
     case 'mov':
@@ -193,7 +202,8 @@ const detailStyles = (p: Palette) => ({
     paddingHorizontal: metrics.gutter,
     paddingTop: metrics.space4,
   },
-  actions: {paddingHorizontal: metrics.gutter, marginTop: metrics.space5},
+  // Below the last row's hairline: the delete stands apart, last.
+  actions: {paddingHorizontal: metrics.gutter, paddingTop: metrics.space5},
 });
 
 export default FileDetailScreen;

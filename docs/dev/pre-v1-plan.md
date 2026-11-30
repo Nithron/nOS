@@ -822,9 +822,38 @@ sync-core's engine, so nothing could share them.
 openssl's SPKI of an EC and an RSA certificate, PROPFIND) pass in `swift:6.0`
 and on an iOS simulator in CI; CI builds the app for the simulator, unsigned
 (signing is F-6). Done-when met.
+
+**Identity review (2026-11-30):** Thiago saw the first captures and found
+the switches, the file icons, the faces and some pixel marks off the
+identity. The nithron-site session reviewed them against DESIGN-V3, and
+the screens now follow its answers:
+- **Switches:** the identity's switch (§8): a frame with a 1 px edge and
+  8 px corners holding worded options in mono, the chosen one filled with
+  ink; no knob, no animation, 48 dp high (`Choice`, `OnOff`). It replaces
+  React Native's `Switch` everywhere, and the same frame, full width, is
+  the Files "All files | On this phone" choice.
+- **Icons:** none in file and folder rows, none on the tab bar (words only
+  until icon round 3); the phone icon is gone. Buttons keep shared pixel
+  icons on whole device pixels.
+- **Faces:** sans for words, field labels included; mono for data (sizes,
+  dates, paths, counts, Off and On). Dates read `2026-11-30 10:23`.
+- **Rows and copy:** no remove button on "On this phone" rows (a file
+  comes off the phone from its own screen); "Try again" only on a failed
+  row. The pin state is the Keep row's description, not a row of its own.
+  Camera upload's switch is "Upload new photos and videos"; the share is a
+  choice list with the `check` icon; "1 photo or video". "Delete from the
+  NAS" is last, below the hairline, a line button, confirmed first.
+- **Found while capturing:** a conflict was marked, then cleared by the
+  next sync pass before anyone saw it. A conflict now stays marked until
+  the file changes again (JVM test: a pass with nothing new keeps it, a
+  change clears it).
+
+Light and dark captures at the emulator's own pixels (1080 × 2400) went to
+the site session and to Thiago's status page.
+The iOS pass (`NosOffline`) keeps a conflict marked in the same way,
+tested the same way.
 **Still to do:**
-- Thiago's look at the screens (D-6; Android captures on the status page,
-  the same JavaScript screens on iOS).
+- Thiago's word on the reworked screens (D-6) before #48 and #49 merge.
 - Before merging #48, retarget #49 to main.
 
 ### 20. Signed builds and signed release files
