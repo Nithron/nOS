@@ -38,6 +38,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
+| D-10 | 2026-11-30 | **Audit log (F-7):** nosd writes it, as JSON lines in `/var/lib/nos/audit/` (0600). It is hash-chained: each entry carries the SHA-256 of the one before, so an edit or a deletion shows in `/api/v1/audit/verify`. The file rotates at 8 MB and keeps 365 days by default (configurable). It records every request that changes something made with a session or an API token (who, by which, from where, the route, the result), every sign-in with the name tried, setup, and recovery. Sync devices' own calls are left out; they are the sync's, and the sync activity log has them. nos-agent's privileged operations are not logged a second time: each is asked for by an audited nosd route, and the agent keeps its own authpriv log. Only admins with a session can read or export the log; no token can. | Claude, on Thiago's "use your best judgment" | One writer keeps the chain simple and whole. A middleware covers every route, including ones added later, which is what the route-table test checks. Logging request bodies would copy passwords and keys into the log; the route, its parameters and the result say what happened without them. |
 
 ---
 
@@ -765,7 +766,35 @@ Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
 CI + clients · high · **open** · feature F-6.
 
 ### 21. Audit log, quotas and data export
-Backend + web · high · **open** · features F-7, F-8, F-9.
+Backend + web · high · **in progress**: F-7 (audit log) built (branch `revision/issue-21-audit`, per D-10); F-8 and F-9 next · features F-7, F-8, F-9.
+**Before (2026-11-30):** no audit log; the sessions doc said there was one
+(fixed in 17 to "not available yet").
+**Fix, F-7:**
+- **`internal/audit`:** JSON lines, each entry with the SHA-256 of the one
+  before. Rotated at 8 MB (the sequence number in the name), files older than
+  the retention pruned at rotation and at startup, details capped at 2 KB.
+  `Verify` finds an edit or a removal.
+- **`withAudit` middleware:** every change with a session or an API token
+  (actor, via, address, the route from the route table and its parameters,
+  the status), plus sign-ins (the name tried, through a note the handler
+  fills), setup and recovery. Refresh calls and sync devices' own calls are
+  left out.
+- **`/api/v1/audit`** (list, export as CSV or JSON lines, verify, retention):
+  admins with a session, no token.
+- **Elsewhere:** the support bundle carries the log; Settings → Audit log
+  (search, older entries, export, the chain check, retention);
+  `docs/admin/audit-log.md`.
+**After, F-7:**
+- The done-when: the route-table test calls every changing route (180 and
+  more) as a user they refuse and finds the entry for each, named by its
+  route.
+- Sign-ins are logged with the name tried, failures marked, the address
+  kept. A token's change says which token. A token can't read the log.
+  `/audit/verify` says whole.
+- The package tests: the chain across restarts and rotation, an edit and a
+  deletion found where they are, retention pruning, search and paging.
+- All nosd and web tests pass, lint and the type check are clean, and the
+  path check passes.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
 CI · high · **open**
@@ -1196,7 +1225,7 @@ Developer ID + notarisation (Apple account); Android: release keystore held in
 CI secrets; iOS: App Store signing. Each needs Thiago's accounts; CI jobs are
 prepared with the secrets' names and skip clearly until they exist.
 
-### F-7. Audit log
+### F-7. Audit log (built: issue 21)
 **Now:** none; docs and checklist claim it.
 **Plan:** an append-only log (JSON lines, rotated, hash-chained so tampering
 shows) of every admin action, sign-in, failed sign-in, token use, setup and
