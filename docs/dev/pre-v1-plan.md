@@ -44,7 +44,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 | D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
 | D-14 | 2026-11-30 | **NFS access by user ID:** NFS clients send a user ID, and shares decide by the owner and reader IDs of nOS's Unix accounts. nOS now shows each user's ID (Users, "User ID (NFS)"; the API's `unix_uid`), and the guide says to give the client's user the same ID. Root on a client stays squashed. No squash-everyone-to-one-user option for now. | Claude, on Thiago's "use your best judgment" | With no ID shown, a client reached a share only when its user happened to have the same ID (often 1000 at home). Showing the ID is the smallest fix that makes NFS usable as documented; a squash option can come when someone needs it. |
-| D-15 | 2026-11-30 | **Telemetry (F-17) is on by default, with an opt-out.** The first-time admin setup (the page reached with the one-time setup code) has a step that says what is sent and offers to turn it off; a switch in Settings turns it off later. Nothing is sent before setup is finished. Once a day an anonymous report goes to `https://telemetry.nos.nithron.com`, a collector service on Nithron's server reached by that name (a server move is a DNS change). The collector never stores the sender's IP. The field list and the privacy text get Thiago's sign-off before release. | Thiago | Usage data to steer nOS; a domain rather than the server's IP so the server can move. Claude's note, given with it: on by default is easier to defend under the GDPR when nothing in the report identifies anyone, so the fields stay minimal; a legal check of the privacy text before release is worth it. |
+| D-15 | 2026-11-30 | **Telemetry (F-17): anonymous usage on by default, with an opt-out; error reports only when the user sends one.** Usage: which features are used and how often, and error counts by type, nothing that names or locates anyone. The first-time admin setup (the page reached with the one-time setup code) has a step that says what is sent and offers to turn it off; a switch in Settings turns it off later; nothing is sent before setup is finished. Error reports: when something fails, and from "Report a problem" in the web UI and the Android and iOS apps, the user can send a report with logs and system details, which may identify them; it is shown in full before it goes, with secrets redacted. Both go to `https://telemetry.nos.nithron.com`, a collector service on Nithron's server reached by that name (a server move is a DNS change), in separate stores; it never stores the sender's IP with usage data, and reports have a retention limit and can be deleted on request. The field list and the privacy text get Thiago's sign-off before release. | Thiago | To see which features are used and which errors happen, and to let users report problems; a domain rather than the server's IP so the server can move. Claude's note, given with it: on by default is easier to defend under the GDPR when nothing in the usage data identifies anyone, so its fields stay minimal; reports are sent only by choice. A legal check of the privacy text before release is worth it. |
 
 ---
 
@@ -2077,23 +2077,40 @@ routes, not the UI.
 **Plan:** metrics export (CSV/JSON) for a time range, and the Prometheus
 endpoint documented and protected (37).
 
-### F-17. Telemetry (D-15)
-**What it is:** an anonymous daily report from each install, on by default,
-with an opt-out in the first-time setup and in Settings, sent to a collector
-at `telemetry.nos.nithron.com`.
+### F-17. Telemetry and problem reports (D-15)
+**What it is:** three parts, all sent to a collector at
+`telemetry.nos.nithron.com`:
+- anonymous usage, on by default with an opt-out in the first-time setup
+  and in Settings: which features are used and how often, and error counts
+  by type;
+- error reports, sent only when the user chooses to, after an error: the
+  error, recent logs and system details, shown in full first;
+- "Report a problem" in the web UI and the Android and iOS apps: the same
+  report at any time, with a description and, if the user wants, a contact
+  email.
 **Now:** nothing sends anything. The setup wizard's step asks people to opt
 in; nosd writes `/etc/nos/telemetry/consent.json` and runs `systemctl start
 nos-telemetry` as `nos`, which fails silently: there is no such unit (45).
 The first-boot guide and the installer page described working opt-in
 telemetry; they now say it isn't available yet (D-7).
 **Plan:**
-- **The report:** a random install ID (made on the first send, not taken
-  from the hardware), nOS version, update channel, boot mode (BIOS or UEFI,
-  Secure Boot), CPU architecture, memory and disk count rounded, the number
-  of pools and their total size rounded, the number of shares, users and
-  apps, and which features are on (SMB, NFS, sync, WireGuard, a public
-  HTTPS domain, backups). No names, paths, IP addresses, hostnames or file
-  data. The exact fields and the privacy text go to Thiago for sign-off.
+- **Usage report (daily):** a random install ID (made on the first send,
+  not taken from the hardware), nOS version, update channel, boot mode
+  (BIOS or UEFI, Secure Boot), CPU architecture, memory and disk count
+  rounded, the number of pools and their total size rounded, the number of
+  shares, users and apps, which features are on (SMB, NFS, sync,
+  WireGuard, a public HTTPS domain, backups), how often the main features
+  were used since the last report (counters nosd keeps per API area), and
+  error counts by type (an error code such as `pool.unavailable`, never its
+  message). No names, paths, IP addresses, hostnames or file data. The
+  exact fields and the privacy text go to Thiago for sign-off.
+- **Error and problem reports (only when sent):** where nOS shows an error,
+  and from "Report a problem" in the web UI and the apps, a form with the
+  error, the recent nOS logs and system details, built like the support
+  bundle and redacted the same way (26: passwords, tokens and keys
+  removed), shown in full before sending, with a description and an
+  optional contact email. The apps add their own version and the phone's
+  OS version, and send through nosd, which adds its part.
 - **nOS:** a `nos-telemetry.timer` (daily, with a random delay) runs a
   sender that builds the report from nosd's local API and posts it over
   HTTPS. nosd turns the timer on and off through the agent (45). Consent is
@@ -2102,16 +2119,22 @@ telemetry; they now say it isn't available yet (D-7).
 - **Setup wizard:** the step says what is sent and offers to turn it off,
   drawn with the nithron-site session (D-6).
 - **Collector:** a small Go service on Nithron's server, behind Caddy at
-  `telemetry.nos.nithron.com`. It checks each report against the schema,
-  with size and rate limits, stores it by date without the sender's IP
-  (Caddy's access log for the site off or without IPs), keeps the latest
-  report per install and day, and gives Nithron a summary or an export.
-  It is deployed only with Thiago's OK; he adds the DNS record.
+  `telemetry.nos.nithron.com`. Usage and reports go to separate stores. It
+  checks each against its schema, with size and rate limits. Usage is
+  stored by date without the sender's IP (Caddy's access log for the site
+  off or without IPs), the latest per install and day, with a summary of
+  feature use and errors for Nithron. Reports are kept for a limited time
+  (Thiago decides how long; 90 days proposed), can be deleted on request,
+  and reach Nithron where Thiago decides (asked: an admin page on the
+  collector, email, or a private tracker). It is deployed only with
+  Thiago's OK; he adds the DNS record.
 - **Docs:** the first-boot guide and the installer and updates pages say
   what is sent, that it is on by default, and how to turn it off.
-- **Tests:** the report holds only the allowed fields; consent on and off
-  through the API and the agent; nothing is sent before setup finishes;
-  the collector refuses oversized or malformed reports and stores no IP.
+- **Tests:** the usage report holds only the allowed fields; consent on and
+  off through the API and the agent; nothing is sent before setup finishes;
+  an error report is redacted and sent only on the user's action; the
+  collector refuses oversized or malformed input, keeps no IP with usage
+  data, and deletes reports past their time.
 
 ---
 
