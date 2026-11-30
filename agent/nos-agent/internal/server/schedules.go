@@ -93,7 +93,10 @@ func handleSchedulesApply(w http.ResponseWriter, r *http.Request) {
 
 // writeRootFile writes path (0644, root) atomically: a temporary file in the
 // same folder, synced, then renamed over it. The folder is made if missing.
-func writeRootFile(path, content string) error {
+func writeRootFile(path, content string) error { return writeRootFileMode(path, content, 0o644) }
+
+// writeRootFileMode is writeRootFile with the file's mode.
+func writeRootFileMode(path, content string, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -107,7 +110,7 @@ func writeRootFile(path, content string) error {
 		tmp.Close()
 		return err
 	}
-	if err := tmp.Chmod(0o644); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		tmp.Close()
 		return err
 	}

@@ -1,22 +1,84 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
 
+// firewallCommand runs nft; tests replace it.
+var firewallCommand = func(ctx context.Context, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, "nft", args...).CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// firewallPersistPath is what nos-firewall.service loads at boot
+// (deploy/firewall/nos-firewall-load); firewallDir keeps the pending script.
+var (
+	firewallPersistPath = "/etc/nftables.d/nos.nft"
+	firewallDir         = "/etc/nos/firewall"
+)
+
+var (
+	// nft statements that reach outside nOS's own table: include reads any
+	// file (and nft -c echoes its lines in the error), "flush ruleset" wipes
+	// Docker's tables too.
+	nftForbidden = regexp.MustCompile(`(?i)(^|[\s;{])(include|flush\s+ruleset)\b`)
+	nftQuoted    = regexp.MustCompile(`"[^"\n]*"`)
+	nftTableRef  = regexp.MustCompile(`(?i)\btable\s+(\S+)\s+(\S+)`)
+	nftObjectRef = regexp.MustCompile(`(?i)\b(?:add|insert|create|replace|delete|destroy|flush|reset)\s+(?:rule|chain|set|map|element|counter|quota|flowtable|limit|ct)\s+(\S+)\s+(\S+)`)
+)
+
+// checkNosRuleset accepts a script that changes table inet nos only (what
+// nosd's firewall renders), nothing else of the host's rules.
+func checkNosRuleset(text string) error {
+	text = nftQuoted.ReplaceAllString(text, `""`) // rule comments are data
+	if nftForbidden.MatchString(text) {
+		return errors.New("the ruleset may not include files or flush the whole ruleset")
+	}
+	for _, re := range []*regexp.Regexp{nftTableRef, nftObjectRef} {
+		for _, m := range re.FindAllStringSubmatch(text, -1) {
+			if strings.ToLower(m[1]) != "inet" || m[2] != "nos" {
+				return fmt.Errorf("the ruleset may change table inet nos only, not %s %s", m[1], m[2])
+			}
+		}
+	}
+	return nil
+}
+
+// handleFirewallApply replaces nOS's table (table inet nos) with the given
+// script and, with persist, saves it for nos-firewall.service to load at
+// boot. nft -f is one transaction: a script that fails changes nothing (the
+// old code then re-applied a full "nft list ruleset", which duplicated every
+// rule). Persisting no longer enables Debian's nftables.service, whose
+// nftables.conf starts with "flush ruleset" and wiped nOS's and Docker's
+// rules.
 func handleFirewallApply(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
 	var body struct {
 		RulesetText string `json:"ruleset_text"`
 		Persist     bool   `json:"persist"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "ruleset too large")
+			return
+		}
+		writeErr(w, http.StatusBadRequest, "invalid json")
+		return
+	}
 	if body.RulesetText == "" {
 		writeErr(w, http.StatusBadRequest, "ruleset_text required")
 		return
@@ -25,74 +87,41 @@ func handleFirewallApply(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, "ruleset too large")
 		return
 	}
-	if strings.Contains(body.RulesetText, "`") || strings.Contains(body.RulesetText, "$(") {
+	if strings.ContainsAny(body.RulesetText, "`\x00") || strings.Contains(body.RulesetText, "$(") {
 		writeErr(w, http.StatusBadRequest, "ruleset contains forbidden characters")
 		return
 	}
-
-	etcNosFwDir := "/etc/nos/firewall"
-	nftDropDir := "/etc/nftables.d"
-	pendingPath := filepath.Join(etcNosFwDir, "pending.nft")
-	backupPath := filepath.Join(etcNosFwDir, fmt.Sprintf("backup-%s.nft", time.Now().UTC().Format("20060102-150405")))
-	persistPath := filepath.Join(nftDropDir, "nos.nft")
-
-	if err := os.MkdirAll(etcNosFwDir, 0o755); err != nil {
+	if err := checkNosRuleset(body.RulesetText); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	pendingPath := filepath.Join(firewallDir, "pending.nft")
+	if err := os.MkdirAll(firewallDir, 0o750); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if err := os.MkdirAll(nftDropDir, 0o755); err != nil {
+	if err := writeRootFileMode(pendingPath, body.RulesetText, 0o600); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-
-	if err := os.WriteFile(pendingPath, []byte(body.RulesetText), 0o600); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if out, err := firewallCommand(ctx, "-c", "-f", pendingPath); err != nil {
+		writeErr(w, http.StatusBadRequest, "the ruleset doesn't load: "+truncate(out, 2000))
 		return
 	}
-
-	// Check
-	if out, err := exec.Command("nft", "-c", "-f", pendingPath).CombinedOutput(); err != nil {
-		writeErr(w, http.StatusBadRequest, strings.TrimSpace(string(out)))
+	if out, err := firewallCommand(ctx, "-f", pendingPath); err != nil {
+		writeErr(w, http.StatusInternalServerError, "nft apply failed (nothing changed): "+truncate(out, 2000))
 		return
 	}
-
-	// Backup current ruleset
-	if out, err := exec.Command("nft", "list", "ruleset").CombinedOutput(); err == nil {
-		_ = os.WriteFile(backupPath, out, 0o600)
-	} else {
-		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("backup failed: %v", err))
-		return
-	}
-
-	// Apply new rules
-	if out, err := exec.Command("nft", "-f", pendingPath).CombinedOutput(); err != nil {
-		_, _ = exec.Command("nft", "-f", backupPath).CombinedOutput()
-		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("nft apply failed: %s", strings.TrimSpace(string(out))))
-		return
-	}
-
-	// Persist
 	if body.Persist {
-		if err := copyFileSimple(pendingPath, persistPath, 0o644); err != nil {
-			writeErr(w, http.StatusInternalServerError, fmt.Sprintf("persist copy failed: %v", err))
-			return
-		}
-		if out, err := exec.Command("systemctl", "enable", "--now", "nftables.service").CombinedOutput(); err != nil {
-			writeErr(w, http.StatusInternalServerError, fmt.Sprintf("enable nftables failed: %s", strings.TrimSpace(string(out))))
+		if err := writeRootFileMode(firewallPersistPath, body.RulesetText, 0o644); err != nil {
+			writeErr(w, http.StatusInternalServerError, "applied, but not saved for the next boot: "+err.Error())
 			return
 		}
 	}
-
-	logAuthPriv(fmt.Sprintf("firewall applied; persist=%v; backup=%s", body.Persist, backupPath))
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "backup_path": backupPath})
-}
-
-func copyFileSimple(src, dst string, mode os.FileMode) error {
-	b, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(dst, b, mode)
+	logAuthPriv(fmt.Sprintf("firewall applied; persist=%v", body.Persist))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // handleFirewallRuleset returns the kernel's current ruleset (`nft list
