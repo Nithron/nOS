@@ -560,6 +560,12 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 			return os.MkdirAll(localPath, 0755)
 		}
 
+		// README.md here and Readme.md on the server, on a file system
+		// that ignores case: not written over (pre-v1 #73).
+		if e.caseCollision(shareID, localPath, change) {
+			return nil
+		}
+
 		if info, err := os.Stat(localPath); err == nil && !info.IsDir() {
 			download, err := e.needsDownload(shareID, localPath, info, change)
 			if err != nil || !download {
