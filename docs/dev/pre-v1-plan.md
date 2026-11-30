@@ -762,7 +762,32 @@ passwords) and health (service restarts, alert webhooks).
 Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
 
 ### 20. Signed builds and signed release files
-CI + clients · high · **open** · feature F-6.
+CI + clients · high · **in part fixed** (branch `revision/issue-20-signing`); the rest waits for Thiago's keys · feature F-6.
+**Before (2026-11-30):** `sign-and-sbom` made SHA256SUMS and SBOMs but
+signed nothing ("Signing is not set up yet"), and `upload-release-assets`
+attached neither of them, nor the ISO itself (only zips); the Android release
+build was never made in CI; nothing for Windows, macOS or iOS signing.
+**Fix:**
+- **Checksums:** SHA256SUMS (file names only, so `sha256sum -c` works) is
+  clearsigned with the archive key APT already trusts (`SHA256SUMS.asc`, a
+  release fails without the key). The ISO, SHA256SUMS, SHA256SUMS.asc and
+  the SBOMs are attached to the release beside the zips.
+- **Android:** `sign-clients` builds the release APK signed with
+  `ANDROID_KEYSTORE_*` (`scripts/release/android-release.sh`, checked with
+  apksigner) and attaches it.
+- **Windows, macOS, iOS:** each says "not set" and skips until its secrets
+  exist.
+- `docs/dev/signing.md`: what is signed, how to check, the secret names, and
+  how to make the Android key.
+**After:** the signing commands run against the real archive key in a
+throwaway GnuPG home ("Good signature"); the published
+`nos-archive-keyring.asc` is that key; the Android script built a release APK
+signed with a throwaway key and apksigner verified it (then deleted).
+**Decision:** the Android release key is the app's identity for good, so I
+did not make it: Thiago makes it and keeps it offline (signing.md has the
+command), like the archive key.
+**Waiting for Thiago:** the Android keystore secrets, a Windows code-signing
+certificate, and the Apple developer account.
 
 ### 21. Audit log, quotas and data export
 Backend + web · high · **open** · features F-7, F-8, F-9.
@@ -1188,7 +1213,7 @@ storage; CI build on macOS (unsigned first, then with Thiago's Apple developer
 account, F-6); same feature set as Android (F-4). **Done when:** CI builds it and
 it passes the shared test suite on a simulator.
 
-### F-6. Signing
+### F-6. Signing (in part: issue 20)
 **Plan:** ISO and checksums signed with the archive key (or a release key) and
 attached to the release; `.deb`s already verified through the signed repository
 (#23); Windows desktop: code-signing certificate (Thiago to provide); macOS:
