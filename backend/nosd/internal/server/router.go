@@ -98,6 +98,8 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	// Identify the signed-in user once per request, against the server-side
 	// session store (see sessionauth.go).
 	r.Use(withSession(d.mgr, cfg))
+	// Or by an API token, for the routes its scopes allow (apitokens.go).
+	r.Use(d.withAPIToken(r))
 
 	r.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "version": version.Version})

@@ -30,6 +30,12 @@ func requireCSRF(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// An API token comes in a header no other site can make a browser
+		// send; there is no cookie to protect.
+		if _, ok := apiTokenOf(r); ok {
+			next.ServeHTTP(w, r)
+			return
+		}
 		ck, err := r.Cookie(cookieCSRF)
 		if err != nil || ck.Value == "" {
 			httpx.WriteTypedError(w, http.StatusUnauthorized, "auth.csrf.missing", "Missing CSRF token", 0)

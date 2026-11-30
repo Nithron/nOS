@@ -142,5 +142,17 @@
   {
     "method": "GET",
     "path": "/api/v1/apps/{id}"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/tokens"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/tokens"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/tokens/{id}"
   }
 ]
