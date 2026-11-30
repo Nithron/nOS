@@ -224,6 +224,8 @@ func (e *Engine) Start() error {
 
 		// Start processing watcher events
 		go e.processWatcherEvents(share.ID, share.Name, w)
+		// And what changed while the app wasn't running (pre-v1 #67).
+		go e.scanShare(share.ID, sharePath, w.Excluded)
 	}
 
 	// Start main sync loop
@@ -271,6 +273,10 @@ func (e *Engine) Resume() {
 	close(e.resumeChan)
 	e.resumeChan = make(chan struct{})
 	e.logger.Info().Msg("Sync resumed")
+	// Changes made while paused were not queued (pre-v1 #67).
+	for shareID, w := range e.watchers {
+		go e.scanShare(shareID, w.Root(), w.Excluded)
+	}
 }
 
 // SyncNow triggers an immediate sync.
