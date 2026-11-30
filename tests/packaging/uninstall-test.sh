@@ -15,33 +15,40 @@
 # container is NOT privileged (no host /dev, /sys or /proc/sys), has its own
 # cgroup namespace, and every unit that reaches for the host is masked; the
 # script checks both before it boots anything.
+#
+# The container is Podman's (as root): with --systemd=always it gives an
+# unprivileged container its own writable cgroup, which systemd needs. In an
+# unprivileged Docker container /sys/fs/cgroup is read-only and systemd
+# exits at once ("Failed to allocate manager object: Read-only file system").
 set -euo pipefail
 if [ "${CI:-}" != true ]; then
 	echo "uninstall-test: boots systemd in a container; it runs in CI only (CI=true)" >&2
 	exit 2
 fi
 DEBS="$(cd "${1:?folder with the nOS .debs}" && pwd)"
+command -v podman >/dev/null || { echo "uninstall-test: needs podman" >&2; exit 2; }
 NAME=nos-uninstall-test
 IMAGE=nos-uninstall-test
 log() { echo "[uninstall-test] $*"; }
-running() { [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ]; }
+ctr() { sudo podman "$@"; }
+running() { [ "$(ctr inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ]; }
 fail() {
 	log "FAIL: $*"
 	if running; then
-		docker exec "$NAME" journalctl -n 40 --no-pager 2>/dev/null | tail -n 40 || true
+		ctr exec "$NAME" journalctl -n 40 --no-pager 2>/dev/null | tail -n 40 || true
 	else
 		# Stopped: why, and what systemd said on its console.
-		log "the container stopped: $(docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$NAME" 2>/dev/null)"
-		docker logs --tail 80 "$NAME" 2>&1 || true
-		log "the host's cgroups: $(stat -fc %T /sys/fs/cgroup); docker $(docker version -f '{{.Server.Version}}' 2>/dev/null)"
+		log "the container stopped: $(ctr inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$NAME" 2>/dev/null)"
+		ctr logs --tail 80 "$NAME" 2>&1 || true
+		log "the host's cgroups: $(stat -fc %T /sys/fs/cgroup); $(ctr --version 2>/dev/null)"
 	fi
 	exit 1
 }
-in_box() { docker exec "$NAME" bash -c "$1"; }
-trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+in_box() { ctr exec "$NAME" bash -c "$1"; }
+trap 'ctr rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 
 work="$(mktemp -d)"
-trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+trap 'ctr rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 mkdir -p "$work/debs"
 cp "$DEBS"/*.deb "$work/debs/"
 cat >"$work/Dockerfile" <<'DOCKERFILE'
@@ -57,24 +64,26 @@ RUN systemctl mask getty.target getty@.service serial-getty@.service console-get
       systemd-udev-settle.service systemd-sysctl.service systemd-modules-load.service systemd-binfmt.service \
       proc-sys-fs-binfmt_misc.automount systemd-logind.service systemd-timesyncd.service \
       nfs-server.service nfs-kernel-server.service docker.service docker.socket
-# systemd learns it is in a container from $container.
-ENV container=docker
+# systemd learns it is in a container from $container (Podman sets it too).
+ENV container=podman
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 DOCKERFILE
 log "installing the packages"
-docker build -q -t "$IMAGE" "$work" >/dev/null || fail "the image"
+ctr build -q -t "$IMAGE" "$work" >/dev/null || fail "the image"
 # Before booting: every host-reaching unit is masked in the image.
 for u in getty@tty1.service console-getty.service systemd-udevd.service systemd-sysctl.service systemd-modules-load.service systemd-logind.service; do
-	st="$(docker run --rm --entrypoint systemctl "$IMAGE" is-enabled "$u" 2>/dev/null || true)"
+	st="$(ctr run --rm --entrypoint systemctl "$IMAGE" is-enabled "$u" 2>/dev/null || true)"
 	[ "$st" = masked ] || fail "$u is '$st' in the image, not masked: refusing to boot it"
 done
-docker rm -f "$NAME" >/dev/null 2>&1 || true
-# A tty, so systemd's console (its boot messages) reaches docker logs.
-docker create --name "$NAME" --tty --cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+ctr rm -f "$NAME" >/dev/null 2>&1 || true
+# --systemd=always: a writable cgroup of its own, tmpfs on /run, /run/lock
+# and /tmp, and SIGRTMIN+3 to stop. A tty, so systemd's console (its boot
+# messages) reaches the container's log.
+ctr create --name "$NAME" --systemd=always --tty --cgroupns=private \
 	"$IMAGE" >/dev/null
-[ "$(docker inspect -f '{{.HostConfig.Privileged}}' "$NAME")" = false ] || fail "the container would be privileged: refusing"
-docker start "$NAME" >/dev/null
+[ "$(ctr inspect -f '{{.HostConfig.Privileged}}' "$NAME")" = false ] || fail "the container would be privileged: refusing"
+ctr start "$NAME" >/dev/null
 for _ in $(seq 1 90); do
 	running || fail "the container stopped while booting"
 	in_box 'systemctl is-active --quiet nosd' && break

@@ -876,7 +876,12 @@ SMB and NFS access from a client on the installed system; uninstall.
 - **nos-shares:** the duplicate conffiles list is gone, and postinst starts
   Samba and NFS.
 - **The test** checks Caddy too, and says why its container stopped if it
-  does.
+  does. Its first CI run showed why: in an unprivileged Docker container
+  `/sys/fs/cgroup` is read-only, so systemd exits at once ("Failed to
+  allocate manager object: Read-only file system"). The test now uses
+  Podman as root with `--systemd=always`, which gives an unprivileged
+  container its own writable cgroup. It is still unprivileged, with the
+  host-reaching units masked and checked first.
 
 **After:** pending: the CI run of the uninstall test.
 
