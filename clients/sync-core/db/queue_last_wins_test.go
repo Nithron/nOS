@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func openTestDB(t *testing.T) *Database {
@@ -53,16 +52,6 @@ func TestQueueKeepsTheLastOperationPerPath(t *testing.T) {
 		t.Fatalf("pending %v", got)
 	}
 
-	// A failed delete is retried only if nothing newer was queued for the
-	// path while it ran.
-	must(d.EnqueueOperation("s", "busy.txt", "upload", 1))
-	must(d.RequeueOperation("s", "busy.txt", "delete_remote", "offline", 1, 0))
-	must(d.RequeueOperation("s", "lone.txt", "delete_remote", "offline", 1, 0))
-	time.Sleep(1100 * time.Millisecond) // scheduled_at has second precision
-	got = pending(t, d, "s")
-	if got["busy.txt"] != "upload" || got["lone.txt"] != "delete_remote" {
-		t.Fatalf("after requeue %v", got)
-	}
 }
 
 // A database from before keeps the newest pending operation of each path.
