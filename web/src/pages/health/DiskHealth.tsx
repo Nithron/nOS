@@ -11,6 +11,8 @@ import { useDiskHealth, formatBytes } from '@/hooks/use-health'
 import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import { toFixedSafe } from '@/lib/format'
+import http, { getErrorMessage } from '@/lib/nos-client'
+import { toast } from '@/components/ui/toast'
 import type { DiskHealth } from '@/lib/api-health'
 
 // Animation variants
@@ -187,17 +189,44 @@ export default function DiskHealth() {
     setTimeout(() => setIsManualRefreshing(false), 1000)
   }
 
+  // Starts the disk's own SMART self-test through nOS and follows it until
+  // the drive reports it done; then the disk list is read again for the
+  // result. (It only pretended: a timer cleared the "running" mark.)
   const handleRunTest = async (diskId: string, testType: 'short' | 'long' | 'conveyance') => {
-    setRunningTests(prev => new Set(prev).add(diskId))
-    
-    // Simulate test execution
-    setTimeout(() => {
+    const stop = () =>
       setRunningTests(prev => {
         const next = new Set(prev)
         next.delete(diskId)
         return next
       })
-    }, testType === 'short' ? 5000 : testType === 'conveyance' ? 10000 : 30000)
+    setRunningTests(prev => new Set(prev).add(diskId))
+    try {
+      await http.smart.runTest(diskId, testType)
+      toast.success(`${testType === 'long' ? 'Long' : testType === 'conveyance' ? 'Conveyance' : 'Short'} self-test started on ${diskId}`)
+    } catch (err) {
+      stop()
+      toast.error(`Could not start the self-test: ${getErrorMessage(err)}`)
+      return
+    }
+    const poll = async (tries: number): Promise<void> => {
+      if (tries <= 0) {
+        stop()
+        return
+      }
+      try {
+        const st = (await http.smart.test(diskId)) as { running?: boolean }
+        if (!st.running) {
+          stop()
+          await queryClient.invalidateQueries({ queryKey: ['health', 'disks'] })
+          toast.success(`Self-test on ${diskId} finished`)
+          return
+        }
+      } catch {
+        // keep following; the drive answers again after a moment
+      }
+      setTimeout(() => void poll(tries - 1), 15_000)
+    }
+    setTimeout(() => void poll(testType === 'short' ? 40 : 1200), 15_000)
   }
 
   if (isLoading && !disks) {

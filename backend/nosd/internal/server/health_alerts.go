@@ -83,7 +83,7 @@ func handleHealthScan(cfg config.Config) http.HandlerFunc {
 			if d.Path == "" {
 				continue
 			}
-			s := disks.SmartSummaryFor(ctx, d.Path)
+			s := disks.SmartSummaryFor(ctx, cfg.AgentSocket(), d.Path)
 			sev := ""
 			msgs := []string{}
 			if s != nil {

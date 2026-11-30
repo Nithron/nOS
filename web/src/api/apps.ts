@@ -73,7 +73,7 @@ export const appsApi = {
   syncCatalogs: () =>
     http.post<{ message: string }>('/v1/apps/catalog/sync'),
 
-  // WebSocket for logs
+  // Live logs: server-sent events, one line per event
   streamLogs: (id: string, options: LogStreamOptions = {}) => {
     return http.apps.streamLogs(id, options);
   },

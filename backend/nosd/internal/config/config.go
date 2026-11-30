@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -273,6 +274,11 @@ func applyEnv(cfg Config) Config {
 		}
 		cfg.MetricsAllowlist = parts
 	}
+	// Recovery mode: the kernel argument nos.recovery=1 (typed at the boot
+	// menu, so it needs the console) or NOS_RECOVERY for nosd (needs root).
+	if kernelArg("nos.recovery") == "1" {
+		cfg.RecoveryMode = true
+	}
 	if v := os.Getenv("NOS_RECOVERY"); v != "" {
 		cfg.RecoveryMode = v == "1" || v == "true" || v == "yes"
 	}
@@ -295,4 +301,22 @@ func (c Config) RefreshTTL() time.Duration {
 		return time.Duration(c.SessionRefreshTTLSeconds) * time.Second
 	}
 	return 7 * 24 * time.Hour
+}
+
+// procCmdline is the kernel command line; tests point it elsewhere.
+var procCmdline = "/proc/cmdline"
+
+// kernelArg returns the value of name=value on the kernel command line, or
+// "" when it isn't there.
+func kernelArg(name string) string {
+	b, err := os.ReadFile(procCmdline)
+	if err != nil {
+		return ""
+	}
+	for _, f := range strings.Fields(string(b)) {
+		if k, v, ok := strings.Cut(f, "="); ok && k == name {
+			return v
+		}
+	}
+	return ""
 }

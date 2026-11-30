@@ -64,6 +64,8 @@ export interface InstalledApp {
   version: string;
   status: AppStatus;
   params: Record<string, any>;
+  /** Secret params that are set (their values are never sent). */
+  secret_params?: string[];
   ports: PortMapping[];
   urls: string[];
   health: HealthStatus;

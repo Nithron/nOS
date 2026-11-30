@@ -30,8 +30,8 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 
 | ID | Date | Decision | By | Why |
 |---|---|---|---|---|
-| D-1 | 2026-11-29 | **ZFS is not part of v1.** nOS 1.0 pools are Btrfs only; ZFS moves to the post-v1 roadmap. The 2026-11-21 decision ("ZFS installed by default") is withdrawn. Every claim of ZFS support is removed (issue 8). | Claude, on Thiago's "use your best judgment" | Every storage feature that exists and is tested (pools, snapshots, update and backup snapshots, send/receive replication, scrub, and the quotas planned below) is built on Btrfs; ZFS would double that surface. ZFS on Debian is a DKMS module rebuilt on every kernel update: a failed build leaves pools unimportable after an update, and under Secure Boot an unsigned module doesn't load at all without MOK enrolment. Not something to ship half-done in 1.0. |
-| D-2 | 2026-11-29 | **Docker comes from Debian**: `docker.io` and `docker-compose` (Compose v2, 2.26 in Debian 13, installed as the `docker compose` plugin). Docker's own repository (`docker-ce`) is not used; the 2026-11-21 decision is changed. All code uses `docker compose` (v2). | Claude, on Thiago's "use your best judgment" | Debian 13 ships Compose v2 as the CLI plugin (checked: `/usr/libexec/docker/cli-plugins/docker-compose`), which was the point of the original decision. Debian's packages get Debian security updates, are signed by Debian's archive key, are already on the ISO, and need no third-party repository or the `apt-get install` that `nos-apps-runtime` runs inside dpkg (which can't work). |
+| D-1 | 2026-11-29 | **ZFS is not part of v1.** nOS 1.0 pools are Btrfs only; ZFS moves to the post-v1 roadmap. The 2026-11-21 decision ("ZFS installed by default") is withdrawn. Every claim of ZFS support is removed (issue 8). | Claude, on Thiago's "use your best judgment"; confirmed by Thiago 2026-11-30 | Every storage feature that exists and is tested (pools, snapshots, update and backup snapshots, send/receive replication, scrub, and the quotas planned below) is built on Btrfs; ZFS would double that surface. ZFS on Debian is a DKMS module rebuilt on every kernel update: a failed build leaves pools unimportable after an update, and under Secure Boot an unsigned module doesn't load at all without MOK enrolment. Not something to ship half-done in 1.0. |
+| D-2 | 2026-11-29 | **Docker comes from Debian**: `docker.io` and `docker-compose` (Compose v2, 2.26 in Debian 13, installed as the `docker compose` plugin). Docker's own repository (`docker-ce`) is not used; the 2026-11-21 decision is changed. All code uses `docker compose` (v2). | Claude, on Thiago's "use your best judgment"; confirmed by Thiago 2026-11-30 | Debian 13 ships Compose v2 as the CLI plugin (checked: `/usr/libexec/docker/cli-plugins/docker-compose`), which was the point of the original decision. Debian's packages get Debian security updates, are signed by Debian's archive key, are already on the ISO, and need no third-party repository or the `apt-get install` that `nos-apps-runtime` runs inside dpkg (which can't work). |
 | D-3 | 2026-11-29 | **Sync encryption is built as real client-side (end-to-end) encryption**, not removed. Until it ships, the UI and docs must not claim it. | Thiago | — |
 | D-4 | 2026-11-29 | **Features that are faked or only claimed are built**, each analysed and planned below (section "Features to build"), not removed. | Thiago | — |
 | D-5 | 2026-11-29 | **Work order:** this plan's order, starting at issue 1, until every issue is resolved. Every decision is recorded here; every issue is checked before and after its fix. | Thiago | — |
@@ -446,7 +446,7 @@ test (which installs an app before the update) run in this PR's CI.
 ## B. Also found by the reviews
 
 ### 9. Unauthenticated recovery endpoint can wipe all users
-Backend · critical · reported · **open**
+Backend · critical · reported · **fixed** (branch `revision/issue-9-recovery`)
 `routes_recovery.go:107`: `POST /api/v1/setup/recover` needs no auth and isn't
 gated by recovery mode; with `delete_users:true` it removes `users.json`. The
 new setup code is written world-readable to `/run/nos/firstboot.issue`
@@ -454,13 +454,42 @@ new setup code is written world-readable to `/run/nos/firstboot.issue`
 become admin. **Fix:** available only in recovery mode (booted with the
 recovery flag, or a file only root can create through the console), the code
 file readable only by root and the console's getty path; tests.
+**Before (2026-11-30):** `TestSetupRecoverOnlyInRecoveryMode`: on the old code
+a request from this machine (no proxy headers) to `/api/v1/setup/recover` with
+`delete_users` answered 200 and deleted `users.json`, recovery mode off. The
+console banner with the setup code was written 0644. The recovery guide said
+the kernel argument `nos.recovery=1` enables recovery mode; nosd never read it.
+**Fix:** the endpoint is registered only in recovery mode, which is on with the
+kernel argument `nos.recovery=1` (now read from `/proc/cmdline`; typing it at
+the boot menu needs the console) or `NOS_RECOVERY=1` for nosd (needs root). The
+banner is written 0600 (nosd owns it; the login prompt reads it as root). The
+first-boot and recovery guides say so.
+**After:** the test passes (outside recovery mode the request fails and the
+users stay; in recovery mode it works); the forged-localhost test still gets
+403 in recovery mode; `TestRecoveryModeFromTheKernelCommandLine` (four command
+lines); `TestBannerIsPrivate` (0600); all server tests; lint clean.
 
 ### 10. Non-admins can read app secrets
-Backend · high · reported · **open**
+Backend · high · reported · **fixed** (branch `revision/issue-10-app-secrets`)
 `GET /api/v1/apps/installed` and `/apps/{id}` return install params as given,
 including `NEXTCLOUD_ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`;
 `/apps/{id}/logs` is open to non-admins. **Fix:** params marked secret in the
 app schema are never returned (shown as set/not set); logs admin-only.
+**Before (2026-11-30):** confirmed in `apps_handler.go` and `routes_apps.go`:
+`GET /api/v1/apps/installed` and `/apps/{id}` returned the stored install
+params as given (Nextcloud's admin, Postgres and Redis passwords), to every
+signed-in user, and the Apps page printed them; `/apps/{id}/logs` had no
+admin check.
+**Fix:** the API leaves out every secret param, for administrators too (the
+upgrade merges the stored params on the server and never needs them back):
+those the app's schema marks `"format": "password"` or `writeOnly`, and any
+named like a password, secret, token or key; it lists the names of the
+secrets that are set in `secret_params`, and the Apps page shows "Set but not
+shown: …". App logs are for administrators only.
+**After:** `TestWithoutSecrets` (three kinds of secret left out, ordinary
+params kept, the set ones named, the stored params unchanged, an app without
+secrets unchanged); `TestAppLogsAreForAdministrators` (a user gets 403); all
+nosd tests; lint clean; web type check and UI check clean.
 
 ### 11. Schedules API served by an in-memory mock
 Backend · high · reported · **fixed** (branch `revision/issue-7-agent-fs-write`)
@@ -514,17 +543,38 @@ back, the later file is gone, the snapshot and a `-pre-rollback` one are
 there, the subvolume is writable, nothing is left in the pool folder.
 
 ### 13. SMART: the self-test only pretends, and readings come back empty
-Web + backend · high · reported · **open**
+Web + backend · high · reported · **fixed** (branch `revision/issue-13-smart`)
 `web/src/pages/health/DiskHealth.tsx:190-201` simulates a test; the real
 `POST /v1/smart/test/{device}` is never called. `disks/lsblk.go:94` and
 `pkg/monitor/collector.go:304` run `smartctl` as `nos` with `PrivateDevices`, so
 SMART fields and metrics are always empty. `POST /health/smart/scan` says
 "started" and does nothing. **Fix:** all SMART reads and tests through the agent;
 the UI starts a real test and shows its progress and result (feature F-2).
-The route walk lists its routes in `openIssues`; the fix removes them.
+The route walk listed its route in `openIssues`; this fix removed it.
+**Before (2026-11-30):** confirmed: the page's self-test only set a timer;
+`disks.SmartSummaryFor` and the metrics collector ran `smartctl` as nos
+(always empty); `/health/smart/scan` answered "started" and did nothing.
+Worse than reported: `/api/v1/health/disks`, which the Disk Health page reads,
+listed mounted partitions, not disks, with SMART hard-coded "passed" and model
+"Unknown": every disk looked healthy whatever it reported. The web client sent
+`{type}` for a test while nosd reads `test_type`, so every test would have run
+short. The agent's SMART device check accepted `/dev/../etc/x`.
+**Fix:** every SMART read goes through nos-agent (`/v1/smart`): the disk list,
+the health alerts, the metrics collector (`SetSmartSource`). `/health/disks`
+lists the physical disks with model, serial, temperature and SMART; the state
+is critical on a failed drive or media errors, warning on reallocated sectors
+or above 55 °C, healthy when SMART passed, and unknown without SMART data
+(never healthy). The page starts a real self-test (`test_type` sent) and
+follows it until the drive reports it done, then reads the disks again. The
+`/health/smart/scan` stub is removed (the real `/smart/scan` stays). The
+agent's device check is the clean-path one.
+**After:** `TestDiskHealthState` (six cases, no SMART never "passed"); all
+nosd and agent tests; lint clean; web type check clean; the live walk opens
+the Disk Health page (loop devices have no SMART: "unknown"). A run on real
+disks is on the hardware list (23).
 
 ### 14. Live app logs never stream; dashboard and Updates break after a stream error
-Web · high · reported · **open**
+Web · high · reported · **fixed** (branch `revision/issue-14-streams`)
 - `AppDetails.tsx:101-133` opens a WebSocket; nosd serves SSE
   (`apps_handler.go:306-325`); falls back to one fetch; leaves `console.log`.
 - `use-system-vitals.ts:138-153` falls back to polling with wrong field names
@@ -535,6 +585,22 @@ Web · high · reported · **open**
   cleanup closes the wrong (always null) stream.
 **Fix:** one SSE helper with reconnect and a polling fallback that uses the
 real shapes; tests with a mock server that drops the stream.
+**Before (2026-11-30):** confirmed in the code: `streamLogs` opened a WebSocket
+(nosd serves server-sent events), so live logs fell back to one fetch; the
+vitals fallback read `cpuPct`/`memUsed`/`uptime` from `/v1/health/system`,
+which sends `cpu`/`memory.used`/`uptimeSec`, and after any stream error it
+polled for good, after a probe that opened a second stream on every mount;
+`streamProgress` closed on the first error (nosd restarts at the end of an
+update or rollback), and the page's cleanup closed a state variable that was
+always null.
+**Fix:** app logs use an EventSource (a reconnect starts the list over, nosd's
+own "error" event is shown, connection errors are retried); the vitals hook
+always opens the stream, polls `/v1/health/system` every 5 s only while the
+stream is down, and maps each answer by its real fields; the update stream
+stays open across nosd's restart and reads the progress once on every
+(re)connect; the page closes it through a ref.
+**After:** the mapping test (both shapes); all web tests; type check and UI
+check clean; the live apps pass checks the log stream nosd serves (#36).
 
 ### 15. "End-to-end encryption" encrypts nothing
 Backend + web + docs · critical (false security claim) · reported · **fixed for now** (branch `revision/issue-15-encryption-claims`); the feature is F-1
@@ -575,7 +641,7 @@ aliases (`/system/*` registered twice, `/network`, `/telemetry`,
 redirected or removed (with the UI moved first).
 
 ### 17. Docs that claim what isn't there
-Docs · high · verified (by the docs review) · **open**
+Docs · high · verified (by the docs review) · **fixed** (branch `revision/issue-17-docs`), except the release checklist (24)
 - README: ZFS (`:9`, `:45`), Plex/Immich in the catalog (`:47`; it has whoami,
   nextcloud, jellyfin, code-server, n8n, nai), "OpenAPI client" (`:57`),
   snapshot timers (`:60`), `snapshots.yaml`/tarball/`index.json`/N=5
@@ -601,6 +667,22 @@ Docs · high · verified (by the docs review) · **open**
 **Fix per D-7:** correct each now (the feature isn't there yet), rewrite when
 the feature from section D ships; the checklist rewritten against what CI
 actually tests.
+**Before (2026-11-30):** each claim re-read in its file (the list above).
+**Fix:** per D-7, each says what is true today and that the rest is planned for
+1.0: the README (no ZFS, the real catalog, the REST API, maintenance timers,
+how updates and rollback really work, the ISO name, Secure Boot as in the
+installer guide, no 2024 "what's new"; the status points at this plan); the
+sync overview (desktop sync and a browse-only Android app, no iOS or store
+listings, downloads from the release, a roadmap that points here); the sync
+troubleshooting (no selective sync, no iOS section); the sync security guide
+(15); backups (SSH replication and full restores; rclone and single-file
+restore not yet, with the manual way); networking (DNS-01 not yet); sessions
+(no audit log yet); the API guide (types written by hand, schemas planned);
+the revision plan (status, updates since phase 4, macOS built).
+**Decisions:** `NAI_INTEGRATION.md` stays: part of its work (scoped API tokens
+for services, 18/F-3) isn't done. `RELEASE-CHECKLIST-V1.md` is rewritten with
+the release work (24), not here.
+**After:** the docs site builds with `--strict` in this PR's CI.
 
 ---
 

@@ -375,7 +375,8 @@ export const http = {
       if (options.tail) params.append('tail', options.tail.toString());
       if (options.timestamps) params.append('timestamps', 'true');
       if (options.container) params.append('container', options.container);
-      return openWS(`/v1/apps/${id}/logs?${params}`);
+      // nosd streams them as server-sent events (it never served a WebSocket).
+      return openSSE(`/v1/apps/${id}/logs?${params}`);
     },
   },
   
@@ -421,7 +422,7 @@ export const http = {
     scan: () => httpCore.post('/v1/smart/scan'),
     devices: () => httpCore.get('/v1/smart/devices'),
     test: (device: string) => httpCore.get(`/v1/smart/test/${device}`),
-    runTest: (device: string, type: string) => httpCore.post(`/v1/smart/test/${device}`, { type }),
+    runTest: (device: string, type: string) => httpCore.post(`/v1/smart/test/${device}`, { test_type: type }),
   },
 };
 

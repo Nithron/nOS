@@ -61,9 +61,7 @@ var userMayCall = map[string]string{
 
 // openIssues are changing routes a user can still call, each an open issue
 // of docs/dev/pre-v1-plan.md; the fix for that issue removes the line.
-var openIssues = map[string]string{
-	"POST /api/v1/health/smart/scan": "#13, a SMART scan that does nothing",
-}
+var openIssues = map[string]string{}
 
 // notWalked are routes this test doesn't call as a user, and why.
 var notWalked = map[string]string{}
@@ -166,5 +164,18 @@ func TestNetworkAPIIsForAdministrators(t *testing.T) {
 	res := e.call(http.MethodPost, "/api/v1/net/wg/peers/add", `{}`, admin, csrf)
 	if res.Code == http.StatusForbidden || res.Code == http.StatusUnauthorized {
 		t.Errorf("an administrator was refused: %d", res.Code)
+	}
+}
+
+// App logs can hold anything an app prints: administrators only.
+func TestAppLogsAreForAdministrators(t *testing.T) {
+	e := newLoginEnv(t, false)
+	admin, csrf := e.signIn(t)
+	if res := e.call(http.MethodPost, "/api/v1/users", `{"username":"bob","password":"Bob-Secret-1"}`, admin, csrf); res.Code != http.StatusCreated {
+		t.Fatalf("create bob: %d", res.Code)
+	}
+	bob, bobCSRF := e.signInAs(t, "bob", "Bob-Secret-1")
+	if res := e.call(http.MethodGet, "/api/v1/apps/whoami/logs", "", bob, bobCSRF); res.Code != http.StatusForbidden {
+		t.Fatalf("a user read app logs: %d", res.Code)
 	}
 }

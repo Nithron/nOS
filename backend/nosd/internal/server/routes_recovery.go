@@ -99,11 +99,17 @@ func (d *routeDeps) registerRecovery(r chi.Router) {
 
 }
 
-// registerFirstBootReset serves the local-only reset of the first-boot state.
+// registerFirstBootReset serves POST /api/v1/setup/recover, from this machine,
+// in recovery mode only (kernel argument nos.recovery=1, or NOS_RECOVERY=1
+// for nosd: both need the console or root). It was always on, and a request
+// from this machine was enough: any local process could delete the users,
+// read the new setup code and become the administrator.
 func (d *routeDeps) registerFirstBootReset(r chi.Router) {
 	cfg := d.cfg
 	fb := d.fb
-	// Recovery: local-only endpoint to clear first-boot state and optionally users
+	if !cfg.RecoveryMode {
+		return
+	}
 	r.Post("/api/v1/setup/recover", func(w http.ResponseWriter, r *http.Request) {
 		// Guard: localhost only
 		if !isLocalRequest(r) {

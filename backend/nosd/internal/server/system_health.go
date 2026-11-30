@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"runtime"
+	"strings"
 	"time"
 
 	"nos/backend/nosd/internal/config"
+	"nos/backend/nosd/internal/disks"
+	"nos/backend/nosd/pkg/httpx"
 
 	// "nos/backend/nosd/pkg/firewall"
 
@@ -228,69 +231,64 @@ func handleSystemHealth(cfg config.Config) http.HandlerFunc {
 }
 
 // handleDiskHealth handles GET /api/health/disks
+// handleDiskHealth lists the physical disks with their SMART health, read
+// through nos-agent. It listed mounted partitions instead, with SMART always
+// "passed" and the model "Unknown": every disk looked healthy whatever its
+// drive reported. A disk without SMART data is "unknown", never "healthy".
 func handleDiskHealth(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var disks []DiskHealthResponse
-
-		// Get disk partitions
-		partitions, err := disk.Partitions(false)
+		list, err := disks.Collect(r.Context())
 		if err != nil {
-			// Return empty array on error
-			w.Header().Set("Content-Type", "application/json")
-			if err := json.NewEncoder(w).Encode([]DiskHealthResponse{}); err != nil {
-				http.Error(w, "Failed to encode response", http.StatusInternalServerError)
-			}
+			httpx.WriteTypedError(w, http.StatusInternalServerError, "disks.list_failed", "Could not list the disks: "+err.Error(), 0)
 			return
 		}
-
-		for _, partition := range partitions {
-			// Skip certain filesystem types
-			if partition.Fstype == "tmpfs" || partition.Fstype == "devtmpfs" {
+		out := []DiskHealthResponse{}
+		for _, d := range list {
+			if d.Type != "disk" || d.Path == "" {
 				continue
 			}
-
-			diskInfo := DiskHealthResponse{
-				ID:         partition.Device,
-				Name:       partition.Device,
-				Filesystem: partition.Fstype,
-				MountPoint: partition.Mountpoint,
-				State:      "healthy", // Default state
-				Smart: SmartStatus{
-					Passed:     true,
-					TestStatus: "passed",
-				},
-			}
-
-			// Get usage statistics
-			if usage, err := disk.Usage(partition.Mountpoint); err == nil {
-				diskInfo.SizeBytes = usage.Total
-				diskInfo.UsagePct = usage.UsedPercent
-			}
-
-			// Try to get disk info (model, serial)
-			// This would require additional system calls or parsing /sys/block
-			// For now, we'll use basic info
-			diskInfo.Model = "Unknown"
-			diskInfo.Serial = "Unknown"
-
-			// Determine health state based on usage
-			if diskInfo.UsagePct > 90 {
-				diskInfo.State = "critical"
-			} else if diskInfo.UsagePct > 80 {
-				diskInfo.State = "warning"
-			}
-
-			disks = append(disks, diskInfo)
+			out = append(out, diskHealthOf(d, disks.SmartSummaryFor(r.Context(), cfg.AgentSocket(), d.Path)))
 		}
-
-		// Ensure we always return an array, even if empty
-		if disks == nil {
-			disks = []DiskHealthResponse{}
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(disks); err != nil {
-			http.Error(w, "Failed to encode response", http.StatusInternalServerError)
-		}
+		writeJSON(w, out)
 	}
+}
+
+// diskHealthOf is a disk's entry: its state from SMART (critical when the
+// drive reports a failure or media errors, warning on reallocated sectors or
+// above 55 °C, unknown without SMART data).
+func diskHealthOf(d disks.Disk, sum *disks.SmartSummary) DiskHealthResponse {
+	h := DiskHealthResponse{ID: d.Name, Name: d.Path, Model: strings.TrimSpace(d.Vendor + " " + d.Model), Serial: d.Serial, State: "unknown"}
+	if d.SizeBytes > 0 {
+		h.SizeBytes = uint64(d.SizeBytes)
+	}
+	if sum == nil {
+		h.Smart.TestStatus = "unavailable"
+		return h
+	}
+	if sum.TempCelsius != nil {
+		t := float64(*sum.TempCelsius)
+		h.TempC = &t
+	}
+	h.Smart.Attributes = map[string]interface{}{}
+	if sum.PowerOnHours != nil {
+		h.Smart.Attributes["power_on_hours"] = *sum.PowerOnHours
+	}
+	if sum.Reallocated != nil {
+		h.Smart.Attributes["reallocated_sectors"] = *sum.Reallocated
+	}
+	if sum.MediaErrors != nil {
+		h.Smart.Attributes["media_errors"] = *sum.MediaErrors
+	}
+	switch {
+	case sum.Healthy != nil && !*sum.Healthy, sum.MediaErrors != nil && *sum.MediaErrors > 0:
+		h.State, h.Smart.TestStatus = "critical", "failed"
+	case sum.Reallocated != nil && *sum.Reallocated > 0, h.TempC != nil && *h.TempC > 55:
+		h.State, h.Smart.TestStatus = "warning", "passed"
+		h.Smart.Passed = sum.Healthy != nil && *sum.Healthy
+	case sum.Healthy != nil && *sum.Healthy:
+		h.State, h.Smart.Passed, h.Smart.TestStatus = "healthy", true, "passed"
+	default:
+		h.Smart.TestStatus = "unknown"
+	}
+	return h
 }

@@ -54,12 +54,12 @@ Exposes nOS to the internet with SSL/TLS encryption.
 
 **Requirements:**
 - Domain name pointing to server
-- Ports 80/443 accessible (or DNS-01 challenge)
+- Ports 80/443 accessible (the DNS-01 challenge is not available yet)
 - Valid email for Let's Encrypt
 
 **Certificate modes:**
 - **HTTP-01**: Requires open ports 80/443
-- **DNS-01**: No ports required, needs DNS API access
+- **DNS-01**: not available yet (planned for 1.0)
 
 **Firewall rules:**
 ```
@@ -259,16 +259,11 @@ nas.example.com:443 {
 - Domain must resolve to server
 - Automatic renewal
 
-#### DNS-01 Challenge
-- No ports required
-- Supports wildcard certificates
-- Requires DNS provider API access
+#### DNS-01 Challenge (not available yet)
 
-Supported providers:
-- Cloudflare
-- Route53
-- DigitalOcean
-- Others via environment variables
+Certificates through a DNS provider's API (Cloudflare, Route53), with no open
+ports and for wildcard names, are planned for nOS 1.0; nOS answers that the
+DNS challenge is unsupported until then.
 
 ### API Configuration
 
@@ -422,7 +417,7 @@ Automatic rollback prevents lockouts:
 
 If behind CGNAT (Carrier-Grade NAT):
 - HTTP-01 challenge won't work
-- Use DNS-01 challenge instead
+- Use WireGuard for remote access (DNS-01 certificates are not available yet)
 - Consider IPv6 if available
 - WireGuard may need STUN/TURN
 

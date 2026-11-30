@@ -2,7 +2,7 @@ package monitor
 
 import (
 	"context"
-	"encoding/json"
+	"nos/backend/nosd/internal/disks"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -27,6 +27,15 @@ type Collector struct {
 	mu         sync.RWMutex
 	lastValues map[string]interface{}
 	cancel     context.CancelFunc
+	// smart reads one disk's SMART health (nosd sets it to read through
+	// nos-agent); nil skips SMART metrics.
+	smart func(ctx context.Context, device string) *disks.SmartSummary
+}
+
+// SetSmartSource sets how SMART health is read (through nos-agent: smartctl
+// needs root, and run as the nos user it never returned anything).
+func (c *Collector) SetSmartSource(f func(ctx context.Context, device string) *disks.SmartSummary) {
+	c.smart = f
 }
 
 // NewCollector creates a new metrics collector
@@ -300,58 +309,29 @@ func (c *Collector) collectDiskSMART(now time.Time) {
 
 		device := "/dev/" + fields[0]
 
-		// Run smartctl to get health and temperature
-		cmd := exec.Command("smartctl", "-H", "-A", "-j", device)
-		output, _ := cmd.Output()
-
-		var smartData struct {
-			SmartStatus struct {
-				Passed bool `json:"passed"`
-			} `json:"smart_status"`
-			Temperature struct {
-				Current int `json:"current"`
-			} `json:"temperature"`
-			AtaSmartAttributes struct {
-				Table []struct {
-					ID    int    `json:"id"`
-					Name  string `json:"name"`
-					Value int    `json:"value"`
-					Raw   struct {
-						Value int `json:"value"`
-					} `json:"raw"`
-				} `json:"table"`
-			} `json:"ata_smart_attributes"`
+		if c.smart == nil {
+			return
 		}
-
-		if err := json.Unmarshal(output, &smartData); err == nil {
-			// Temperature
-			if smartData.Temperature.Current > 0 {
-				labels := map[string]string{"device": device}
-				_ = c.storage.Store(MetricTypeDiskTemp, now, float64(smartData.Temperature.Current), labels)
-			}
-
-			// SMART health
+		sum := c.smart(context.Background(), device)
+		if sum == nil {
+			continue
+		}
+		labels := map[string]string{"device": device}
+		if sum.TempCelsius != nil && *sum.TempCelsius > 0 {
+			_ = c.storage.Store(MetricTypeDiskTemp, now, float64(*sum.TempCelsius), labels)
+		}
+		if sum.Healthy != nil {
 			health := 0.0
-			if smartData.SmartStatus.Passed {
+			if *sum.Healthy {
 				health = 1.0
 			}
-			labels := map[string]string{"device": device}
 			_ = c.storage.Store(MetricTypeDiskSMART, now, health, labels)
-
-			// Specific attributes
-			for _, attr := range smartData.AtaSmartAttributes.Table {
-				switch attr.ID {
-				case 5: // Reallocated sectors
-					labels := map[string]string{"device": device, "attr": "reallocated"}
-					_ = c.storage.Store(MetricTypeDiskSMART, now, float64(attr.Raw.Value), labels)
-				case 197: // Current pending sectors
-					labels := map[string]string{"device": device, "attr": "pending"}
-					_ = c.storage.Store(MetricTypeDiskSMART, now, float64(attr.Raw.Value), labels)
-				case 198: // Uncorrectable sectors
-					labels := map[string]string{"device": device, "attr": "uncorrectable"}
-					_ = c.storage.Store(MetricTypeDiskSMART, now, float64(attr.Raw.Value), labels)
-				}
-			}
+		}
+		if sum.Reallocated != nil {
+			_ = c.storage.Store(MetricTypeDiskSMART, now, float64(*sum.Reallocated), map[string]string{"device": device, "attr": "reallocated"})
+		}
+		if sum.MediaErrors != nil {
+			_ = c.storage.Store(MetricTypeDiskSMART, now, float64(*sum.MediaErrors), map[string]string{"device": device, "attr": "media_errors"})
 		}
 	}
 }
