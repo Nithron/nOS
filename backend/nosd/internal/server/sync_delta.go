@@ -3,8 +3,9 @@ package server
 // POST /api/v1/sync/files/{share_id}/delta: a sync client uploads only what
 // changed in a file. The body lists operations that rebuild the new file
 // from the current one: copy a range of the current file, or new bytes.
-// nosd writes the result next to the file, checks its SHA-256 against the
-// client's, and only then replaces the file (atomically). (Clients always
+// nosd rebuilds the result next to the file, checks its SHA-256 against the
+// client's, and only then writes it into the file (which keeps its owner and
+// ACLs). (Clients always
 // uploaded whole files: the server had no way to take a delta.)
 
 import (
@@ -82,6 +83,12 @@ func (h *SyncHandler) UploadDelta(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errDeltaMismatch):
 		httpx.WriteTypedError(w, http.StatusConflict, "sync.delta_mismatch", "The rebuilt file doesn't match: the file changed on the server; upload the whole file", 0)
 		return
+	case errors.Is(err, errDeltaTooLarge):
+		httpx.WriteTypedError(w, http.StatusRequestEntityTooLarge, "sync.delta_too_large", "The result would be bigger than the current file plus the new data; upload the whole file", 0)
+		return
+	case errors.Is(err, os.ErrPermission):
+		httpx.WriteTypedError(w, http.StatusForbidden, "sync.file_not_writable", "nOS may not write this file (its permissions)", 0)
+		return
 	case errors.Is(err, os.ErrNotExist):
 		httpx.WriteTypedError(w, http.StatusNotFound, "sync.no_base", "There is no current file to apply a delta to", 0)
 		return
@@ -93,18 +100,29 @@ func (h *SyncHandler) UploadDelta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"path": req.Path, "size": size, "sha256": req.SHA256})
 }
 
-var errDeltaMismatch = errors.New("the rebuilt file's hash doesn't match")
+var (
+	errDeltaMismatch = errors.New("the rebuilt file's hash doesn't match")
+	errDeltaTooLarge = errors.New("the result would be bigger than the current file plus the new data")
+)
 
 // applyDelta rebuilds target from its current content and ops into a
-// temporary file in the same folder, checks the hash, and renames it over
-// target. On any error target is unchanged.
+// temporary file in the same folder and checks its hash; only then does it
+// write the result into target itself. On any error before that, target is
+// unchanged.
+//
+// The result goes into the file, not a new file renamed over it: the file
+// keeps its inode, so its owner, group and POSIX ACLs, which nosd (running
+// as nos, without CAP_CHOWN) could not set on a new file (pre-v1 #36: an
+// SMB user's file became nos:nos and lost its ACL entries). WebDAV uploads
+// write in place the same way. The one descriptor reads the current content
+// and takes the result, so the path is opened once.
 func applyDelta(target string, ops []DeltaOp, want []byte) (int64, error) {
-	base, err := os.Open(target)
+	file, err := os.OpenFile(target, os.O_RDWR, 0)
 	if err != nil {
 		return 0, err
 	}
-	defer base.Close()
-	info, err := base.Stat()
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return 0, err
 	}
@@ -115,47 +133,70 @@ func applyDelta(target string, ops []DeltaOp, want []byte) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer os.Remove(tmp.Name()) // no-op after the rename
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	written, err := rebuild(tmp, file, info.Size(), ops, want)
+	if err != nil {
+		return 0, err
+	}
+	return written, overwrite(file, tmp, written)
+}
+
+// rebuild writes ops' result to out and checks it hashes to want. The result
+// may be at most the current file's size plus the new data the ops carry:
+// copies of the same range could otherwise fill the disk from a small
+// request (pre-v1 #36); a client with such a file uploads it whole.
+func rebuild(out io.Writer, base io.ReaderAt, baseSize int64, ops []DeltaOp, want []byte) (int64, error) {
+	limit := baseSize
+	for _, op := range ops {
+		limit += int64(len(op.Data))
+	}
 	h := sha256.New()
-	out := io.MultiWriter(tmp, h)
+	w := io.MultiWriter(out, h)
 	var written int64
 	for i, op := range ops {
+		var n int64
+		var err error
 		switch {
 		case op.Data != nil && op.Size == 0 && op.Offset == 0:
-			n, err := out.Write(op.Data)
-			written += int64(n)
-			if err != nil {
-				tmp.Close()
-				return 0, err
+			var m int
+			m, err = w.Write(op.Data)
+			n = int64(m)
+		case op.Data == nil && op.Size > 0 && op.Offset >= 0 && op.Offset+op.Size <= baseSize:
+			if written+op.Size > limit {
+				return 0, errDeltaTooLarge
 			}
-		case op.Data == nil && op.Size > 0 && op.Offset >= 0 && op.Offset+op.Size <= info.Size():
-			n, err := io.Copy(out, io.NewSectionReader(base, op.Offset, op.Size))
-			written += n
-			if err != nil {
-				tmp.Close()
-				return 0, err
-			}
+			n, err = io.Copy(w, io.NewSectionReader(base, op.Offset, op.Size))
 		default:
-			tmp.Close()
-			return 0, fmt.Errorf("operation %d: a copy within the current file (%d bytes) or data", i, info.Size())
+			return 0, fmt.Errorf("operation %d: a copy within the current file (%d bytes) or data", i, baseSize)
+		}
+		written += n
+		if err != nil {
+			return 0, err
 		}
 	}
 	if !bytesEqual(h.Sum(nil), want) {
-		tmp.Close()
 		return 0, errDeltaMismatch
 	}
-	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
-		tmp.Close()
-		return 0, err
+	return written, nil
+}
+
+// overwrite puts src's first size bytes into dst from the start and cuts dst
+// to that size. On btrfs the copy shares src's blocks (copy_file_range).
+func overwrite(dst, src *os.File, size int64) error {
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return 0, err
+	if _, err := dst.Seek(0, io.SeekStart); err != nil {
+		return err
 	}
-	if err := tmp.Close(); err != nil {
-		return 0, err
+	if _, err := io.Copy(dst, io.LimitReader(src, size)); err != nil {
+		return err
 	}
-	return written, os.Rename(tmp.Name(), target)
+	if err := dst.Truncate(size); err != nil {
+		return err
+	}
+	return dst.Sync()
 }
 
 func bytesEqual(a, b []byte) bool {
