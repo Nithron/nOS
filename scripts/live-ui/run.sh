@@ -16,6 +16,7 @@
 #   ONLY=storage scripts/live-ui/run.sh only the storage pass
 #   ONLY=apps scripts/live-ui/run.sh    only the apps pass
 #   ONLY=tokens scripts/live-ui/run.sh  only the API tokens pass
+#   scripts/live-ui/config-roundtrip.sh settings export, then import on a fresh install
 #
 # Needs docker (privileged containers, for the loop-device Btrfs pool and the
 # container's own Docker engine), Go and Node. The report lands in tests/e2e/ui/live-report.json.
@@ -98,6 +99,12 @@ if [ -z "$ONLY" ] || [ "$ONLY" = tokens ]; then
 	log "API tokens end to end"
 	bash "$ROOT/scripts/live-ui/tokens-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
 fi
+case "$ONLY" in
+config-export | config-import)
+	log "settings ${ONLY#config-}"
+	bash "$ROOT/scripts/live-ui/config-e2e.sh" "${ONLY#config-}" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
+	;;
+esac
 [ -n "$ONLY" ] && exit "$status"
 
 log "serving the UI on http://127.0.0.1:$UI_PORT"

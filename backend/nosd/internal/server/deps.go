@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 
 	"nos/backend/nosd/internal/apitokens"
@@ -30,9 +31,11 @@ import (
 // routeDeps holds what the route files share. It is built once per router.
 // A nil service means it failed to start; its routes answer 503.
 type routeDeps struct {
-	cfg           config.Config
-	users         *userstore.Store
-	tokens        *apitokens.Store
+	cfg    config.Config
+	users  *userstore.Store
+	tokens *apitokens.Store
+	// mux is the router, for export and import to call the API (config_export.go).
+	mux           *chi.Mux
 	agentClient   *agentclient.Client
 	smart         *smartCache
 	sharesStore   *shares.Store

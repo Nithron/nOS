@@ -18,6 +18,7 @@ func (d *routeDeps) registerProtected(r chi.Router) {
 		// Two-factor enrollment (setup wizard) and settings: one implementation
 		// on the user store, see auth_2fa.go.
 		d.registerAPITokens(pr)
+		d.registerConfig(pr)
 
 		tf := twoFactor{cfg: cfg, users: users}
 		tf.registerTOTPRoutes(pr)

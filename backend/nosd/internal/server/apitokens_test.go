@@ -113,7 +113,7 @@ func TestOnlyAdminsMakeTokens(t *testing.T) {
 // over the box are never open to one.
 func TestTokenScopeOfEveryRoute(t *testing.T) {
 	e := newLoginEnv(t, false)
-	never := []string{"/api/v1/auth", "/api/v1/users", "/api/v1/groups", "/api/v1/tokens", "/api/v1/setup", "/api/v1/net", "/api/v1/network", "/api/v1/updates", "/api/v1/recovery", "/api/v1/support", "/api/v1/sync", "/api/v1/system/hostname", "/api/v1/system/ntp", "/api/v1/system/timezone", "/api/v1/telemetry", "/api/v1/settings", "/api/v1/policy", "/dav"}
+	never := []string{"/api/v1/auth", "/api/v1/users", "/api/v1/groups", "/api/v1/tokens", "/api/v1/setup", "/api/v1/net", "/api/v1/network", "/api/v1/updates", "/api/v1/recovery", "/api/v1/support", "/api/v1/sync", "/api/v1/system/hostname", "/api/v1/system/ntp", "/api/v1/system/timezone", "/api/v1/system/export", "/api/v1/system/import", "/api/v1/telemetry", "/api/v1/settings", "/api/v1/policy", "/dav"}
 	open := 0
 	_ = chi.Walk(e.r.(*chi.Mux), func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		path = strings.ReplaceAll(path, "/*/", "/")

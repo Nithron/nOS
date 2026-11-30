@@ -38,6 +38,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
+| D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 
 ---
 
@@ -765,7 +766,35 @@ Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
 CI + clients · high · **open** · feature F-6.
 
 ### 21. Audit log, quotas and data export
-Backend + web · high · **open** · features F-7, F-8, F-9.
+Backend + web · high · **in progress**: F-7 in #51 (D-10), F-8 in #52 (D-11), F-9 built (branch `revision/issue-21-export`, D-12) · features F-7, F-8, F-9.
+**Fix, F-9:**
+- **Export:** `GET /api/v1/system/export` builds a `nos-config` version 1
+  file from each section's own API: users (name and roles), groups, shares
+  (no id, path or dates), schedules, hostname, time zone, NTP, policy,
+  appearance, and apps (their parameters already without secrets).
+- **Import:** `POST /api/v1/system/import`, with `dry_run=1` for a preview,
+  replays the API as the importing admin, through the router with their
+  cookies and CSRF token: users, groups, shares, schedules, system, policy,
+  appearance, apps. An existing group or share is updated; an existing user
+  is left alone; a new user gets a random password, returned once.
+- Settings → Export and import (export, a preview of the import, then the
+  import with the one-time passwords).
+- `docs/admin/export-import.md`.
+**After, F-9:**
+- The done-when, live (`scripts/live-ui/config-roundtrip.sh`): settings made
+  on one install (a user, a group, a share, the policy) are exported. The
+  container is removed, a fresh one is set up, and the dry run changes
+  nothing. The import passes: the user signs in with the one-time password,
+  the share's folder exists, and the users, groups, shares, policy and
+  appearance exported from the new install are those of the file. No
+  password is in the file.
+- In the container only, the schedules fail: it has no systemd, so
+  `systemd-analyze` isn't there. The agent's message now says so; a real
+  install has it.
+- The router round-trip test: export, delete, import, export again, the same;
+  the dry run changes nothing; the one-time password works; a user can't
+  export; a token can't reach it. All nosd and web tests pass, and lint and
+  the path check are clean.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
 CI · high · **open**
@@ -1211,7 +1240,7 @@ they aren't), set and shown in the share dialog; usage reported; enforcement
 tested in the storage E2E (write past the limit fails). Note qgroup performance
 cost on large pools: enable per pool, documented.
 
-### F-9. Data export
+### F-9. Data export (built: issue 21; metrics export is the monitor's CSV, still to do)
 **Plan:** export of settings (users without password hashes, shares, groups,
 apps and their params minus secrets, schedules, network) as a versioned JSON
 file, and import on a new install; metrics and audit log as CSV/JSON. **Done

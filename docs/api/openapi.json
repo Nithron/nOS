@@ -3686,6 +3686,19 @@
         ]
       }
     },
+    "/api/v1/system/export": {
+      "get": {
+        "operationId": "getSystemExport",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/system/hostname": {
       "get": {
         "operationId": "getSystemHostname",
@@ -3700,6 +3713,19 @@
       },
       "post": {
         "operationId": "postSystemHostname",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/import": {
+      "post": {
+        "operationId": "postSystemImport",
         "responses": {
           "default": {
             "description": "See docs/api/versioning-and-errors.md for the error format."
