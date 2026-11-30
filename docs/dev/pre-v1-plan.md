@@ -1184,6 +1184,13 @@ described above.
 
 ### Found while fixing
 
+122. **The sync watcher could panic when stopped** (`watcher.go`: a
+     debounce timer firing after `Stop` sent on the closed events channel;
+     "panic: send on closed channel" in CI, on unrelated PRs). **Fixed**:
+     `Stop` stops the pending timers and marks the watcher closed under the
+     timers' lock; a late timer or event is dropped. Before: the new test
+     (50 stops with pending events) panics. After: it passes, with the race
+     detector.
 119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
      `pkg/backup/restore.go`: every path starts with "/", so the services
      for "/" were always added; the agent stopped itself in the middle of
