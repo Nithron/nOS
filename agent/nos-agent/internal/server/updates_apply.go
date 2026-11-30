@@ -137,8 +137,6 @@ func parseShow(out string) map[string]string {
 	return props
 }
 
-func readUpdateUnit() UpdateUnitStatus { return readUnit(updateUnit) }
-
 // readUnit reads a transient unit's state (see unitStatus); tests replace it.
 var readUnit = func(unit string) UpdateUnitStatus {
 	out, _ := exec.Command("systemctl", "show", unit,
