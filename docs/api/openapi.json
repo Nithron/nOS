@@ -1650,19 +1650,6 @@
         ]
       }
     },
-    "/api/v1/monitoring/system": {
-      "get": {
-        "operationId": "getMonitoringSystem",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "monitoring"
-        ]
-      }
-    },
     "/api/v1/net/firewall/apply": {
       "post": {
         "operationId": "postNetFirewallApply",

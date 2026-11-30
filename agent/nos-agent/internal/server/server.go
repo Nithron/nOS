@@ -108,7 +108,6 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/updates/health", handleUpdatesHealth)
 	mux.HandleFunc("/v1/updates/channel", handleUpdatesChannel)
 	mux.HandleFunc("/v1/pools/options", handlePoolOptions)
-	mux.HandleFunc("/v1/storage/lsblk", handleStorageLsblk)
 	mux.HandleFunc("/v1/smart", handleSmartSummary)
 	mux.HandleFunc("/v1/smart/test", handleSmartTest)
 	// Prometheus metrics on the same unix socket

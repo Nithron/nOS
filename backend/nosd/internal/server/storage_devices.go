@@ -3,10 +3,14 @@ package server
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
-	"nos/backend/nosd/internal/storage/blk"
+	"nos/backend/nosd/internal/disks"
 )
+
+// minCandidateBytes is the smallest disk offered for a new pool.
+const minCandidateBytes = 8 << 30
 
 type deviceDTO struct {
 	Name        string   `json:"name"`
@@ -21,28 +25,41 @@ type deviceDTO struct {
 	Warnings    []string `json:"warnings"`
 }
 
+// candidateDevices are the whole, fixed disks of at least 8 GiB, flagged
+// when they already hold a filesystem.
+func candidateDevices(list []disks.Disk) []deviceDTO {
+	out := []deviceDTO{}
+	for _, d := range list {
+		if d.Type != "disk" || (d.Removable != nil && *d.Removable) || d.SizeBytes < minCandidateBytes {
+			continue
+		}
+		path := d.Path
+		if path == "" {
+			path = "/dev/" + d.Name
+		}
+		dto := deviceDTO{
+			Name: d.Name, Path: path, Size: uint64(d.SizeBytes), Model: d.Model, Serial: d.Serial, Rota: d.Rota,
+			FsType: d.FSType, BtrfsMember: d.FSType == "btrfs", LUKS: strings.EqualFold(d.FSType, "crypto_LUKS"),
+			Warnings: []string{},
+		}
+		if d.FSType != "" {
+			dto.Warnings = append(dto.Warnings, "existing-filesystem")
+		}
+		out = append(out, dto)
+	}
+	return out
+}
+
+// handleListDevices lists the disks a pool can be made of. (It read lsblk
+// through its own parser, asking for -O with -o, which lsblk refuses, and
+// checked btrfs membership with a command that needs root.)
 func handleListDevices(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	ds, err := blk.ListCandidates(ctx)
+	list, err := disks.Collect(ctx)
 	if err != nil {
 		writeJSON(w, map[string]any{"devices": []any{}, "error": err.Error()})
 		return
 	}
-	out := make([]deviceDTO, 0, len(ds))
-	for _, d := range ds {
-		out = append(out, deviceDTO{
-			Name:        d.Name,
-			Path:        d.Path,
-			Size:        d.SizeBytes,
-			Model:       d.Model,
-			Serial:      d.Serial,
-			Rota:        d.Rota,
-			FsType:      d.FSType,
-			BtrfsMember: d.BtrfsMember,
-			LUKS:        d.LUKS,
-			Warnings:    d.Warnings,
-		})
-	}
-	writeJSON(w, map[string]any{"devices": out})
+	writeJSON(w, map[string]any{"devices": candidateDevices(list)})
 }
