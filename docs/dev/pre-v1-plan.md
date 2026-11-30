@@ -38,7 +38,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
-| D-9 | 2026-11-30 | **Mobile sync model (F-4, F-5):** no two-way mirroring of folders on phones. Two features instead. **Pinned files:** you pin a file or a folder, and the app keeps a copy in its own storage. A background job checks the pins and downloads server changes. A pinned file changed on the phone (opened for editing in another app through the app's file provider) is uploaded. When both sides changed, the server copy is kept, the phone's copy is uploaded as a conflict copy, and the conflict is shown. **Camera upload:** new photos and videos go to a chosen share and folder (`<folder>/YYYY/MM/`), on Wi-Fi only by default, never deleting from the phone. The decisions are one pure function (`Decide` in sync-core, ported to the app as `decide.ts`) checked against one shared vector file. Background work is a WorkManager job (Android) or BGTaskScheduler (iOS) that runs the same TypeScript as a headless task; transfers go through the pinned-key HTTP client. | Claude, on Thiago's "use your best judgment" | Android's storage rules (scoped storage, no lasting access to arbitrary folders) and iOS's sandbox make a mirrored folder fragile and surprising. Pinned files and camera upload are what people use a phone sync app for. One decision function with shared vectors keeps the desktop and phone from disagreeing about a conflict. |
+| D-9 | 2026-11-30 | **Mobile sync model (F-4, F-5):** no two-way mirroring of folders on phones. Two features instead. **Pinned files:** you pin a file or a folder, and the app keeps a copy in its own storage. A background job checks the pins and downloads server changes. A pinned file changed on the phone (opened for editing in another app through the app's file provider) is uploaded. When both sides changed, the server copy is kept, the phone's copy is uploaded as a conflict copy, and the conflict is shown. **Camera upload:** new photos and videos go to a chosen share and folder (`<folder>/YYYY/MM/`), on Wi-Fi only by default, never deleting from the phone. The decisions are one pure function (`Decide` in sync-core), ported to Kotlin and Swift and checked against one shared vector file. Background work is native: a WorkManager job on Android, BGTaskScheduler on iOS. A headless JavaScript task started from WorkManager runs into Android's limits on starting services from the background. The JavaScript only manages pins and settings through a native module. Transfers go through the pinned-key HTTP client, and the device token is kept in encrypted native storage so the job can use it. | Claude, on Thiago's "use your best judgment" | Android's storage rules (scoped storage, no lasting access to arbitrary folders) and iOS's sandbox make a mirrored folder fragile and surprising. Pinned files and camera upload are what people use a phone sync app for. One decision function with shared vectors keeps the desktop and phone from disagreeing about a conflict. |
 
 ---
 
@@ -1181,6 +1181,36 @@ two-way folder mirroring, which Android storage rules make fragile; reuse the
 engine logic (port of the decision rules, tested with the same vectors as
 sync-core); WorkManager background jobs; conflict view (with 82). **Done when:**
 pinned files and camera upload work in an instrumented test on an emulator.
+
+**UI direction (from the nithron-site session, 2026-11-30, per D-6; Thiago
+sees captures on the status page before the screens merge):**
+- **"On this phone":** a section of Files, not a fifth tab. A two-way switch
+  "All files" / "On this phone" at the top of Files (label with the
+  device-phone icon), and "Sync now" (the sync icon) in the second view's
+  header.
+- **Per-file state:** a mark and a word, no pill in rows.
+  - "Downloaded" is plain ink-2 text, with no mark and no green.
+  - Downloading 40% and "Changed here, uploading" use the running mark plus
+    words, with the percentage in mono tabular figures.
+  - Conflict uses the warning mark plus "Conflict", and the row opens it in
+    Conflicts.
+  - Failed uses the failed mark, words and "Try again".
+  - Size is mono, tabular and right-aligned.
+- **Icons:** the set has no pin or camera icon, so those controls are words
+  only.
+  - "Keep on this phone" is a switch with "On"/"Off" in words.
+  - The Camera upload heading has no icon.
+  - Nothing is self-drawn. Pin and camera upload are requested for icon
+    round 3.
+- **Avoid:**
+  - Unpin must never look like delete: no trash icon, no red. Use "Remove
+    from this phone" and say the file stays on the NAS.
+  - No pictures in rows, dialogs, toasts or forms.
+  - Never a spinner without words.
+  - Camera upload says what happens on mobile data with "Wi-Fi only" (it
+    waits for Wi-Fi). The last upload is shown as a local date and time,
+    and the count in words ("312 photos uploaded").
+  - Copy: no "we", short sentences, no exclamation marks.
 
 ### F-5. iOS app
 **Now:** none. **Plan:** generate the iOS project for the existing React
