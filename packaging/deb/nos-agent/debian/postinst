@@ -11,5 +11,10 @@ case "$1" in
         systemctl restart nos-agent.service || true
         systemctl start nos-firewall.service || true
         ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        # The new package failed to unpack, or a removal failed: the agent
+        # runs again, as nosd rolls updates back through it (pre-v1 #50).
+        systemctl start nos-agent.service || true
+        ;;
 esac
 exit 0
