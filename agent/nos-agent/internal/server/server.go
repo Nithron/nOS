@@ -69,6 +69,8 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/btrfs/balance/status", handleBtrfsBalanceStatus)
 	mux.HandleFunc("/v1/btrfs/replace/status", handleBtrfsReplaceStatus)
 	mux.HandleFunc("/v1/service/reload", handleServiceReload)
+	mux.HandleFunc("/v1/service/restart", handleServiceRestart)
+	mux.HandleFunc("/v1/journal", handleJournal)
 	mux.HandleFunc("/v1/apps/op", handleAppOp)
 	mux.HandleFunc("/v1/firewall/apply", handleFirewallApply)
 	mux.HandleFunc("/v1/firewall/ruleset", handleFirewallRuleset)

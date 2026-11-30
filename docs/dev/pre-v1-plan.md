@@ -1313,6 +1313,28 @@ described above.
     empty. Through the agent, admin-only, unit allowlist. Reported, medium.
 28. **Service restart** runs `systemctl restart` as `nos` (fails). Through the
     agent with a unit allowlist. Reported, medium.
+    **27 and 28 fixed** (branch `revision/issue-27-services`).
+    - **Before:**
+      - `GET /health/services/{s}/logs` ran journalctl as `nos`, which reads
+        no system journal, so the logs were empty or an error. Any
+        signed-in user could call it. The services summary (also open to
+        everyone) embedded ten such lines per service.
+      - The support bundle's journals came out empty the same way.
+      - `POST /health/services/{s}/restart` ran `systemctl restart` as
+        `nos`, which can't restart anything.
+    - **Fix:** two agent endpoints, each with its own allowlist.
+      - `/v1/journal` covers nOS's services, Samba, NFS, Caddy, Avahi,
+        Docker, the firewall, WireGuard and `nos-app@<id>`, at most 2000
+        lines.
+      - `/v1/service/restart` covers Caddy, Samba, NFS, Avahi, Docker and
+        WireGuard, never nosd or the agent.
+      - nosd's two routes and the support bundle go through them, and the
+        logs route is admin-only. An agent refusal answers 403.
+      - The summary no longer carries logs; nothing used them.
+    - **After:** agent tests cover the allowed units, the capped lines and
+      the refused names (path tricks included). The nosd test covers both
+      calls reaching the agent, a refusal as 403, and a user refused the
+      logs.
 29. **Event log** written to `/etc/nos/events.jsonl`, read from
     `/var/lib/nos/events.jsonl`; `/monitoring/events` returns invented events.
     One path, no invented events. Reported, medium.

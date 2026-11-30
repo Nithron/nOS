@@ -1,8 +1,7 @@
 package server
 
 import (
-	"bufio"
-	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"nos/backend/nosd/internal/config"
+	"nos/backend/nosd/pkg/agentclient"
 	"nos/backend/nosd/pkg/httpx"
 
 	"github.com/go-chi/chi/v5"
@@ -114,110 +114,52 @@ func handleServiceHealth(cfg config.Config) http.HandlerFunc {
 
 // handleServiceLogs returns recent logs for a service
 func handleServiceLogs(cfg config.Config) http.HandlerFunc {
+	agent := agentclient.New(cfg.AgentSocket())
 	return func(w http.ResponseWriter, r *http.Request) {
-		serviceName := chi.URLParam(r, "service")
-		if serviceName == "" {
-			httpx.WriteTypedError(w, http.StatusBadRequest, "service.required", "Service name is required", 0)
-			return
-		}
-
-		// Validate service name (security)
-		isValid := false
-		for _, allowed := range criticalServices {
-			if serviceName == allowed {
-				isValid = true
-				break
-			}
-		}
-
-		// Also allow checking any systemd service if it starts with "nos-"
-		if !isValid && strings.HasPrefix(serviceName, "nos-") {
-			isValid = true
-		}
-
-		if !isValid {
-			httpx.WriteTypedError(w, http.StatusForbidden, "service.not_allowed", "Service logs not allowed for this service", 0)
-			return
-		}
-
-		// Get lines parameter (default 100)
+		service := chi.URLParam(r, "service")
 		lines := 100
-		if l := r.URL.Query().Get("lines"); l != "" {
-			if parsed, err := strconv.Atoi(l); err == nil && parsed > 0 && parsed <= 5000 {
-				lines = parsed
-			}
+		if l, err := strconv.Atoi(r.URL.Query().Get("lines")); err == nil && l > 0 {
+			lines = l
 		}
-
-		// Get follow parameter
-		follow := r.URL.Query().Get("follow") == "true"
-
-		logs := getServiceLogs(serviceName, lines, follow)
-		writeJSON(w, map[string]any{
-			"service": serviceName,
-			"lines":   lines,
-			"logs":    logs,
-		})
+		// nosd can't read the system journal: the agent reads it, for the
+		// units it allows, at most 2000 lines (pre-v1 #27).
+		var out struct {
+			Lines []string `json:"lines"`
+		}
+		if err := agent.PostJSON(r.Context(), "/v1/journal", map[string]any{"unit": service, "lines": lines}, &out); err != nil {
+			writeAgentServiceError(w, err, "service.logs_failed", "Couldn't read the service's log")
+			return
+		}
+		writeJSON(w, map[string]any{"service": service, "lines": len(out.Lines), "logs": out.Lines})
 	}
+}
+
+// writeAgentServiceError answers an agent refusal (an unknown or a forbidden
+// unit) as 403, anything else as 502.
+func writeAgentServiceError(w http.ResponseWriter, err error, code, msg string) {
+	var ae *agentclient.HTTPError
+	if errors.As(err, &ae) && ae.Status == http.StatusBadRequest {
+		httpx.WriteTypedError(w, http.StatusForbidden, "service.not_allowed", agentErrorMessage(err), 0)
+		return
+	}
+	httpx.WriteTypedError(w, http.StatusBadGateway, code, msg+": "+err.Error(), 0)
 }
 
 // handleServiceRestart restarts a service
 func handleServiceRestart(cfg config.Config) http.HandlerFunc {
+	agent := agentclient.New(cfg.AgentSocket())
 	return func(w http.ResponseWriter, r *http.Request) {
-		serviceName := chi.URLParam(r, "service")
-		if serviceName == "" {
-			httpx.WriteTypedError(w, http.StatusBadRequest, "service.required", "Service name is required", 0)
+		service := chi.URLParam(r, "service")
+		// nosd can't restart a service: the agent does, for the units it
+		// allows, never nosd or itself (pre-v1 #28).
+		if err := agent.PostJSON(r.Context(), "/v1/service/restart", map[string]any{"unit": service}, nil); err != nil {
+			writeAgentServiceError(w, err, "service.restart_failed", "Couldn't restart the service")
 			return
 		}
-
-		// Validate service name (security)
-		isValid := false
-		for _, allowed := range criticalServices {
-			if serviceName == allowed {
-				isValid = true
-				break
-			}
-		}
-
-		// Also allow restarting any systemd service if it starts with "nos-"
-		if !isValid && strings.HasPrefix(serviceName, "nos-") {
-			isValid = true
-		}
-
-		if !isValid {
-			httpx.WriteTypedError(w, http.StatusForbidden, "service.not_allowed", "Service restart not allowed for this service", 0)
-			return
-		}
-
-		// Don't allow restarting nosd itself (would kill the API)
-		if serviceName == "nosd" {
-			httpx.WriteTypedError(w, http.StatusForbidden, "service.self_restart", "Cannot restart nosd through API", 0)
-			return
-		}
-
-		if runtime.GOOS == "linux" {
-			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-			defer cancel()
-
-			cmd := exec.CommandContext(ctx, "systemctl", "restart", serviceName)
-			if output, err := cmd.CombinedOutput(); err != nil {
-				httpx.WriteTypedError(w, http.StatusInternalServerError, "service.restart_failed",
-					fmt.Sprintf("Failed to restart service: %s", string(output)), 0)
-				return
-			}
-
-			// Wait a moment for service to start
-			time.Sleep(2 * time.Second)
-
-			// Check new status
-			newStatus := getServiceHealth(serviceName)
-			writeJSON(w, map[string]any{
-				"message": fmt.Sprintf("Service %s restarted successfully", serviceName),
-				"status":  newStatus,
-			})
-		} else {
-			httpx.WriteTypedError(w, http.StatusNotImplemented, "service.restart_unsupported",
-				"Service restart not supported on this platform", 0)
-		}
+		writeJSON(w, map[string]any{
+			"message": fmt.Sprintf("Service %s restarted", service),
+			"status":  getServiceHealth(service),
+		})
 	}
 }
 
@@ -301,9 +243,6 @@ func getServiceHealth(serviceName string) ServiceHealth {
 			}
 		}
 
-		// Get recent logs (last 10 lines)
-		service.Logs = getServiceLogs(serviceName, 10, false)
-
 	} else {
 		// Fallback for non-Linux systems
 		service.Status = "unknown"
@@ -311,37 +250,6 @@ func getServiceHealth(serviceName string) ServiceHealth {
 	}
 
 	return service
-}
-
-// getServiceLogs retrieves recent logs for a service
-func getServiceLogs(serviceName string, lines int, follow bool) []string {
-	logs := []string{}
-
-	if runtime.GOOS == "linux" {
-		args := []string{"-u", serviceName, "-n", strconv.Itoa(lines), "--no-pager"}
-
-		// Add output format
-		args = append(args, "-o", "short-iso")
-
-		// Note: follow mode would need special handling with streaming
-		// For now, just get static logs
-
-		if output, err := exec.Command("journalctl", args...).Output(); err == nil {
-			scanner := bufio.NewScanner(strings.NewReader(string(output)))
-			for scanner.Scan() {
-				line := scanner.Text()
-				if line != "" && !strings.HasPrefix(line, "-- ") {
-					logs = append(logs, line)
-				}
-			}
-		} else {
-			logs = append(logs, fmt.Sprintf("Failed to retrieve logs: %v", err))
-		}
-	} else {
-		logs = append(logs, "Log retrieval not available on this platform")
-	}
-
-	return logs
 }
 
 // parseSystemdTimestamp parses systemd timestamp format
