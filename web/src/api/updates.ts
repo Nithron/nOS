@@ -43,22 +43,23 @@ export const updatesApi = {
   deleteSnapshot: (id: string) =>
     http.del<{ status: string; snapshot_id: string }>(`/v1/updates/snapshots/${id}`),
 
-  // Progress streaming (Server-Sent Events)
+  // Progress streaming (Server-Sent Events). nosd restarts at the end of an
+  // update or a rollback, so the stream drops then: EventSource reconnects by
+  // itself, and each (re)connect reads the progress once, so a state reached
+  // while it was down (success, rolled back) isn't missed. It used to close
+  // on the first error, and the page stayed "busy" until reloaded.
   streamProgress: (onProgress: (progress: UpdateProgress) => void) => {
     const eventSource = http.updates.streamProgress()
 
+    eventSource.onopen = () => {
+      updatesApi.getProgress().then((p) => p && onProgress(p)).catch(() => {})
+    }
     eventSource.onmessage = (event) => {
       try {
-        const progress = JSON.parse(event.data)
-        onProgress(progress)
-      } catch (error) {
-        console.error('Failed to parse progress event:', error)
+        onProgress(JSON.parse(event.data))
+      } catch {
+        // a malformed event: the next one or the reconnect read follows
       }
-    }
-
-    eventSource.onerror = (error) => {
-      console.error('Progress stream error:', error)
-      eventSource.close()
     }
 
     return eventSource

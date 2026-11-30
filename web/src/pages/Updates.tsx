@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { formatDate, formatDateTime, formatTime } from '@/lib/datetime'
 import { confirmAction } from '@/components/ui/confirm'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -53,7 +53,8 @@ export default function Updates() {
   const queryClient = useQueryClient()
   const [selectedChannel, setSelectedChannel] = useState<UpdateChannel>('stable')
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null)
-  const [eventSource, setEventSource] = useState<EventSource | null>(null)
+  // The progress stream, closed on completion and when the page goes away.
+  const streamRef = useRef<EventSource | null>(null)
   const [showSnapshots, setShowSnapshots] = useState(false)
   const busy = updateProgress !== null && runningStates.includes(updateProgress.state)
 
@@ -153,9 +154,7 @@ export default function Updates() {
 
   // Start progress streaming
   const startProgressStream = () => {
-    if (eventSource) {
-      eventSource.close()
-    }
+    streamRef.current?.close()
 
     const source = updatesApi.streamProgress((progress) => {
       setUpdateProgress(progress)
@@ -167,7 +166,7 @@ export default function Updates() {
         progress.state === 'rolled_back'
       ) {
         source.close()
-        setEventSource(null)
+        streamRef.current = null
         queryClient.invalidateQueries({ queryKey: ['updates'] })
 
         if (progress.state === 'success') {
@@ -182,7 +181,7 @@ export default function Updates() {
       }
     })
 
-    setEventSource(source)
+    streamRef.current = source
   }
 
   // Check for ongoing update on mount
@@ -197,9 +196,8 @@ export default function Updates() {
     })
 
     return () => {
-      if (eventSource) {
-        eventSource.close()
-      }
+      streamRef.current?.close()
+      streamRef.current = null
     }
   }, [])
 

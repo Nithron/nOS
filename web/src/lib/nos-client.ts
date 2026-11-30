@@ -375,7 +375,8 @@ export const http = {
       if (options.tail) params.append('tail', options.tail.toString());
       if (options.timestamps) params.append('timestamps', 'true');
       if (options.container) params.append('container', options.container);
-      return openWS(`/v1/apps/${id}/logs?${params}`);
+      // nosd streams them as server-sent events (it never served a WebSocket).
+      return openSSE(`/v1/apps/${id}/logs?${params}`);
     },
   },
   

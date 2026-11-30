@@ -560,7 +560,7 @@ the Disk Health page (loop devices have no SMART: "unknown"). A run on real
 disks is on the hardware list (23).
 
 ### 14. Live app logs never stream; dashboard and Updates break after a stream error
-Web · high · reported · **open**
+Web · high · reported · **fixed** (branch `revision/issue-14-streams`)
 - `AppDetails.tsx:101-133` opens a WebSocket; nosd serves SSE
   (`apps_handler.go:306-325`); falls back to one fetch; leaves `console.log`.
 - `use-system-vitals.ts:138-153` falls back to polling with wrong field names
@@ -571,6 +571,22 @@ Web · high · reported · **open**
   cleanup closes the wrong (always null) stream.
 **Fix:** one SSE helper with reconnect and a polling fallback that uses the
 real shapes; tests with a mock server that drops the stream.
+**Before (2026-11-30):** confirmed in the code: `streamLogs` opened a WebSocket
+(nosd serves server-sent events), so live logs fell back to one fetch; the
+vitals fallback read `cpuPct`/`memUsed`/`uptime` from `/v1/health/system`,
+which sends `cpu`/`memory.used`/`uptimeSec`, and after any stream error it
+polled for good, after a probe that opened a second stream on every mount;
+`streamProgress` closed on the first error (nosd restarts at the end of an
+update or rollback), and the page's cleanup closed a state variable that was
+always null.
+**Fix:** app logs use an EventSource (a reconnect starts the list over, nosd's
+own "error" event is shown, connection errors are retried); the vitals hook
+always opens the stream, polls `/v1/health/system` every 5 s only while the
+stream is down, and maps each answer by its real fields; the update stream
+stays open across nosd's restart and reads the progress once on every
+(re)connect; the page closes it through a ref.
+**After:** the mapping test (both shapes); all web tests; type check and UI
+check clean; the live apps pass checks the log stream nosd serves (#36).
 
 ### 15. "End-to-end encryption" encrypts nothing
 Backend + web + docs · critical (false security claim) · reported · **open**
