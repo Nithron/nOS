@@ -110,6 +110,14 @@ func handleSupportBundle(cfg config.Config) http.HandlerFunc {
 		writeTarFileIfExists(tw, filepath.Join(cfg.EtcDir, "fstab"), "system/fstab")
 		writeTarFileIfExists(tw, filepath.Join(cfg.EtcDir, "crypttab"), "system/crypttab")
 
+		// The audit log (D-10): no secrets are written to it (no request
+		// bodies), so it goes as it is, chain and all, for checking.
+		if matches, _ := filepath.Glob(filepath.Join(filepath.Dir(cfg.SessionsPath), "audit", "audit*.jsonl")); len(matches) > 0 {
+			for _, p := range matches {
+				writeTarFileIfExists(tw, p, filepath.Join("audit", filepath.Base(p)))
+			}
+		}
+
 		// SMART snapshots
 		if matches, _ := filepath.Glob(filepath.Join("/var/lib/nos/health/smart", "*.json")); len(matches) > 0 {
 			for _, p := range matches {

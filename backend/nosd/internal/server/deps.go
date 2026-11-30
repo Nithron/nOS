@@ -11,6 +11,7 @@ import (
 
 	"nos/backend/nosd/internal/apitokens"
 	"nos/backend/nosd/internal/apps"
+	"nos/backend/nosd/internal/audit"
 	"nos/backend/nosd/internal/auth/session"
 	userstore "nos/backend/nosd/internal/auth/store"
 	"nos/backend/nosd/internal/config"
@@ -33,6 +34,7 @@ type routeDeps struct {
 	cfg           config.Config
 	users         *userstore.Store
 	tokens        *apitokens.Store
+	audit         *audit.Log
 	agentClient   *agentclient.Client
 	smart         *smartCache
 	sharesStore   *shares.Store
@@ -142,6 +144,7 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 		monitor: monitorHandler, monitorStart: monitorStart, backupStart: backupStart,
 		appsManager: appsManager,
 		tokens:      apitokens.New(filepath.Join(etcDir, "api-tokens.json")),
+		audit:       newAuditLog(cfg.SessionsPath),
 		rlStore:     rlStore, mgr: mgr, fb: fb,
 	}
 }
