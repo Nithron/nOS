@@ -176,3 +176,16 @@ func TestNetworkAPIIsForAdministrators(t *testing.T) {
 		t.Errorf("an administrator was refused: %d", res.Code)
 	}
 }
+
+// App logs can hold anything an app prints: administrators only.
+func TestAppLogsAreForAdministrators(t *testing.T) {
+	e := newLoginEnv(t, false)
+	admin, csrf := e.signIn(t)
+	if res := e.call(http.MethodPost, "/api/v1/users", `{"username":"bob","password":"Bob-Secret-1"}`, admin, csrf); res.Code != http.StatusCreated {
+		t.Fatalf("create bob: %d", res.Code)
+	}
+	bob, bobCSRF := e.signInAs(t, "bob", "Bob-Secret-1")
+	if res := e.call(http.MethodGet, "/api/v1/apps/whoami/logs", "", bob, bobCSRF); res.Code != http.StatusForbidden {
+		t.Fatalf("a user read app logs: %d", res.Code)
+	}
+}
