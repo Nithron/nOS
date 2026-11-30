@@ -31,10 +31,10 @@ func TestCSRF(t *testing.T) {
 		header string
 		want   int
 	}{
-		"no cookie":      {nil, good, 401},
-		"empty cookie":   {&empty, "", 401},
-		"missing header": {&good, "", 401},
-		"wrong header":   {&good, good + "x", 401},
+		"no cookie":      {nil, good, 403},
+		"empty cookie":   {&empty, "", 403},
+		"missing header": {&good, "", 403},
+		"wrong header":   {&good, good + "x", 403},
 		"matching":       {&good, good, 204},
 	} {
 		if got := try(tc.cookie, tc.header); got != tc.want {

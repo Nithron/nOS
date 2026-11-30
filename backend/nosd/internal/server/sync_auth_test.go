@@ -47,8 +47,8 @@ func TestSyncAPIAcceptsDeviceTokenAndSession(t *testing.T) {
 	}
 
 	// Registering a device needs the session and the CSRF token.
-	if rr := session(http.MethodPost, "/api/v1/sync/devices/register", `{"device_name":"laptop","device_type":"linux"}`, false); rr.Code != http.StatusUnauthorized {
-		t.Fatalf("register without CSRF: %d", rr.Code)
+	if rr := session(http.MethodPost, "/api/v1/sync/devices/register", `{"device_name":"laptop","device_type":"linux"}`, false); rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "auth.csrf") {
+		t.Fatalf("register without CSRF: %d %s", rr.Code, rr.Body.String())
 	}
 	rr := session(http.MethodPost, "/api/v1/sync/devices/register", `{"device_name":"laptop","device_type":"linux"}`, true)
 	if rr.Code != http.StatusOK && rr.Code != http.StatusCreated {
@@ -93,8 +93,8 @@ func TestSyncAPIAcceptsDeviceTokenAndSession(t *testing.T) {
 	if rr := session(http.MethodGet, "/api/v1/sync/devices", "", false); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), reg.DeviceID) {
 		t.Fatalf("session device list: %d %s", rr.Code, rr.Body.String())
 	}
-	if rr := session(http.MethodDelete, "/api/v1/sync/devices/"+reg.DeviceID, "", false); rr.Code != http.StatusUnauthorized {
-		t.Fatalf("session change without CSRF: %d", rr.Code)
+	if rr := session(http.MethodDelete, "/api/v1/sync/devices/"+reg.DeviceID, "", false); rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "auth.csrf") {
+		t.Fatalf("session change without CSRF: %d %s", rr.Code, rr.Body.String())
 	}
 	// Neither: 401.
 	anon := httptest.NewRecorder()

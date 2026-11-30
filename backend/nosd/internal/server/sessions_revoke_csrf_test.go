@@ -38,10 +38,12 @@ func TestSessionsRevokeNeedsCSRF(t *testing.T) {
 		e.r.ServeHTTP(res, req)
 		return res
 	}
-	if res := revoke(""); res.Code != http.StatusUnauthorized || !bytes.Contains(res.Body.Bytes(), []byte("auth.csrf")) {
+	// A CSRF failure is 403: the session is fine, so 401 would only make
+	// the web refresh and retry it (pre-v1 #39).
+	if res := revoke(""); res.Code != http.StatusForbidden || !bytes.Contains(res.Body.Bytes(), []byte("auth.csrf")) {
 		t.Fatalf("without the token: %d %s", res.Code, res.Body.String())
 	}
-	if res := revoke("not-the-token"); res.Code != http.StatusUnauthorized {
+	if res := revoke("not-the-token"); res.Code != http.StatusForbidden || !bytes.Contains(res.Body.Bytes(), []byte("auth.csrf.invalid")) {
 		t.Fatalf("with a wrong token: %d", res.Code)
 	}
 	if res := revoke(csrf); res.Code != http.StatusOK {

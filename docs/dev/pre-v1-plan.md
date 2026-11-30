@@ -1500,6 +1500,23 @@ described above.
       gone.
 39. **CSRF failure answers 401** (clients treat it as an expired session);
     wrong current password answers 401. 403 and 400. Reported, low.
+    **Fixed** (branch `revision/issue-39-status-codes`, on 38's).
+    - **Before:** confirmed. A missing or wrong CSRF token answered 401
+      (`auth.csrf.*`), and so did a signed-in user's wrong current
+      password (`/auth/password`), and, the same mistake, a wrong password
+      or code while turning on two-factor sign-in (`/auth/2fa/enroll`,
+      `/auth/2fa/verify`, the wizard's `/auth/totp/verify`). The web takes
+      401 as an expired session: it refreshed the session and replayed the
+      request, which failed the same way.
+    - **Fix:** a CSRF failure answers 403, and a wrong password or code from
+      a signed-in user 400, with the same error codes. Sign-in keeps 401
+      for a wrong password or code: there it is the answer, and the web
+      doesn't refresh for it. The web shows these errors by message only;
+      nothing in it keyed on the 401.
+    - **After:** the tests that pinned 401 now expect 403 with `auth.csrf`
+      in the body (so it can't pass as "not an admin"), or 400; new checks
+      for a wrong two-factor code in settings and in the wizard. All fail
+      on the old code. Every nosd test passes, shuffled too.
 40. **Username timing leak**: unknown users get 401 without hashing. Hash a
     dummy password. Reported, low.
 41. **Agent registration** on by default, unauthenticated, writes a file nothing
