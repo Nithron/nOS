@@ -55,7 +55,7 @@ check_file "live/vmlinuz" "Kernel" || {
         cp -f "$kernel" live/vmlinuz
         echo "[verify-kernel] Copied to live/vmlinuz"
     # Check parent directory chroot
-    elif [ -f ../chroot/boot/vmlinuz* ]; then
+    elif ls ../chroot/boot/vmlinuz* >/dev/null 2>&1; then
         kernel=$(ls ../chroot/boot/vmlinuz* | head -n1)
         echo "[verify-kernel] Found kernel in chroot: $kernel"
         cp -f "$kernel" live/vmlinuz
@@ -86,7 +86,7 @@ check_file "live/initrd.img" "Initial RAM disk" || {
         cp -f "$initrd" live/initrd.img
         echo "[verify-kernel] Copied to live/initrd.img"
     # Check parent directory chroot
-    elif [ -f ../chroot/boot/initrd.img* ]; then
+    elif ls ../chroot/boot/initrd.img* >/dev/null 2>&1; then
         initrd=$(ls ../chroot/boot/initrd.img* | head -n1)
         echo "[verify-kernel] Found initrd in chroot: $initrd"
         cp -f "$initrd" live/initrd.img
