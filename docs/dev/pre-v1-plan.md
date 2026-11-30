@@ -881,7 +881,7 @@ Backend + web · high · **in progress**: F-7 (audit log, #51, D-10) and F-8 (qu
 - The token route test's "never" list gains `/api/v1/audit`.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
-CI · high · **open**
+CI · high · **in progress**: the app lifecycle, backups and SMB done (branch `revision/issue-22-e2e`); NFS, WireGuard, ACME, alerts and uninstall next
 The ISO and live tests cover install, first boot, storage create/scrub,
 shares (agent level), apps install, sync, update and rollback, and every page.
 Missing: backup schedules, retention, replication over SSH and restore;
@@ -890,6 +890,36 @@ local test CA (pebble) and DNS-01 (F-12); alert delivery (email to a local SMTP
 sink, webhook); app stop/start/restart/upgrade/remove and its reverse proxy;
 SMB and NFS access from a client on the installed system; uninstall.
 **Fix:** each added to the live container or the ISO install test.
+**Part 1, the app lifecycle (2026-11-30):** the live apps pass now stops
+whoami (no container, no answer), starts it, restarts it (the container's
+start time changes), upgrades it (to its version again, through the
+pre-upgrade snapshot and the health wait), removes it without its data
+(container, listing and `/srv/apps/whoami` gone), and installs it again.
+Before: the upgrade failed and rolled back, because of 121. After: every
+step passes (`ONLY=apps scripts/live-ui/run.sh`).
+**Part 2, backups (2026-11-30):** a new live pass (`ONLY=backup`).
+- **Schedule and retention:** a schedule on a Btrfs subvolume every 10 s,
+  keeping 2, runs on its own; after several runs 2 snapshots are left, in
+  the list and on disk.
+- **Replication over SSH:** to another Btrfs disk on the same machine,
+  through sshd with a key the test makes and stores through the API. The
+  destination test passes, the job succeeds, and the file is in the
+  received subvolume.
+- **The live image:** now has sshd, and a `systemd-run` stand-in whose unit
+  states mirror systemd's oneshot units (activating, then active (exited)
+  or failed), which `systemctl show` reports.
+- **Bugs found:** 123 (schedules) and 124 (keys). Before: 500 on the
+  schedule, then exit 255 on the send. After: the pass passes, twice in a
+  row. (Restoring from a remote point is F-10's; the local restore is in
+  the storage pass.)
+**Part 3, SMB from a client (2026-11-30):** a new live pass (`ONLY=smb`).
+Three users get SMB passwords through `/api/v1/smb/users`, and a share has
+an owner and a reader. With smbclient (SMB3) against the container's Samba:
+- the owner writes a file, which is theirs on disk;
+- the reader lists and reads it, but writing is `NT_STATUS_ACCESS_DENIED`;
+- a user with no access and a wrong password are refused.
+The live image now runs smbd; the `systemctl` stand-in reports its state and
+reloads it as nos-agent asks.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
@@ -1223,6 +1253,21 @@ described above.
 
 ### Found while fixing
 
+124. **An SSH key for a backup destination failed when pasted without its
+     final newline** ("error in libcrypto", "Permission denied (publickey)").
+     A key copied from a terminal or a form usually loses it. Found by the
+     backup pass of 22. **Fixed** there: the key is checked (`-----BEGIN …
+     PRIVATE KEY-----` to `-----END`; a 400 otherwise), given Unix line ends
+     and a final newline. Before: replication exited 255 with that error.
+     After: it replicates; unit test with CRLF and a missing newline.
+123. **No backup schedule could be made, and none ever ran** (`pkg/backup`:
+     the scheduler was built `cron.WithSeconds()`, six fields only, while
+     every schedule becomes five fields. Making an enabled schedule answered
+     500 "failed to schedule job", and one loaded at startup was logged and
+     skipped). Found by the backup pass of 22. **Fixed** there: one parser
+     (seconds optional) for validation, the next run and the scheduler.
+     Before: the new test (every frequency type) fails. After: it passes, and
+     a schedule every 10 s runs live with its retention pruning.
 122. **The sync watcher could panic when stopped** (`watcher.go`: a
      debounce timer firing after `Stop` sent on the closed events channel;
      "panic: send on closed channel" in CI, on unrelated PRs). **Fixed**:
@@ -1230,6 +1275,18 @@ described above.
      timers' lock; a late timer or event is dropped. Before: the new test
      (50 stops with pending events) panics. After: it passes, with the race
      detector.
+121. **App status and health never saw a container, so every app upgrade
+     rolled back** (`nos-app-helper.sh compose_ps`: it named the Compose
+     project after the folder it got, `/srv/apps/<id>/config`, so it asked
+     for `nos-app-config`. It also read `ps --format json` as one array,
+     which Compose 2.21 and later print as one object per line). App status
+     said "stopped", the health monitor's parse failed, and an upgrade's
+     health wait never saw "running": it rolled back after 60 s. Found by the
+     lifecycle steps of 22. **Fixed** there: the project is `nos-app-<id>`,
+     the output becomes one array either way, and status counts running
+     containers (`--all`, so a stopped app reads stopped). Before: upgrading
+     whoami answered 500 "Upgrade failed and was rolled back". After: the
+     live apps pass upgrades it.
 119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
      `pkg/backup/restore.go`: every path starts with "/", so the services
      for "/" were always added; the agent stopped itself in the middle of

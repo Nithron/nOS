@@ -116,3 +116,43 @@ func TestHooksRefused(t *testing.T) {
 		t.Fatal("a schedule with hooks was accepted")
 	}
 }
+
+// Every frequency gives an expression the scheduler takes (it took six fields
+// only, and every expression is five: creating an enabled schedule failed).
+func TestEnabledSchedulesAreScheduled(t *testing.T) {
+	s := NewScheduler(zerolog.Nop(), filepath.Join(t.TempDir(), "s.json"), &fakeAgent{})
+	for _, f := range []ScheduleFrequency{
+		{Type: "hourly", Minute: 5},
+		{Type: "daily", Hour: 3},
+		{Type: "weekly", Hour: 2, Weekday: 0},
+		{Type: "monthly", Hour: 1, Day: 1},
+		{Type: "cron", Cron: "30 4 * * *"},
+		{Type: "cron", Cron: "*/10 * * * * *"},
+	} {
+		sch := &Schedule{Name: "x", Enabled: true, Subvolumes: []string{"/srv/shares/a"}, Frequency: f}
+		if err := s.CreateSchedule(sch); err != nil {
+			t.Errorf("%+v: %v", f, err)
+			continue
+		}
+		if sch.NextRun == nil || !sch.NextRun.After(time.Now()) || sch.NextRun.After(time.Now().Add(32*24*time.Hour)) {
+			t.Errorf("%+v: next run %v", f, sch.NextRun)
+		}
+	}
+	if err := s.CreateSchedule(&Schedule{Name: "x", Enabled: true, Subvolumes: []string{"/srv/shares/a"}, Frequency: ScheduleFrequency{Type: "cron", Cron: "not cron"}}); err == nil {
+		t.Error("a bad expression was accepted")
+	}
+}
+
+// A pasted key gets its final newline (OpenSSH can't read one without it).
+func TestPrivateKeysAreNormalized(t *testing.T) {
+	body := "-----BEGIN OPENSSH PRIVATE KEY-----\r\nb3BlbnNzaC1rZXktdjEAAAAA\r\n-----END OPENSSH PRIVATE KEY-----"
+	got, err := normalizePrivateKey("  " + body + "  ")
+	if err != nil || got != "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\n" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	for _, bad := range []string{"", "ssh-ed25519 AAAA… a public key", "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA"} {
+		if _, err := normalizePrivateKey(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}

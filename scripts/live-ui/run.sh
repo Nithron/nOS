@@ -15,6 +15,8 @@
 #   ONLY=sync scripts/live-ui/run.sh    only the sync pass (no UI build or walk)
 #   ONLY=storage scripts/live-ui/run.sh only the storage pass
 #   ONLY=apps scripts/live-ui/run.sh    only the apps pass
+#   ONLY=backup scripts/live-ui/run.sh  only the backups pass
+#   ONLY=smb scripts/live-ui/run.sh     only the SMB pass
 #   ONLY=tokens scripts/live-ui/run.sh  only the API tokens pass
 #   scripts/live-ui/config-roundtrip.sh settings export, then import on a fresh install
 #
@@ -57,7 +59,7 @@ fi
 log "building nosd, nos-agent and the web UI"
 (cd "$ROOT/backend/nosd" && CGO_ENABLED=0 go build -o "$WORK/nosd" .)
 (cd "$ROOT/agent/nos-agent" && CGO_ENABLED=0 go build -o "$WORK/nos-agent" .)
-cp "$ROOT/scripts/live-ui/Dockerfile" "$ROOT/scripts/live-ui/entrypoint.sh" "$ROOT/scripts/live-ui/systemctl" \
+cp "$ROOT/scripts/live-ui/Dockerfile" "$ROOT/scripts/live-ui/entrypoint.sh" "$ROOT/scripts/live-ui/systemctl" "$ROOT/scripts/live-ui/systemd-run" \
 	"$ROOT/packaging/deb/nos-apps-runtime/nos-app-helper.sh" "$ROOT/packaging/deb/nos-apps-runtime/nos-app-snapshot.sh" "$WORK/"
 cp -r "$ROOT/usr/share/nos/apps" "$WORK/apps"
 ONLY="${ONLY:-}"
@@ -90,6 +92,14 @@ fi
 if [ -z "$ONLY" ] || [ "$ONLY" = storage ]; then
 	log "storage end to end"
 	bash "$ROOT/scripts/live-ui/storage-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
+fi
+if [ -z "$ONLY" ] || [ "$ONLY" = smb ]; then
+	log "SMB from a client"
+	bash "$ROOT/scripts/live-ui/smb-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
+fi
+if [ -z "$ONLY" ] || [ "$ONLY" = backup ]; then
+	log "backups end to end"
+	bash "$ROOT/scripts/live-ui/backup-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
 fi
 if [ -z "$ONLY" ] || [ "$ONLY" = apps ]; then
 	log "apps end to end"

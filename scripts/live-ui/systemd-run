@@ -1,0 +1,44 @@
+#!/bin/bash
+# systemd-run for the live container, which has no systemd: runs the command
+# after "--" as the transient unit would, keeping the unit's state in
+# /run/live-units/<unit>.service, which the systemctl stand-in shows
+# (LoadState, ActiveState, Result, ExecMainStatus). --wait runs it in the
+# foreground; otherwise it runs in the background, as --no-block does.
+set -u
+unit="" wait=0
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--) shift; break ;;
+	--unit=*) unit="${1#--unit=}" ;;
+	--wait) wait=1 ;;
+	--setenv=*) export "${1#--setenv=}" ;;
+	-*) ;;
+	*) break ;;
+	esac
+	shift
+done
+[ $# -gt 0 ] || { echo "systemd-run: no command" >&2; exit 1; }
+[ -n "$unit" ] || unit="run-live-$$"
+case "$unit" in *.service) ;; *) unit="$unit.service" ;; esac
+mkdir -p /run/live-units
+state="/run/live-units/$unit"
+# The states systemd gives a oneshot unit with RemainAfterExit: activating
+# while it runs, then active (exited) or failed.
+inv="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+run() {
+	printf 'LoadState=loaded\nActiveState=activating\nSubState=start\nResult=success\nExecMainStatus=0\nInvocationID=%s\nExecMainStartTimestamp=%s\n' "$inv" "$(date)" >"$state"
+	"$@" >"$state.log" 2>&1
+	rc=$?
+	if [ "$rc" = 0 ]; then
+		printf 'LoadState=loaded\nActiveState=active\nSubState=exited\nResult=success\nExecMainStatus=0\nInvocationID=%s\nExecMainExitTimestamp=%s\n' "$inv" "$(date)" >"$state"
+	else
+		printf 'LoadState=loaded\nActiveState=failed\nSubState=failed\nResult=exit-code\nExecMainStatus=%s\nInvocationID=%s\nExecMainExitTimestamp=%s\n' "$rc" "$inv" "$(date)" >"$state"
+	fi
+	return "$rc"
+}
+if [ "$wait" = 1 ]; then
+	run "$@"
+	exit $?
+fi
+run "$@" </dev/null &
+exit 0

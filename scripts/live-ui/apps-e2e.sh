@@ -68,6 +68,61 @@ grep -q '^data: ' <<<"$stream" || fail "the live logs sent nothing: $(head -c 30
 grep -q '^event: error' <<<"$stream" && fail "the live logs failed: $(grep -A1 '^event: error' <<<"$stream")"
 log "ok: logs, recent and live"
 
+# The lifecycle (pre-v1 #22): stop, start, restart, upgrade, remove, and
+# install again (the page walk opens an installed app).
+wait_state() { # want, seconds
+	local s=""
+	for _ in $(seq 1 $(($2 / 2))); do
+		s="$(api GET "/api/v1/apps/$APP" 2>/dev/null | jq -r '.status // empty' || true)"
+		[ "$s" = "$1" ] && return 0
+		sleep 2
+	done
+	fail "the app is '$s', want $1"
+}
+container_running() { in_box "docker ps --filter label=com.docker.compose.project=nos-app-$APP --format '{{.Names}}'" | grep -q .; }
+started_at() { in_box "docker inspect -f '{{.State.StartedAt}}' \$(docker ps -q --filter label=com.docker.compose.project=nos-app-$APP | head -1)"; }
+
+code="$(api_status POST "/api/v1/apps/$APP/stop")"
+case "$code" in 2??) ;; *) fail "stop answered $code: $(cat "$API_BODY_FILE")" ;; esac
+wait_state stopped 60
+container_running && fail "stopped, but its container still runs"
+in_box 'curl -fsS -m 3 http://127.0.0.1:8080/ >/dev/null' && fail "stopped, but it still answers"
+log "ok: stopped"
+
+code="$(api_status POST "/api/v1/apps/$APP/start")"
+case "$code" in 2??) ;; *) fail "start answered $code: $(cat "$API_BODY_FILE")" ;; esac
+wait_state running 90
+container_running || fail "started, but no container runs"
+log "ok: started"
+
+before="$(started_at)"
+code="$(api_status POST "/api/v1/apps/$APP/restart")"
+case "$code" in 2??) ;; *) fail "restart answered $code: $(cat "$API_BODY_FILE")" ;; esac
+wait_state running 90
+after="$(started_at)"
+[ -n "$after" ] && [ "$after" != "$before" ] || fail "restart didn't restart the container ($before, $after)"
+log "ok: restarted"
+
+version="$(api GET "/api/v1/apps/$APP" | jq -r .version)"
+code="$(api_status POST "/api/v1/apps/$APP/upgrade" "$(jq -nc --arg v "$version" '{version:$v}')")"
+case "$code" in 2??) ;; *) fail "upgrade answered $code: $(cat "$API_BODY_FILE")" ;; esac
+wait_state running 120
+in_box 'curl -fsS -m 10 http://127.0.0.1:8080/ >/dev/null' || fail "after the upgrade it doesn't answer"
+log "ok: upgraded (to $version again)"
+
+code="$(api_status DELETE "/api/v1/apps/$APP?keep_data=false")"
+case "$code" in 2??) ;; *) fail "remove answered $code: $(cat "$API_BODY_FILE")" ;; esac
+for _ in $(seq 1 30); do container_running || break; sleep 2; done
+container_running && fail "removed, but its container still runs"
+api GET /api/v1/apps/installed | jq -e --arg id "$APP" '.items | map(.id) | index($id) | not' >/dev/null || fail "removed, but still listed"
+in_box "test ! -e /srv/apps/$APP" || fail "removed without keeping data, but /srv/apps/$APP is still there"
+log "ok: removed, data too"
+
+status="$(api_status POST /api/v1/apps/install "$(jq -nc --arg id "$APP" '{id:$id, params:{WHOAMI_PORT:"8080", WHOAMI_NAME:"nOS live test"}}')")"
+case "$status" in 2??) ;; *) fail "install again answered $status: $(cat "$API_BODY_FILE")" ;; esac
+wait_state running 180
+log "ok: installed again"
+
 api GET /api/v1/apps/installed | jq -e --arg id "$APP" '.items | map(.id) | index($id)' >/dev/null ||
 	fail "$APP is not in the installed list: $(api GET /api/v1/apps/installed | jq -c .)"
 log "passed ($APP stays installed for the page walk)"
