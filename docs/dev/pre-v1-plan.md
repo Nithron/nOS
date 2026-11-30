@@ -991,7 +991,7 @@ Backend + web · high · **in progress**: F-7 (audit log, #51, D-10) and F-8 (qu
 - The token route test's "never" list gains `/api/v1/audit`.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
-CI · high · **in progress**: the app lifecycle, backups and SMB done (branch `revision/issue-22-e2e`); NFS, WireGuard, ACME, alerts and uninstall next
+CI · high · **fixed**: parts 1–3 (#54), the uninstall (#56, D-13), parts 4–6 (#57), part 7 (#58), and the app's reverse proxy (branch `revision/issue-22-finish`). DNS-01 is F-12's.
 The ISO and live tests cover install, first boot, storage create/scrub,
 shares (agent level), apps install, sync, update and rollback, and every page.
 Missing: backup schedules, retention, replication over SSH and restore;
@@ -1007,6 +1007,14 @@ pre-upgrade snapshot and the health wait), removes it without its data
 (container, listing and `/srv/apps/whoami` gone), and installs it again.
 Before: the upgrade failed and rolled back, because of 121. After: every
 step passes (`ONLY=apps scripts/live-ui/run.sh`).
+**The app's reverse proxy (2026-11-30):** with Caddy in the live image
+(part 6), the apps pass also reaches whoami through Caddy at
+`/apps/whoami/`, the snippet nos-agent writes when it installs an app.
+Before: nothing tried the proxy. After: it answers through Caddy.
+**CI reliability:** the live container's Docker pulls through Google's
+Docker Hub mirror (`mirror.gcr.io`), falling back to Docker Hub. A run
+failed on Docker Hub's anonymous pull limit ("toomanyrequests") on a day
+of many CI runs.
 **Part 2, backups (2026-11-30):** a new live pass (`ONLY=backup`).
 - **Schedule and retention:** a schedule on a Btrfs subvolume every 10 s,
   keeping 2, runs on its own; after several runs 2 snapshots are left, in
