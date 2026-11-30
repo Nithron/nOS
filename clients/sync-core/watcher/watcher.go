@@ -388,6 +388,12 @@ func (w *Watcher) debounce(event Event) {
 	w.pending[key] = pe
 }
 
+// Root is the folder the watcher watches.
+func (w *Watcher) Root() string { return w.rootPath }
+
+// Excluded is whether path matches the watcher's exclude patterns.
+func (w *Watcher) Excluded(path string) bool { return w.shouldExclude(path) }
+
 // GetRelativePath returns the path relative to the root.
 func (w *Watcher) GetRelativePath(absPath string) (string, error) {
 	return filepath.Rel(w.rootPath, absPath)

@@ -25,6 +25,7 @@ func (d *routeDeps) registerSync(pr, root chi.Router) {
 
 		// Mount WebDAV endpoint for file access
 		webdavHandler := NewWebDAVHandler(sharesStore, syncHandler.DeviceManager(), d.accounts, *Logger(cfg))
+		webdavHandler.fileHash = syncHandler.changeTracker.FileHash // X-Nos-If-Hash (pre-v1 #70)
 		root.Mount("/dav", webdavHandler)
 
 		Logger(cfg).Info().Msg("NithronSync API initialized")
