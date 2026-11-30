@@ -1,7 +1,7 @@
 #!/bin/sh
 # systemctl for the live container, which has no systemd: the nos-app@<id>
 # units run what packaging/deb/nos-apps-runtime/nos-app@.service runs (as
-# nos, in the docker group), so apps install and start. Every other unit
+# nos, with the docker group as the unit's Group=), so apps install and start. Every other unit
 # fails as before ("no systemd"), and the pages show that as a warning.
 set -eu
 
@@ -22,7 +22,8 @@ case "$id" in *[!a-z0-9-]* | "") echo "systemctl: bad app id '$id'" >&2; exit 1 
 
 dir="/srv/apps/$id"
 compose() {
-	su nos -s /bin/sh -c "cd '$dir' && docker compose --project-directory '$dir' -f '$dir/config/docker-compose.yml' --env-file '$dir/config/.env' --project-name 'nos-app-$id' $*"
+	# User=nos Group=docker, as the unit: nos itself is not in the docker group.
+	setpriv --reuid=nos --regid=docker --clear-groups env HOME=/var/lib/nos sh -c "cd '$dir' && docker compose --project-directory '$dir' -f '$dir/config/docker-compose.yml' --env-file '$dir/config/.env' --project-name 'nos-app-$id' $*"
 }
 running() { [ -n "$(docker ps -q --filter "label=com.docker.compose.project=nos-app-$id")" ]; }
 

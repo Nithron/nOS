@@ -407,7 +407,7 @@ After: agent tests (the three operations' commands, refused container names,
 through the agent), reads its recent logs and the live stream.
 
 ### 8. ZFS and Docker decisions not carried out
-Packaging + docs · high · verified · **open**
+Packaging + docs · high · verified · **fixed** (branch `revision/issue-8-docker-zfs`)
 The ISO installs `docker.io`/`docker-compose` and no ZFS; no code supports
 ZFS; `auto/config` (which lists docker-ce and ZFS) is effectively dead;
 `nos-apps-runtime` postinst runs `apt-get install docker-ce` inside dpkg (fails
@@ -419,6 +419,27 @@ on the lock) and an unguarded `apt-get update` that can fail configure;
 `setup-docker-repo.sh`, the apt calls in postinst and the dead `auto/config`
 lists; enable the security archive in the build; remove ZFS from README,
 `docs/installer.md` and the plan, and put it on the post-v1 roadmap.
+**Before (2026-11-30):** confirmed: `nos-apps-runtime` depended on `docker-ce |
+docker.io` and ran `apt-get install docker-ce` (with Docker's repository)
+inside its postinst; `auto/config` (docker-ce, ZFS) is made executable only
+after `lb config` ran, so it never did; `LB_SECURITY=false` built the image
+without Debian's security updates; the README and the installer guide promised
+ZFS.
+**Fix:** `nos-apps-runtime` depends on `docker.io`, `docker-cli` and
+`docker-compose (>= 2)`; the postinst installs nothing and adds no repository;
+`setup-docker-repo.sh` and `auto/config` are removed; the image is built with
+`trixie-security` as a chroot archive (live-build's own security mirror stays
+off: it used the old suite name); the README and `docs/installer.md` say pools
+are Btrfs and ZFS comes after 1.0. The live test image uses the same Debian
+packages, and its `systemctl` stand-in runs app units as the unit does
+(`User=nos`, `Group=docker`, the user's home): nos is no longer in the docker
+group (7 part 6).
+**Found on the way:** Debian 13's `docker.io` only recommends `docker-cli`, the
+`docker` command itself; with recommends off there is no `docker` at all. It is
+a dependency now, and on the ISO's list.
+**After:** the live apps pass on Debian's Docker 26.1 and Compose v2: whoami
+installs, runs, answers, and its logs come through; the ISO build and install
+test (which installs an app before the update) run in this PR's CI.
 
 ---
 

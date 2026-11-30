@@ -15,24 +15,10 @@ fi
 
 case "$1" in
     configure)
-        # Setup Docker repository if Docker is not installed
-        if ! dpkg -l docker-ce &>/dev/null 2>&1; then
-            echo "Setting up Docker repository..."
-            /usr/lib/nos/apps/setup-docker-repo.sh || true
-            
-            # Install Docker packages
-            echo "Installing Docker packages..."
-            apt-get update
-            apt-get install -y \
-                docker-ce \
-                docker-ce-cli \
-                containerd.io \
-                docker-buildx-plugin \
-                docker-compose-plugin || {
-                    echo "WARNING: Failed to install Docker packages."
-                    echo "You may need to install them manually."
-                }
-        fi
+        # Docker and Compose v2 are Debian's (docker.io, docker-compose),
+        # installed as dependencies. This used to run apt-get inside dpkg to
+        # add Docker's own repository and docker-ce, which fails on dpkg's
+        # lock, and an unguarded apt-get update could fail the whole update.
         
         # Create docker group if it doesn't exist
         if ! getent group docker >/dev/null; then

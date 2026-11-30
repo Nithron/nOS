@@ -8,10 +8,9 @@ Standards-Version: 4.5.0
 Package: nos-apps-runtime
 Architecture: all
 Depends: ${misc:Depends},
-         docker-ce | docker.io,
-         docker-ce-cli | docker.io,
-         containerd.io | containerd,
-         docker-compose-plugin | docker-compose,
+         docker.io,
+         docker-cli,
+         docker-compose (>= 2),
          acl,
          rsync,
          curl,

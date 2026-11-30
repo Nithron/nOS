@@ -138,8 +138,6 @@ sed -i '/security\.debian\.org.*trixie\/updates/d' "$PROFILE_DIR"/config/* 2>/de
 sed -i -E 's/^LB_SECURITY=.*$/LB_SECURITY="false"/' "$PROFILE_DIR"/config/* 2>/dev/null || true
 sed -i '/--security/d' "$PROFILE_DIR"/config/* 2>/dev/null || true
 
-# Make auto/config executable if it exists to silence warnings
-if [ -f "$PROFILE_DIR/auto/config" ]; then chmod +x "$PROFILE_DIR/auto/config"; fi
 
 # Ensure previously persisted invalid LB_SECURITY is corrected in profile files
 for f in "$PROFILE_DIR/config/common" "$PROFILE_DIR/config/chroot"; do

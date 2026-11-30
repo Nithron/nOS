@@ -11,17 +11,14 @@ RUN apt-get update \
       iproute2 procps util-linux passwd ca-certificates curl tar gzip \
  && rm -rf /var/lib/apt/lists/*
 
-# Docker from Docker's repository, as nos-apps-runtime sets it up on nOS,
-# with the other tools that package depends on.
-RUN install -d -m 0755 /etc/apt/keyrings \
- && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
- && echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" > /etc/apt/sources.list.d/docker.list \
- && apt-get update \
+# Docker and Compose v2 from Debian (docker.io, docker-compose), as on nOS,
+# with the other tools nos-apps-runtime depends on.
+RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      docker-ce docker-ce-cli containerd.io docker-compose-plugin iptables rsync jq \
+      docker.io docker-cli docker-compose iptables rsync jq \
  && rm -rf /var/lib/apt/lists/*
 
-RUN useradd --system --home-dir /var/lib/nos --shell /usr/sbin/nologin --groups docker nos \
+RUN useradd --system --home-dir /var/lib/nos --shell /usr/sbin/nologin nos \
  && mkdir -p /etc/nos /var/lib/nos /srv/shares /srv/apps /etc/samba/smb.conf.d /etc/exports.d \
  && chown -R nos:nos /etc/nos /var/lib/nos \
  && printf '\ninclude = /etc/samba/smb.conf.d/nos-shares.conf\n' >> /etc/samba/smb.conf \

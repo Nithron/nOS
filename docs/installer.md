@@ -131,7 +131,7 @@ mount /var/lib/docker
 
 Known limitation, not yet tested in CI. The boot chain is Debian's: the ISO and installed systems boot through Debian's signed `shim` and GRUB (`shim-signed`, `grub-efi-amd64-signed`) and Debian's signed kernel, so they are expected to boot with Secure Boot on.
 
-What doesn't work with Secure Boot on: **ZFS**. Its kernel module is built on the machine by DKMS and isn't signed, so the kernel refuses to load it. Either turn Secure Boot off, or enroll the DKMS signing key as a Machine Owner Key (`mokutil --import /var/lib/dkms/mok.pub`, then confirm it in the MOK manager at the next boot). Btrfs pools are not affected.
+nOS needs no kernel modules of its own: pools are Btrfs, which is part of Debian's kernel. (ZFS, which would need an unsigned DKMS module, is not part of nOS 1.0.)
 
 If the ISO doesn't boot with Secure Boot on, turn it off in the UEFI settings and please report it; UEFI and legacy BIOS boots are both tested.
 
