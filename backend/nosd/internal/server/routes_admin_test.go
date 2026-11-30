@@ -61,16 +61,7 @@ var userMayCall = map[string]string{
 
 // openIssues are changing routes a user can still call, each an open issue
 // of docs/dev/pre-v1-plan.md; the fix for that issue removes the line.
-var openIssues = map[string]string{
-
-	"POST /api/v1/sync/encryption/initialize":                     "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/unlock":                         "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/lock":                           "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/recover":                        "#15, the encryption placeholder",
-	"PUT /api/v1/sync/encryption/settings":                        "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/devices/{device_id}/public-key": "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/shares/{share_id}/disable":      "#15, the encryption placeholder",
-}
+var openIssues = map[string]string{}
 
 // notWalked are routes this test doesn't call as a user, and why.
 var notWalked = map[string]string{}

@@ -297,9 +297,10 @@ export default function SettingsSync() {
               <div className="flex items-center gap-3 p-4 bg-status-ok-tint rounded-lg">
                 <EncryptionIcon className="h-5 w-5 text-status-ok-text" />
                 <div>
-                  <p className="font-medium text-ink">End-to-end encryption</p>
+                  <p className="font-medium text-ink">Encrypted connections</p>
                   <p className="text-sm text-status-ok-text">
-                    All sync traffic is encrypted using TLS 1.3
+                    Devices talk to nOS over HTTPS and accept only this server's key.
+                    Files are stored unencrypted on the server.
                   </p>
                 </div>
               </div>

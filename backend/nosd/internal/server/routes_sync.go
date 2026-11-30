@@ -36,14 +36,9 @@ func (d *routeDeps) registerSync(pr, root chi.Router) {
 	pr.Mount("/api/v1/sync/realtime", realtimeHandler.Routes())
 	Logger(cfg).Info().Msg("Real-time collaboration API initialized")
 
-	// Phase 4: End-to-end encryption
-	encryptionHandler, encErr := NewEncryptionHandler(cfg, *Logger(cfg))
-	if encErr != nil {
-		Logger(cfg).Error().Err(encErr).Msg("Failed to create encryption handler")
-	} else {
-		pr.Mount("/api/v1/sync/encryption", encryptionHandler.Routes())
-		Logger(cfg).Info().Msg("Encryption API initialized")
-	}
+	// No sync encryption API: the one here encrypted nothing (it made a key on
+	// the server and said shares were encrypted), with no admin check. Real
+	// client-side encryption is feature F-1 of docs/dev/pre-v1-plan.md.
 
 	// (Offline mode and smart sync's placeholder files are client work: the
 	// sync client keeps its own queue. The server-side versions, at
