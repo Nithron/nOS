@@ -72,6 +72,10 @@ RUN systemctl mask getty.target getty@.service serial-getty@.service console-get
       systemd-udev-settle.service systemd-sysctl.service systemd-modules-load.service systemd-binfmt.service \
       proc-sys-fs-binfmt_misc.automount systemd-logind.service systemd-timesyncd.service \
       nfs-server.service nfs-kernel-server.service docker.service docker.socket
+# Debian's container images forbid service actions while an image is built
+# (policy-rc.d answers 101), which also skips the packages' own stops on
+# remove. A real system has no such file, so the booted one doesn't either.
+RUN rm -f /usr/sbin/policy-rc.d
 DOCKERFILE
 log "installing the packages"
 ctr build -q -t "$IMAGE" "$work" >/dev/null || fail "the image"

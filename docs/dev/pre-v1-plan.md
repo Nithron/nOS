@@ -977,6 +977,13 @@ reloads it as nos-agent asks.
     host's), a private network and no host paths, and runs commands in it
     with `nsenter`. nOS's real units, sandboxing included. The masks are
     checked before it boots and the user namespace after.
+  - Its first nspawn run passed, wrongly: systemctl marks a unit whose file
+    is gone with a bullet, which the report printed instead of the unit's
+    name. The report now names units (`--plain`) and must list nosd before
+    anything is removed. It then showed `nos-certgen` still active after
+    remove. Debian's container images carry a `policy-rc.d` that forbids
+    service actions, so debhelper's stop never ran. A real system has none,
+    so the test image drops it once the packages are in.
 
 **After:** pending: the CI run of the uninstall test.
 
