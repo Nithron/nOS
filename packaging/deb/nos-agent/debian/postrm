@@ -1,0 +1,15 @@
+#!/bin/sh
+# Decision D-13: purging deletes nos-agent's state too: its pre-update
+# archives of nOS's settings (they hold nOS's secret key) and the update
+# packages it kept. The data in /srv is never touched.
+set -e
+
+case "$1" in
+  purge)
+    rm -rf /var/lib/nos-agent
+    ;;
+esac
+
+#DEBHELPER#
+
+exit 0

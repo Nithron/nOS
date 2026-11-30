@@ -2,13 +2,15 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 
+	"nos/backend/nosd/pkg/backup"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
-	"nos/backend/nosd/pkg/backup"
 )
 
 // BackupHandler provides API handlers for backup operations
@@ -315,6 +317,10 @@ func (h *BackupHandler) StoreSSHKey(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.replicator.StoreSSHKey(id, req.Key); err != nil {
 		h.logger.Error().Err(err).Msg("Failed to store SSH key")
+		if errors.Is(err, backup.ErrNotAPrivateKey) {
+			respondError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		respondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

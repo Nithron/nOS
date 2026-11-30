@@ -9,6 +9,7 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       samba smbclient acl nfs-kernel-server btrfs-progs smartmontools nftables \
       iproute2 procps util-linux passwd ca-certificates curl tar gzip \
+      openssh-server openssh-client \
  && rm -rf /var/lib/apt/lists/*
 
 # Docker and Compose v2 from Debian (docker.io, docker-compose), as on nOS,
@@ -28,8 +29,8 @@ COPY nosd /usr/bin/nosd
 COPY nos-agent /usr/sbin/nos-agent
 COPY apps /usr/share/nos/apps
 COPY nos-app-helper.sh nos-app-snapshot.sh /usr/lib/nos/apps/
-COPY systemctl /usr/local/bin/systemctl
-RUN chmod 0755 /usr/lib/nos/apps/*.sh /usr/local/bin/systemctl
+COPY systemctl systemd-run /usr/local/bin/
+RUN chmod 0755 /usr/lib/nos/apps/*.sh /usr/local/bin/systemctl /usr/local/bin/systemd-run
 COPY entrypoint.sh /entrypoint.sh
 
 EXPOSE 9000

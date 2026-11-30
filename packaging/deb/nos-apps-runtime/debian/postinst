@@ -59,28 +59,31 @@ case "$1" in
             fi
         fi
         
-        # Reload Docker daemon if running
-        if systemctl is-active --quiet docker; then
-            echo "Reloading Docker daemon configuration..."
-            systemctl reload docker || systemctl restart docker
-        else
-            echo "Starting Docker service..."
-            systemctl enable docker
-            systemctl start docker
+        # Docker picks up daemon.json: reload it when systemd runs (not in a
+        # chroot, an image build or a container, where systemctl can't, and
+        # this used to fail the install). The docker package enables itself.
+        if [ -d /run/systemd/system ]; then
+            if systemctl is-active --quiet docker; then
+                echo "Reloading Docker daemon configuration..."
+                systemctl reload docker || systemctl restart docker || true
+            else
+                echo "Starting Docker service..."
+                systemctl start docker || true
+            fi
+            # Wait for Docker to be ready
+            for i in {1..30}; do
+                if docker info &>/dev/null; then
+                    echo "Docker is ready"
+                    break
+                fi
+                sleep 1
+            done
         fi
         
-        # Wait for Docker to be ready
-        echo "Waiting for Docker to be ready..."
-        for i in {1..30}; do
-            if docker info &>/dev/null; then
-                echo "Docker is ready"
-                break
-            fi
-            sleep 1
-        done
-        
         # Enable nos-apps.target but don't start it
-        systemctl enable nos-apps.target || true
+        if [ -d /run/systemd/system ]; then
+            systemctl enable nos-apps.target || true
+        fi
         
         # Create initial app catalog config
         if [[ ! -f /etc/nos/apps/catalog.json ]]; then
@@ -131,11 +134,8 @@ EOF
         echo "nOS Apps Runtime installation completed successfully"
         
         # Show status
-        if docker info &>/dev/null; then
+        if [ -d /run/systemd/system ] && docker info &>/dev/null; then
             echo "Docker is operational"
-            docker --version
-        else
-            echo "WARNING: Docker is not yet operational. You may need to restart the system."
         fi
         ;;
         
