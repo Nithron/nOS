@@ -828,13 +828,29 @@ jobs:
           done < <(find artifacts \( -name '*.deb' -o -name '*.iso' \) -print0)
           [ "$found" -gt 0 ] || { echo "::error::no packages or ISO to describe"; exit 1; }
 
-      # Signing is not set up yet (it needs a key or OIDC signing identity).
-
       - name: Checksums
         run: |
           set -eu
-          find artifacts \( -name '*.deb' -o -name '*.iso' \) -print0 | xargs -0 sha256sum > SHA256SUMS
+          # Names only, so `sha256sum -c SHA256SUMS` works next to the downloads.
+          while IFS= read -r -d '' file; do
+            (cd "$(dirname "$file")" && sha256sum "$(basename "$file")")
+          done < <(find artifacts \( -name '*.deb' -o -name '*.iso' \) -print0) > SHA256SUMS
           [ -s SHA256SUMS ]
+
+      # Signed with nOS's archive key, the one APT already trusts
+      # (https://nos.nithron.com/apt/nos-archive-keyring.asc); verify with
+      # gpg --verify SHA256SUMS.asc. A release without the key fails here.
+      - name: Sign the checksums
+        env:
+          SIGNING_KEY: ${{ secrets.NOS_APT_SIGNING_KEY }}
+          NOS_APT_KEY: ${{ vars.NOS_APT_KEY }}
+        run: |
+          set -eu
+          [ -n "$SIGNING_KEY" ] || { echo "::error::NOS_APT_SIGNING_KEY is not set: the release can't be signed"; exit 1; }
+          export GNUPGHOME="$(mktemp -d)"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
+          gpg --batch --yes --digest-algo SHA512 ${NOS_APT_KEY:+--local-user "$NOS_APT_KEY"} --clearsign -o SHA256SUMS.asc SHA256SUMS
+          gpg --batch --verify SHA256SUMS.asc
 
       - name: Upload SBOMs and checksums
         uses: actions/upload-artifact@v4
@@ -843,6 +859,7 @@ jobs:
           path: |
             artifacts/**/*.sbom.json
             SHA256SUMS
+            SHA256SUMS.asc
           if-no-files-found: error
 
   build-docs:
@@ -894,7 +911,7 @@ jobs:
   upload-release-assets:
     name: Upload Release Assets
     runs-on: ubuntu-latest
-    needs: [build, debs, iso, v1-release-gate, build-docs]
+    needs: [build, debs, iso, v1-release-gate, build-docs, sign-and-sbom]
     if: github.event_name == 'release' && github.event.action == 'published'
     permissions:
       contents: write
@@ -922,16 +939,65 @@ jobs:
       - name: Upload artifacts as zip archives to Release
         uses: softprops/action-gh-release@v2
         with:
+          # The ISO itself, the signed checksums of it and of every package,
+          # and their SBOMs, beside the zips the website links to.
           files: |
             artifacts/nOS - ISO - amd64 - *.zip
             artifacts/nOS - Debian Packages - *.zip
             artifacts/nOS - Web UI - *.zip
             artifacts/nOS - Docs - *.zip
+            artifacts/nOS - ISO - amd64 - */*.iso
+            artifacts/sbom-artifacts-*/SHA256SUMS
+            artifacts/sbom-artifacts-*/SHA256SUMS.asc
+            artifacts/sbom-artifacts-*/**/*.sbom.json
           fail_on_unmatched_files: true
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The clients' release builds, signed with the keys Thiago holds (F-6,
+  # docs/dev/signing.md). Each step says so and skips while its secret is
+  # missing; the Android APK is attached to the release when it is signed.
+  sign-clients:
+    name: Signed client builds
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release' && github.event.action == 'published'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: clients/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install
+        working-directory: clients/mobile
+        run: npm ci --no-audit --no-fund
+      - name: Android release APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: scripts/release/android-release.sh
+      - name: Attach the APK to the release
+        if: hashFiles('clients/mobile/android/app/build/outputs/apk/release/*.apk') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          files: clients/mobile/android/app/build/outputs/apk/release/*.apk
+      - name: Windows, macOS and iOS
+        env:
+          HAS_WINDOWS: ${{ secrets.WINDOWS_CERT_PFX_B64 != '' }}
+          HAS_APPLE: ${{ secrets.APPLE_CERT_P12_B64 != '' }}
+        run: |
+          [ "$HAS_WINDOWS" = true ] || echo "::notice::WINDOWS_CERT_PFX_B64 is not set: the Windows desktop app is not code-signed (docs/dev/signing.md)"
+          [ "$HAS_APPLE" = true ] || echo "::notice::APPLE_CERT_P12_B64 is not set: the macOS app is not notarised and the iOS app is not built for phones (docs/dev/signing.md)"
 
   # Publishes the release's packages to nOS's APT repository
   # (https://nos.nithron.com/apt, on the Nithron VPS) and, for a stable

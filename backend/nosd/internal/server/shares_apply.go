@@ -14,6 +14,7 @@ import (
 // sharesAgent is the part of the agent client the share applier uses.
 type sharesAgent interface {
 	PostJSON(ctx context.Context, path string, body any, out any) error
+	GetJSON(ctx context.Context, path string, out any) error
 }
 
 // usernames lists every nOS user.
@@ -52,6 +53,7 @@ type agentShare struct {
 	Owners      []string    `json:"owners"`
 	Readers     []string    `json:"readers"`
 	Apps        []string    `json:"apps"`
+	QuotaBytes  int64       `json:"quota_bytes,omitempty"`
 }
 
 type agentGroup struct {
@@ -76,6 +78,7 @@ func (a *sharesApplier) Apply(ctx context.Context) applyStatus {
 		req.Shares = append(req.Shares, agentShare{
 			Name: sh.Name, Path: sh.Path, Description: sh.Description,
 			SMB: sh.SMB, NFS: sh.NFS, Owners: sh.Owners, Readers: sh.Readers, Apps: nonNil(sh.Apps),
+			QuotaBytes: sh.QuotaBytes,
 		})
 	}
 	for _, g := range a.groups.List() {

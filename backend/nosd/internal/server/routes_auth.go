@@ -40,6 +40,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		uname := strings.TrimSpace(body.Username)
 		pass := body.Password
+		auditNoteOf(r).Username = uname
 
 		// Failed sign-ins are limited per client address, and per client
 		// and username (one client may guess one account's password only

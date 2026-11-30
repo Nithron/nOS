@@ -23,7 +23,7 @@ This guide summarizes authentication, sessions, and recovery for nOS.
   - Response: `[{ sid, createdAt, lastSeenAt, expiresAt, ipPrefix, userAgent, current }]`
 - `POST /api/v1/auth/sessions/revoke`
   - Body: `{ "scope": "current" | "all" | "sid", "sid"?: "<sid>" }`
-  - Current scope clears auth cookies (an audit log of actions is not available yet)
+  - Current scope clears auth cookies; every sign-in and change is in the [audit log](audit-log.md)
 - Services and scripts use [API tokens](api-tokens.md) instead of a session.
 
 ## Refresh hardening

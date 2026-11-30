@@ -78,6 +78,8 @@ type applyShare struct {
 	Owners      []string  `json:"owners"`
 	Readers     []string  `json:"readers"`
 	Apps        []string  `json:"apps"` // app ids that may read, through nos-app-<id>
+	// QuotaBytes limits the share's subvolume (a Btrfs qgroup); 0: none.
+	QuotaBytes int64 `json:"quota_bytes,omitempty"`
 }
 
 type applyGroup struct {
@@ -113,6 +115,9 @@ func validateSharesApply(req *SharesApplyRequest) error {
 		names[strings.ToLower(s.Name)] = true
 		if err := validateSharePath(s.Path); err != nil {
 			return fmt.Errorf("share %s: %w", s.Name, err)
+		}
+		if s.QuotaBytes != 0 && (s.QuotaBytes < minQuotaBytes || s.QuotaBytes > 1<<60) {
+			return fmt.Errorf("share %s: a quota is 1 MiB or more", s.Name)
 		}
 		if len(s.Description) > 256 || strings.IndexFunc(s.Description, unicode.IsControl) >= 0 {
 			return fmt.Errorf("share %s: bad description", s.Name)
@@ -361,6 +366,8 @@ type sharesHost interface {
 	WriteFile(path string, data []byte) error
 	EnsureDir(path string) (created bool, err error)
 	Active(unit string) bool
+	// IsSubvolume: path is the root of a Btrfs subvolume (a quota needs one).
+	IsSubvolume(path string) bool
 }
 
 type realSharesHost struct{}
@@ -433,6 +440,19 @@ func (h realSharesHost) EnsureDir(path string) (bool, error) {
 	return true, os.Mkdir(path, 0o770)
 }
 
+func (h realSharesHost) IsSubvolume(path string) bool { return btrfsSubvolume(path) }
+
+// btrfsSubvolume: on Btrfs, and a subvolume's root (inode 256 alone could be
+// any folder on another filesystem).
+func btrfsSubvolume(path string) bool {
+	out, err := exec.Command("stat", "-f", "-c", "%T", path).Output()
+	if err != nil || strings.TrimSpace(string(out)) != "btrfs" {
+		return false
+	}
+	ok, err := isSubvolume(path)
+	return err == nil && ok
+}
+
 func (h realSharesHost) Active(unit string) bool {
 	return exec.Command("systemctl", "is-active", "--quiet", unit).Run() == nil
 }
@@ -471,6 +491,7 @@ func applyShares(h sharesHost, req SharesApplyRequest) (SharesApplyResponse, err
 	sort.Slice(shares, func(i, j int) bool { return shares[i].Name < shares[j].Name })
 	for _, s := range shares {
 		applyShareFolder(h, s, warn)
+		applyShareQuota(h, s, warn)
 	}
 
 	smb := renderSMB(shares, h, warn)
@@ -606,6 +627,38 @@ func ensureAppGroup(run func(string, ...string) ([]byte, error), appID string) (
 		return "", fmt.Errorf("getent %s: unexpected gid %q", name, fields[2])
 	}
 	return fields[2], nil
+}
+
+// minQuotaBytes is the smallest quota (smaller ones are refused).
+const minQuotaBytes = 1 << 20
+
+// applyShareQuota sets or lifts the share's limit (decision D-11): a Btrfs
+// qgroup limit on its subvolume. Quotas are turned on for the pool the
+// first time one is set, as simple quotas where the kernel has them
+// (they cost far less than full qgroups), full qgroups otherwise.
+func applyShareQuota(h sharesHost, s applyShare, warn func(string, ...any)) {
+	if !h.IsSubvolume(s.Path) {
+		if s.QuotaBytes > 0 {
+			warn("share %s: its folder isn't a Btrfs subvolume, so it can't have a quota", s.Name)
+		}
+		return
+	}
+	if s.QuotaBytes <= 0 {
+		// Lift a limit set before; with quotas off there is none to lift.
+		_, _ = h.Run("btrfs", "qgroup", "limit", "none", s.Path)
+		return
+	}
+	if _, err := h.Run("btrfs", "qgroup", "show", s.Path); err != nil {
+		if out, err := h.Run("btrfs", "quota", "enable", "--simple", s.Path); err != nil {
+			if out2, err := h.Run("btrfs", "quota", "enable", s.Path); err != nil {
+				warn("share %s: turning quotas on: %s | %s", s.Name, strings.TrimSpace(string(out)), strings.TrimSpace(string(out2)))
+				return
+			}
+		}
+	}
+	if out, err := h.Run("btrfs", "qgroup", "limit", strconv.FormatInt(s.QuotaBytes, 10), s.Path); err != nil {
+		warn("share %s: quota: %s", s.Name, strings.TrimSpace(string(out)))
+	}
 }
 
 // applyShareFolder creates the folder and sets its permissions. Folders under
