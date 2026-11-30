@@ -339,7 +339,7 @@ function syncState(config: Config, status: Status, problems: Problems): { state:
   if (!config.sync_enabled) return { state: 'off', words: 'Sync is off' };
   if (!status.is_connected) return { state: 'off', words: 'Not connected' };
   if (status.waiting_for_unmetered && status.state !== 'syncing') {
-    return { state: 'off', words: 'Waiting for a connection that is not metered' };
+    return { state: 'notice', words: 'Waiting for an unmetered connection' };
   }
   switch (status.state) {
     case 'syncing':
@@ -518,20 +518,27 @@ function Switch({ id, checked, onChange, label, help }: { id: string; checked: b
     <div className="py-3">
       <div className="flex items-center justify-between gap-4">
         <label htmlFor={id}>{label}</label>
-        <span className="flex items-center gap-3">
-          <span className="w-7 font-mono text-xs text-ink-2" aria-hidden>
-            {checked ? 'On' : 'Off'}
+        {/* Off | On: a click on a side chooses it; Space or Enter
+            (a click on the button itself) turns it over. */}
+        <button
+          id={id}
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-describedby={help ? `${id}-help` : undefined}
+          onClick={(e) => {
+            const side = (e.target as HTMLElement).dataset.value;
+            onChange(side ? side === 'on' : !checked);
+          }}
+          className="onoff"
+        >
+          <span data-value="off" aria-hidden>
+            Off
           </span>
-          <button
-            id={id}
-            type="button"
-            role="switch"
-            aria-checked={checked}
-            aria-describedby={help ? `${id}-help` : undefined}
-            onClick={() => onChange(!checked)}
-            className="switch"
-          />
-        </span>
+          <span data-value="on" aria-hidden>
+            On
+          </span>
+        </button>
       </div>
       {help && (
         <p id={`${id}-help`} className="mt-2 text-xs text-ink-2">

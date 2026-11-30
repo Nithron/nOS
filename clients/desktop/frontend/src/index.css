@@ -205,42 +205,49 @@
     color: var(--ink);
   }
 
-  /* A switch: a 1 px --edge track, ink when on, its state in words. */
-  .switch {
-    position: relative;
-    width: 36px;
-    height: 20px;
+  /* An on/off, as on the phone (DESIGN-V3 section 8): a frame with a 1 px
+     --edge line and 8 px corners holding Off | On in the mono face; the
+     chosen one ink with page text, the other ink-2 on the ground. No knob,
+     no pill, no animation: the change is instant. 32 px high in a row. */
+  .onoff {
+    display: inline-flex;
+    height: var(--control-height-compact);
     flex-shrink: 0;
+    overflow: hidden;
     border: 1px solid var(--edge);
-    border-radius: 999px;
+    border-radius: var(--radius-control);
+    font-family: var(--font-mono);
+    font-size: var(--text-label);
+  }
+
+  .onoff > span {
+    display: flex;
+    min-width: 44px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.75rem;
     background: var(--page);
+    color: var(--ink-2);
   }
 
-  .switch::after {
-    content: '';
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 12px;
-    height: 12px;
-    border-radius: 999px;
-    background: var(--ink-2);
-    transition: transform var(--duration-state);
+  .onoff > span + span {
+    border-left: 1px solid var(--edge);
   }
 
-  .switch[aria-checked='true'] {
-    border-color: var(--ink);
+  .onoff[aria-checked='false'] > [data-value='off'],
+  .onoff[aria-checked='true'] > [data-value='on'] {
     background: var(--ink);
+    color: var(--page);
   }
 
-  .switch[aria-checked='true']::after {
-    background: var(--page);
-    transform: translateX(16px);
-  }
-
-  .switch:focus-visible {
+  .onoff:focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
+  }
+
+  .onoff:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 }
 
@@ -293,8 +300,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .pixel-blink,
-    .pixel-cursor::after,
-    .switch::after {
+    .pixel-cursor::after {
       animation: none;
       transition: none;
     }

@@ -2301,9 +2301,14 @@ described above.
       Mode); Unknown where the system doesn't say. The loop's own syncs wait
       while the connection is metered and the setting is off; Sync now and
       Retry still run; a system that doesn't say, or a failed check, holds
-      nothing. The status carries the wait; the window says "Waiting for a
-      connection that is not metered", and Settings explains the switch and
-      that the limit covers uploads and downloads together.
+      nothing. The status carries the wait; the window says "Waiting for an
+      unmetered connection" with the set's notice mark, and Settings
+      explains the switch and that the limit covers uploads and downloads
+      together. From the nithron-site review: the notice mark (off stays
+      for "Sync is off"), the shorter words, and the Settings switch is now
+      the identity's framed Off | On (a 1 px edge, 8 px corners, the chosen
+      side ink, no knob, no animation) as on the phone, in place of the
+      pill with a round knob.
     - **After (2, 3):** tests: the switch stops the running engine, the new
       one stays stopped and the status says off while the lists still read,
       on again starts one; the NetworkManager and Windows mappings; the
@@ -2314,7 +2319,8 @@ described above.
       the frontend builds and passes `check:ui`. Captures with sample data
       (off, waiting, Settings; light and dark at 1024, light at 480): no
       overflow, Sync now disabled when off, the metered switch described
-      by its help. UI review by the nithron-site session (D-6).
+      by its help; a click on a side chooses it, a second click keeps it,
+      Space turns it over. UI review by the nithron-site session (D-6).
 81. **Exclude patterns ignored or out of step**: `cfg.ExcludePatterns` unused;
     the share's `exclude_patterns` and `max_sync_size` not decoded; client and
     server default lists differ. One list from the server. Reported, medium.
