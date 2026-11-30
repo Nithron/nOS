@@ -119,23 +119,17 @@ describe('whole pixels', () => {
 describe('dates', () => {
   const iso = '2026-11-27T22:40:00Z';
 
-  it("writes them in the reader's locale", () => {
+  it('writes them as the web interface does: 2026-11-27 22:40', () => {
+    const d = new Date(iso);
+    const two = (n: number) => String(n).padStart(2, '0');
+    const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(
+      d.getDate(),
+    )}`;
     expect(formatDateTime(iso)).toBe(
-      new Intl.DateTimeFormat(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      }).format(new Date(iso)),
+      `${day} ${two(d.getHours())}:${two(d.getMinutes())}`,
     );
-    expect(formatDate(iso)).toBe(
-      new Intl.DateTimeFormat(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }).format(new Date(iso)),
-    );
+    expect(formatDate(iso)).toBe(day);
+    expect(formatDateTime(iso)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
   it('shows "-" for what is not a date', () => {

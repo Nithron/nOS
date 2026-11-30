@@ -12,6 +12,8 @@ import com.facebook.react.defaults.DefaultReactNativeHost
 import com.facebook.react.modules.network.OkHttpClientProvider
 import com.facebook.react.soloader.OpenSourceMergedSoMapping
 import com.facebook.soloader.SoLoader
+import com.nithron.sync.offline.NosSyncPackage
+import com.nithron.sync.offline.Offline
 import com.nithron.sync.pinning.NosOkHttpClientFactory
 import com.nithron.sync.pinning.NosPinningPackage
 import com.nithron.sync.pinning.PinStore
@@ -23,6 +25,7 @@ class MainApplication : Application(), ReactApplication {
         override fun getPackages(): List<ReactPackage> =
             PackageList(this).packages.apply {
               add(NosPinningPackage())
+              add(NosSyncPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"
@@ -46,5 +49,7 @@ class MainApplication : Application(), ReactApplication {
       // If you opted-in for the New Architecture, we load the native entry point for this app.
       load()
     }
+    // Pinned files and camera upload keep running in the background.
+    if (Offline.credentials(this).load() != null) Offline.schedule(this)
   }
 }

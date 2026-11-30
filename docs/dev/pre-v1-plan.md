@@ -38,10 +38,11 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
-| D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
+| D-9 | 2026-11-30 | **Mobile sync model (F-4, F-5):** no two-way mirroring of folders on phones. Two features instead. **Pinned files:** you pin a file or a folder, and the app keeps a copy in its own storage. A background job checks the pins and downloads server changes. A pinned file changed on the phone (opened for editing in another app through the app's file provider) is uploaded. When both sides changed, the server copy is kept, the phone's copy is uploaded as a conflict copy, and the conflict is shown. **Camera upload:** new photos and videos go to a chosen share and folder (`<folder>/YYYY/MM/`), on Wi-Fi only by default, never deleting from the phone. The decisions are one pure function (`Decide` in sync-core), ported to Kotlin and Swift and checked against one shared vector file. Background work is native: a WorkManager job on Android, BGTaskScheduler on iOS. A headless JavaScript task started from WorkManager runs into Android's limits on starting services from the background. The JavaScript only manages pins and settings through a native module. Transfers go through the pinned-key HTTP client, and the device token is kept in encrypted native storage so the job can use it. | Claude, on Thiago's "use your best judgment" | Android's storage rules (scoped storage, no lasting access to arbitrary folders) and iOS's sandbox make a mirrored folder fragile and surprising. Pinned files and camera upload are what people use a phone sync app for. One decision function with shared vectors keeps the desktop and phone from disagreeing about a conflict. |
 | D-10 | 2026-11-30 | **Audit log (F-7):** nosd writes it, as JSON lines in `/var/lib/nos/audit/` (0600). It is hash-chained: each entry carries the SHA-256 of the one before, so an edit or a deletion shows in `/api/v1/audit/verify`. The file rotates at 8 MB and keeps 365 days by default (configurable). It records every request that changes something made with a session or an API token (who, by which, from where, the route, the result), every sign-in with the name tried, setup, and recovery. Sync devices' own calls are left out; they are the sync's, and the sync activity log has them. nos-agent's privileged operations are not logged a second time: each is asked for by an audited nosd route, and the agent keeps its own authpriv log. Only admins with a session can read or export the log; no token can. | Claude, on Thiago's "use your best judgment" | One writer keeps the chain simple and whole. A middleware covers every route, including ones added later, which is what the route-table test checks. Logging request bodies would copy passwords and keys into the log; the route, its parameters and the result say what happened without them. |
 | D-11 | 2026-11-30 | **Quotas (F-8):** a share's quota is a Btrfs qgroup limit on its subvolume, set by nos-agent when shares are applied. The first quota on a pool turns quotas on for it: simple quotas (`--simple`, kernel 6.7 and later; Debian 13 has 6.12) where possible, full qgroups otherwise. Shares on Btrfs are subvolumes already, and on an install `/srv/shares` is on the Btrfs root. A share in a plain folder gets a warning, not a quota; its data isn't moved into a subvolume. | Claude, on Thiago's "use your best judgment" | Simple quotas enforce limits with almost none of full qgroups' cost on snapshot-heavy pools. Quotas are only on where someone asked for one. Moving data to convert a folder is a separate, risky operation, not a side effect of saving a share. |
 | D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
+| D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
 
 ---
 
@@ -763,7 +764,89 @@ what "read and change" allows for pools (destroy, import), shares (SMB
 passwords) and health (service restarts, alert webhooks).
 
 ### 19. Mobile file sync and the iOS app
-Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
+Mobile · high · **in progress**: F-4 built (branch `revision/issue-19-mobile-sync`, screens wait for Thiago's look); F-5 (iOS) next.
+**Before (2026-11-30):** the Android app browsed shares only; its README and
+the guides said it didn't sync files. The sync decisions lived inside
+sync-core's engine, so nothing could share them.
+**Fix, F-4 (per D-9):**
+- **One decision:** `engine.Decide` in sync-core, tested with
+  `testdata/decisions.json`, with the engine now using it; a Kotlin port
+  checked against the same file.
+- **Native pieces** (`android/.../offline`):
+  - a credential store sealed with a Keystore key, the one copy of the
+    pairing, with one guarded refresh for the app and the jobs (the app's
+    pairing moves there from the keychain);
+  - the pin store;
+  - the sync pass: download, upload, conflict copy named as sync-core names
+    it, delete only what is unchanged here, pinned folders including new
+    files;
+  - `NosApi`, through the pinned-key client (metadata hashes, PROPFIND,
+    streamed transfers, folders made on 409);
+  - WorkManager jobs every 15 minutes and on Sync now;
+  - camera upload by month, from what is taken after it is turned on, Wi-Fi
+    only by default, never deleting;
+  - a file provider for opening a copy in another app.
+- **Screens, per the nithron-site direction:** the Files two-way switch,
+  Keep on this phone, On this phone, and Camera upload.
+- **Docs and CI:** the guides; an emulator step in CI.
+**After:**
+- JVM tests:
+  - the shared vectors;
+  - the pass, with a fake nOS: follows the NAS, uploads, conflict,
+    deleted-on-NAS both ways, pinned folder and whole share, a missing copy
+    downloaded again, nOS down;
+  - the credential store: sealed, one refresh, refused refresh;
+  - the dav paths and PROPFIND parsing.
+- JS tests: the pairing moved to the native store, refresh through it, end
+  of session.
+- Emulator, the done-when (`:app:connectedDebugAndroidTest`, API 34):
+  - a pinned folder downloaded with its subfolder, a NAS change followed, a
+    phone change uploaded;
+  - a new photo in MediaStore uploaded to `Camera/YYYY/MM`, not sent twice.
+- sync-core tests with the race detector.
+
+**Identity review (2026-11-30):** Thiago saw the first captures and found
+the switches, the file icons, the faces and some pixel marks off the
+identity. The nithron-site session reviewed them against DESIGN-V3, and
+the screens now follow its answers:
+- **Switches:** the identity's switch (§8): a frame with a 1 px edge and
+  8 px corners holding worded options in mono, the chosen one filled with
+  ink; no knob, no animation, 48 dp high (`Choice`, `OnOff`). It replaces
+  React Native's `Switch` everywhere, and the same frame, full width, is
+  the Files "All files | On this phone" choice.
+- **Icons:** none in file and folder rows, none on the tab bar (words only
+  until icon round 3); the phone icon is gone. Buttons keep shared pixel
+  icons on whole device pixels.
+- **Faces:** sans for words, field labels included; mono for data (sizes,
+  dates, paths, counts, Off and On). Dates read `2026-11-30 10:23`.
+- **Rows and copy:** no remove button on "On this phone" rows (a file
+  comes off the phone from its own screen); "Try again" only on a failed
+  row. The pin state is the Keep row's description, not a row of its own.
+  Camera upload's switch is "Upload new photos and videos"; the share is a
+  choice list with the `check` icon; "1 photo or video". "Delete from the
+  NAS" is last, below the hairline, a line button, confirmed first.
+- **Icons on whole pixels:** the site's two-colour check of the first
+  rework failed: every icon edge had a one-pixel grey fringe (17 to 21
+  colours in an icon's box). react-native-svg always smooths its shapes
+  and ignores `crispEdges`. Icons are now drawn as their cells: each
+  outline of the shared set is filled into whole cells by SVG's own
+  nonzero rule (`theme/pixelCells.ts`, checked against every icon's area),
+  and the cells are laid out as rectangles on whole device pixels.
+  `react-native-svg` is gone. In the second captures every icon box holds
+  exactly two colours, in both themes (back, chevron, delete, check,
+  refresh, sync, the conflict mark).
+- **Headings:** a group heading (Camera upload, Device) is sans at the
+  label size and 560, in ink, above the field labels in ink-2. The file
+  screen has no "File" heading; its title says which file.
+- **Found while capturing:** a conflict was marked, then cleared by the
+  next sync pass before anyone saw it. A conflict now stays marked until
+  the file changes again (JVM test: a pass with nothing new keeps it, a
+  change clears it).
+
+Light and dark captures at the emulator's own pixels (1080 × 2400) went to
+the site session and to Thiago's status page.
+**Still to do:** Thiago's word on the reworked screens before #48 and #49
+merge; the same conflict fix in the iOS pass (F-5, #49).
 
 ### 20. Signed builds and signed release files
 CI + clients · high · **in part fixed** (branch `revision/issue-20-signing`); the rest waits for Thiago's keys · feature F-6.
@@ -1398,6 +1481,14 @@ described above.
      containers (`--all`, so a stopped app reads stopped). Before: upgrading
      whoami answered 500 "Upgrade failed and was rolled back". After: the
      live apps pass upgrades it.
+120. **The Android app crashed as soon as it was paired** (`RootNavigator`
+     passed the tab bar component as `tabBar`, which the navigator calls as a
+     function, so its hooks threw "Invalid hook call"; every pairing ended on
+     the error screen, on main too; the JS tests never render the
+     navigator). Found on the emulator while fixing 19. **Fixed** there: the
+     bar is rendered as a component; before, main's APK hit the error after
+     pairing; after, pairing, Files, folders, files, On this phone and
+     Settings run without one (the status page captures come from it).
 119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
      `pkg/backup/restore.go`: every path starts with "/", so the services
      for "/" were always added; the agent stopped itself in the middle of
@@ -1468,6 +1559,36 @@ two-way folder mirroring, which Android storage rules make fragile; reuse the
 engine logic (port of the decision rules, tested with the same vectors as
 sync-core); WorkManager background jobs; conflict view (with 82). **Done when:**
 pinned files and camera upload work in an instrumented test on an emulator.
+
+**UI direction (from the nithron-site session, 2026-11-30, per D-6; Thiago
+sees captures on the status page before the screens merge):**
+- **"On this phone":** a section of Files, not a fifth tab. A two-way switch
+  "All files" / "On this phone" at the top of Files (label with the
+  device-phone icon), and "Sync now" (the sync icon) in the second view's
+  header.
+- **Per-file state:** a mark and a word, no pill in rows.
+  - "Downloaded" is plain ink-2 text, with no mark and no green.
+  - Downloading 40% and "Changed here, uploading" use the running mark plus
+    words, with the percentage in mono tabular figures.
+  - Conflict uses the warning mark plus "Conflict", and the row opens it in
+    Conflicts.
+  - Failed uses the failed mark, words and "Try again".
+  - Size is mono, tabular and right-aligned.
+- **Icons:** the set has no pin or camera icon, so those controls are words
+  only.
+  - "Keep on this phone" is a switch with "On"/"Off" in words.
+  - The Camera upload heading has no icon.
+  - Nothing is self-drawn. Pin and camera upload are requested for icon
+    round 3.
+- **Avoid:**
+  - Unpin must never look like delete: no trash icon, no red. Use "Remove
+    from this phone" and say the file stays on the NAS.
+  - No pictures in rows, dialogs, toasts or forms.
+  - Never a spinner without words.
+  - Camera upload says what happens on mobile data with "Wi-Fi only" (it
+    waits for Wi-Fi). The last upload is shown as a local date and time,
+    and the count in words ("312 photos uploaded").
+  - Copy: no "we", short sentences, no exclamation marks.
 
 ### F-5. iOS app
 **Now:** none. **Plan:** generate the iOS project for the existing React

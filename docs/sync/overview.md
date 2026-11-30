@@ -5,7 +5,7 @@ NithronSync is nOS's built-in file synchronization system, providing OneDrive-li
 ## Key Features
 
 - **Desktop sync** — Windows, Linux and macOS (the desktop app and a sync daemon)
-- **Android app** — browse shares and open files (syncing to the phone is not available yet; no iOS app yet)
+- **Android app** — browse shares, keep chosen files and folders on the phone (both ways), upload new photos and videos (no iOS app yet)
 - **Delta sync** — only changed parts of a file are sent
 - **Device management** — pair, monitor and revoke devices from the web UI
 - **WebDAV access** — file managers connect with a device token
@@ -48,7 +48,7 @@ NithronSync is nOS's built-in file synchronization system, providing OneDrive-li
 ┌─────────────────────────────────────────────────────────────────┐
 │                       Sync Clients                              │
 ├───────────┬───────────┬───────────┬───────────┬─────────────────┤
-│  Windows  │   Linux   │   macOS   │  Android (browse)  │          │
+│  Windows  │   Linux   │   macOS   │  Android           │          │
 │  Desktop  │  Desktop  │  Desktop  │   App     │     App         │
 └───────────┴───────────┴───────────┴───────────┴─────────────────┘
 ```
@@ -81,7 +81,7 @@ Download the appropriate client for your platform:
 | Windows | from the nOS release (GitHub) | Windows 10/11, 64-bit |
 | Linux | from the nOS release (GitHub) | |
 | macOS | from the nOS release (GitHub) | not signed yet |
-| Android | from the nOS release (GitHub) | Android 10+, browsing only |
+| Android | from the nOS release (GitHub) | Android 10+ |
 
 There are no store listings and no iOS app yet.
 
@@ -146,6 +146,6 @@ WebDAV access is available at `/dav/{share_id}/`.
 ## Roadmap
 
 What works today is listed above. What is still to come before nOS 1.0
-(file sync on Android, the iOS app, client-side encryption, selective sync,
+(the iOS app, client-side encryption, selective sync,
 bandwidth limits, signed builds) is tracked in
 [docs/dev/pre-v1-plan.md](../dev/pre-v1-plan.md).
