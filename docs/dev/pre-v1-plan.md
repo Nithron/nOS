@@ -985,7 +985,17 @@ reloads it as nos-agent asks.
     service actions, so debhelper's stop never ran. A real system has none,
     so the test image drops it once the packages are in.
 
-**After:** pending: the CI run of the uninstall test.
+**After (CI, 2026-11-30, systemd-nspawn):** the report first sees nosd
+running, with the share in Samba's include and NFS's exports and Caddy
+serving nOS's Caddyfile.
+- After `apt-get remove` of every nOS package:
+  - no nOS unit is active;
+  - Samba and NFS no longer serve the share;
+  - Caddy's Caddyfile is Debian's again;
+  - `/etc/nos` (11 files) and `/var/lib/nos` (10 entries) are kept;
+  - the share's file in `/srv` is kept.
+- After `apt-get purge`: `/etc/nos` and `/var/lib/nos` are gone, and the
+  file in `/srv` is still there.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
