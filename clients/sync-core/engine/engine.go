@@ -552,7 +552,17 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 		}
 	}
 	sharePath := filepath.Join(e.cfg.SyncFolder, shareName)
-	localPath := filepath.Join(sharePath, change.Path)
+	// Only inside the share's folder (pre-v1 #76).
+	localPath, err := shareLocalPath(sharePath, change.Path)
+	if err != nil {
+		return err
+	}
+	oldPath := ""
+	if change.OldPath != "" {
+		if oldPath, err = shareLocalPath(sharePath, change.OldPath); err != nil {
+			return err
+		}
+	}
 
 	switch change.Type {
 	case api.ChangeCreate, api.ChangeModify:
@@ -591,8 +601,7 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 		return e.applyRemoteDelete(shareID, change.Path, localPath)
 
 	case api.ChangeRename:
-		if change.OldPath != "" {
-			oldPath := filepath.Join(sharePath, change.OldPath)
+		if oldPath != "" {
 			if err := os.Rename(oldPath, localPath); err != nil {
 				// If rename fails, download the file
 				return e.downloadFile(shareID, shareName, change.Path, localPath)
