@@ -1566,6 +1566,18 @@ described above.
       the five files); a test that `smartQuery` escapes `&` and `=`. Every
       nosd test passes.
 44. **SIGHUP reload races** with shutdown reading `cfg`. Reported, low.
+    **Fixed** (branch `revision/issue-44-sighup`).
+    - **Before:** confirmed. nosd built with `-race`, given its own state
+      in a temporary folder, sent SIGHUP then SIGTERM: the race detector
+      reported the reload's write of `cfg` (`main.go:63`) against
+      shutdown's read (`main.go:79`), and nosd exited 66.
+    - **Fix:** `reloadOnHUP` keeps the reloaded configuration in its own
+      variable and diffs each reload against the previous one; main's
+      `cfg`, read at shutdown, is never written. `applyRuntimeConfig`
+      applies the run-time fields at startup and on each reload.
+    - **After:** the same run, three times: no race, exit 0. A unit test
+      (with `-race`): each SIGHUP loads and applies, the last
+      configuration is returned, the caller's is untouched.
 45. **Telemetry consent** runs `systemctl enable` as `nos` and ignores the
     error. Through the agent. Reported, low.
 46. **`POST /pools/{id}/snapshots`** ignores `{id}` and the body decode error.
