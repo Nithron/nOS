@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 
@@ -37,9 +38,11 @@ func ParsePairingLink(link string) (Pairing, error) {
 		RefreshToken: q.Get("refresh"),
 		DeviceName:   q.Get("name"),
 	}
-	su, err := url.Parse(p.ServerURL)
-	if err != nil || (su.Scheme != "https" && su.Scheme != "http") || su.Host == "" {
+	if p.ServerURL == "" {
 		return Pairing{}, errors.New("the pairing link has no server address")
+	}
+	if err := CheckServerURL(p.ServerURL); err != nil {
+		return Pairing{}, fmt.Errorf("the pairing link's server: %w", err)
 	}
 	if !strings.HasPrefix(p.DeviceToken, "nos_dt_") {
 		return Pairing{}, errors.New("the pairing link has no device token")

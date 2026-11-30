@@ -156,6 +156,12 @@ func cmdConfig(args []string) {
 
 	key := args[0]
 	value := args[1]
+	if key == "server" {
+		if err := api.CheckServerURL(value); err != nil {
+			fmt.Fprintln(os.Stderr, "server:", err)
+			os.Exit(1)
+		}
+	}
 
 	err := cfg.Update(func(c *config.Config) {
 		switch key {

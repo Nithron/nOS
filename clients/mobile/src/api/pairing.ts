@@ -43,8 +43,17 @@ export function normalizeKeyPin(pin: string): string {
 export function parsePairingLink(link: string): Pairing {
   const query = pairingQuery(link.trim());
   const serverUrl = (query.get('server') ?? '').replace(/\/+$/, '');
-  if (serverHost(serverUrl) === null) {
+  const host = serverHost(serverUrl);
+  if (host === null) {
     throw new PairingError('the pairing link has no server address');
+  }
+  // Tokens cross the network encrypted only: http:// is refused except to
+  // this device itself (pre-v1 #77: it was taken, and the device and
+  // refresh tokens went over the network in clear text).
+  if (/^http:/i.test(serverUrl) && !isLoopback(host)) {
+    throw new PairingError(
+      "the pairing link's server address isn't encrypted (http://): pair again from nOS's https:// address",
+    );
   }
   const deviceToken = query.get('token') ?? '';
   if (!deviceToken.startsWith('nos_dt_')) {
@@ -58,6 +67,11 @@ export function parsePairingLink(link: string): Pairing {
     serverKey: key === '' ? null : normalizeKeyPin(key),
     deviceName: query.get('name') || null,
   };
+}
+
+/** Whether host is this device itself: nothing crosses a network. */
+function isLoopback(host: string): boolean {
+  return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host);
 }
 
 /**
