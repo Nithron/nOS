@@ -2052,6 +2052,25 @@ described above.
     append). Stream it. Reported, high.
 73. **Case-insensitive filesystems collide** (`Readme.md`/`README.md` on Windows
     and macOS). Detect and keep both (rename locally, report). Reported, high.
+    **Fixed** (branch `revision/issue-73-case-collisions`).
+    - **Before:** confirmed in `processRemoteChange`: for `Readme.md` from
+      the server, `os.Stat` on Windows or macOS finds `README.md`, and the
+      download goes over it. Renaming locally, as first planned, doesn't
+      fit: the engine's local path is its server path, so a renamed copy
+      would go up as a third file.
+    - **Fix:** a server file the database doesn't know is checked against
+      its folder first: when a file whose name differs only in case is
+      already there (something answers to the name, no entry has exactly
+      it), the server's file isn't downloaded over it. It stays on the
+      server, the one here syncs on this computer, and a conflict and the
+      activity log say why, for the apps to show (79).
+    - **After:** an engine test with the check answering as Windows does:
+      `README.md` keeps its content and a conflict is recorded for
+      `Readme.md`. The check itself, built for Windows and run under wine,
+      finds the collision with `README.md`, none for a file against itself
+      or another name; on Linux none. A test of the real check runs where
+      the file system ignores case (CI's Windows and macOS jobs, since 64)
+      and skips elsewhere. sync-core tests pass with `-race`, lint clean.
 74. **Engine start failure is terminal** (offline at login: daemon exits, desktop
     never syncs). Retry with backoff. Reported, high.
 75. **Delta download**: "every remote block exists locally" treated as
