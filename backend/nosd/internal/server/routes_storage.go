@@ -29,7 +29,7 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 				// Enrich with SMART when possible
 				for i := range list {
 					if list[i].Path != "" {
-						list[i].Smart = disks.SmartSummaryFor(ctx, list[i].Path)
+						list[i].Smart = disks.SmartSummaryFor(ctx, cfg.AgentSocket(), list[i].Path)
 					}
 				}
 				writeJSON(w, map[string]any{"disks": list})

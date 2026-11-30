@@ -33,15 +33,8 @@ func handleSmartSummary(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sum)
 }
 
-func validDevicePath(p string) bool {
-	if p == "" || strings.ContainsAny(p, " \t\n\r\x00") {
-		return false
-	}
-	if !strings.HasPrefix(p, "/dev/") {
-		return false
-	}
-	return true
-}
+// validDevicePath: a clean path below /dev (it allowed /dev/../etc/x).
+func validDevicePath(p string) bool { return validDevice(p) }
 
 func smartForDevice(dev string) (smartSummary, error) {
 	// Prefer standard ATA path first

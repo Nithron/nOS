@@ -13,6 +13,7 @@ import (
 	"nos/backend/nosd/internal/auth/session"
 	userstore "nos/backend/nosd/internal/auth/store"
 	"nos/backend/nosd/internal/config"
+	"nos/backend/nosd/internal/disks"
 	"nos/backend/nosd/internal/groups"
 	"nos/backend/nosd/internal/policy"
 	"nos/backend/nosd/internal/ratelimit"
@@ -177,6 +178,9 @@ func newMonitor(cfg config.Config, etcDir string) (*MonitorHandler, func(context
 		return nil, func(context.Context) {}
 	}
 	collector := monitor.NewCollector(logger, storage, 30*time.Second)
+	collector.SetSmartSource(func(ctx context.Context, device string) *disks.SmartSummary {
+		return disks.SmartSummaryFor(ctx, cfg.AgentSocket(), device)
+	})
 	engine := alerts.NewEngine(logger, filepath.Join(etcDir, "alerts"), collector, storage)
 	start := func(ctx context.Context) {
 		if err := collector.Start(ctx); err != nil {

@@ -1322,19 +1322,6 @@
         ]
       }
     },
-    "/api/v1/health/smart/scan": {
-      "post": {
-        "operationId": "postHealthSmartScan",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "health"
-        ]
-      }
-    },
     "/api/v1/health/smart/summary": {
       "get": {
         "operationId": "getHealthSmartSummary",

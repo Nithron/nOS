@@ -529,14 +529,35 @@ back, the later file is gone, the snapshot and a `-pre-rollback` one are
 there, the subvolume is writable, nothing is left in the pool folder.
 
 ### 13. SMART: the self-test only pretends, and readings come back empty
-Web + backend · high · reported · **open**
+Web + backend · high · reported · **fixed** (branch `revision/issue-13-smart`)
 `web/src/pages/health/DiskHealth.tsx:190-201` simulates a test; the real
 `POST /v1/smart/test/{device}` is never called. `disks/lsblk.go:94` and
 `pkg/monitor/collector.go:304` run `smartctl` as `nos` with `PrivateDevices`, so
 SMART fields and metrics are always empty. `POST /health/smart/scan` says
 "started" and does nothing. **Fix:** all SMART reads and tests through the agent;
 the UI starts a real test and shows its progress and result (feature F-2).
-The route walk lists its routes in `openIssues`; the fix removes them.
+The route walk listed its route in `openIssues`; this fix removed it.
+**Before (2026-11-30):** confirmed: the page's self-test only set a timer;
+`disks.SmartSummaryFor` and the metrics collector ran `smartctl` as nos
+(always empty); `/health/smart/scan` answered "started" and did nothing.
+Worse than reported: `/api/v1/health/disks`, which the Disk Health page reads,
+listed mounted partitions, not disks, with SMART hard-coded "passed" and model
+"Unknown": every disk looked healthy whatever it reported. The web client sent
+`{type}` for a test while nosd reads `test_type`, so every test would have run
+short. The agent's SMART device check accepted `/dev/../etc/x`.
+**Fix:** every SMART read goes through nos-agent (`/v1/smart`): the disk list,
+the health alerts, the metrics collector (`SetSmartSource`). `/health/disks`
+lists the physical disks with model, serial, temperature and SMART; the state
+is critical on a failed drive or media errors, warning on reallocated sectors
+or above 55 °C, healthy when SMART passed, and unknown without SMART data
+(never healthy). The page starts a real self-test (`test_type` sent) and
+follows it until the drive reports it done, then reads the disks again. The
+`/health/smart/scan` stub is removed (the real `/smart/scan` stays). The
+agent's device check is the clean-path one.
+**After:** `TestDiskHealthState` (six cases, no SMART never "passed"); all
+nosd and agent tests; lint clean; web type check clean; the live walk opens
+the Disk Health page (loop devices have no SMART: "unknown"). A run on real
+disks is on the hardware list (23).
 
 ### 14. Live app logs never stream; dashboard and Updates break after a stream error
 Web · high · reported · **open**

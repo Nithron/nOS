@@ -1,15 +1,12 @@
 package server
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"nos/backend/nosd/pkg/httpx"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/rs/zerolog/log"
 )
 
 // SmartSummary represents a summary of SMART health across all devices
@@ -60,7 +57,6 @@ func (h *HealthHandler) Register(pr chi.Router) {
 	// (sync clients and monitoring got 401).
 	pr.Get("/api/v1/health/smart/summary", h.GetSmartSummary)
 	pr.Get("/api/v1/health/smart/{device}", h.GetSmartDevice)
-	pr.Post("/api/v1/health/smart/scan", h.StartSmartScan)
 }
 
 // smartStatus maps the agent's health values to this API's statuses.
@@ -117,20 +113,4 @@ func (h *HealthHandler) GetSmartDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteTypedError(w, http.StatusNotFound, "smart.device_not_found", "No such disk", 0)
-}
-
-// StartSmartScan initiates a SMART scan on all devices
-// POST /api/v1/health/smart/scan
-func (h *HealthHandler) StartSmartScan(w http.ResponseWriter, r *http.Request) {
-	// In a real implementation, this would trigger a SMART scan via nos-agent
-	log.Info().Msg("Starting SMART scan on all devices")
-
-	// Return success
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":  "started",
-		"message": "SMART scan initiated on all devices",
-	}); err != nil {
-		fmt.Printf("Failed to write response: %v\n", err)
-	}
 }
