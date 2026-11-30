@@ -292,32 +292,18 @@ func (h *UsersHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "user.invalid_roles", "Roles must be admin or user", 0)
 		return
 	}
-	u, ok := h.findOr404(w, chi.URLParam(r, "id"))
-	if !ok {
-		return
-	}
-	if contains(u.Roles, roleAdmin) && !contains(req.Roles, roleAdmin) && h.adminCount() <= 1 {
+	// The store checks and changes under one lock (pre-v1 #42).
+	u, err := h.store.SetRoles(chi.URLParam(r, "id"), req.Roles)
+	switch {
+	case errors.Is(err, userstore.ErrUserNotFound):
+		httpx.WriteTypedError(w, http.StatusNotFound, "user.not_found", "User not found", 0)
+	case errors.Is(err, userstore.ErrLastAdmin):
 		httpx.WriteTypedError(w, http.StatusConflict, "user.last_admin", "The last administrator must stay an administrator", 0)
-		return
-	}
-	u.Roles = req.Roles
-	u.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-	if err := h.store.UpsertUser(u); err != nil {
+	case err != nil:
 		httpx.WriteTypedError(w, http.StatusInternalServerError, "user.update_failed", "Failed to update user", 0)
-		return
+	default:
+		writeJSON(w, toAccount(u))
 	}
-	writeJSON(w, toAccount(u))
-}
-
-func (h *UsersHandler) adminCount() int {
-	users, _ := h.store.List()
-	n := 0
-	for _, u := range users {
-		if contains(u.Roles, roleAdmin) {
-			n++
-		}
-	}
-	return n
 }
 
 // DeleteUser deletes a user, signs them out, takes them out of groups and
