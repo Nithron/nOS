@@ -1343,6 +1343,16 @@ described above.
     Reported, medium.
 31. **Dashboard storage numbers**: pools online/total hard-coded to 1; each
     subvolume mount counted again. Reported, medium.
+    **Fixed** (branch `revision/issue-31-dashboard`).
+    - **Before:** one pool online of one total was set whatever existed.
+      The sizes added up every mounted partition, so the root filesystem
+      and each subvolume mount of a pool counted again.
+    - **Fix:** the summary is the pools, from the same listing as the
+      Storage page, with each Btrfs filesystem counted once. Online and
+      total are the pools listed, all of them mounted. No pool, or a listing
+      error, is no storage.
+    - **After:** a unit test with two pools (sizes summed, 2 of 2), none,
+      and a listing error.
 32. **Rate-limit state** reset on restart (a second store in `main.go:44` saved
     over the live one at shutdown). Reported, medium.
 33. **Schedule drop-ins** (agent `schedules.go:107-113`) lack an `OnCalendar=`
