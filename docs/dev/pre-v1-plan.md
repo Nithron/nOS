@@ -1394,6 +1394,19 @@ described above.
       and a listing error.
 32. **Rate-limit state** reset on restart (a second store in `main.go:44` saved
     over the live one at shutdown). Reported, medium.
+    **Fixed** (branch `revision/issue-32-ratelimit`).
+    - **Before:** the router counted with one store, and `main.go` loaded
+      its own from the same file at startup and flushed that at shutdown,
+      over the live counts. The live store saves at most every ~2 s or 10
+      changes, so a restart lost the last counts, or everything since
+      startup.
+    - **Fix:** `ratelimit.Open(path)` gives the process one store per file;
+      the router and main both use it, so the shutdown flush saves what
+      the router counted.
+    - **After:** a unit test: the router's store and main's are the same,
+      a failure counted by one and flushed by the other is still counted
+      after a restart, and another file gets its own store. The server
+      tests pass, shuffled too.
 33. **Schedule drop-ins** (agent `schedules.go:107-113`) lack an `OnCalendar=`
     reset and `daemon-reload`: changes apply at reboot and add a second
     schedule. With 11. Reported, medium. **Fixed** with 11 and 7 part 1.
