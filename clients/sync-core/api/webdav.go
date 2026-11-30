@@ -145,11 +145,19 @@ func (w *WebDAVClient) DownloadRange(ctx context.Context, shareID, remotePath st
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download range failed with status %d", resp.StatusCode)
+	// Only the range: a server that ignores Range answers 200 with the
+	// whole file, which was taken as the block (pre-v1 #75).
+	if resp.StatusCode != http.StatusPartialContent {
+		return nil, fmt.Errorf("download range failed with status %d (want 206)", resp.StatusCode)
 	}
-
-	return io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, length+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) != length {
+		return nil, fmt.Errorf("download range: got %d bytes, want %d", len(data), length)
+	}
+	return data, nil
 }
 
 // Upload uploads a file to the server.

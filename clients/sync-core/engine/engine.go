@@ -747,105 +747,96 @@ func (e *Engine) downloadFile(shareID, shareName, remotePath, localPath string) 
 }
 
 func (e *Engine) deltaDownload(shareID, shareName, remotePath, localPath string) error {
+	full := func() error { return e.webdav.Download(e.ctx, shareID, remotePath, localPath) }
+
 	// Get remote block hashes
 	remoteHashes, err := e.apiClient.GetBlockHashes(e.ctx, shareID, remotePath, hash.DefaultBlockSize)
 	if err != nil {
 		// Fall back to regular download
-		return e.webdav.Download(e.ctx, shareID, remotePath, localPath)
+		return full()
 	}
 
-	// Compute delta plan
+	// Nothing to do only when the whole files are the same: every block of
+	// the server's file being here doesn't say so (another order, fewer
+	// blocks), and it was taken for "identical" (pre-v1 #75).
+	if remoteHashes.Hash != "" {
+		if localSum, err := hash.FileHash(localPath); err == nil && strings.EqualFold(localSum, remoteHashes.Hash) {
+			return nil
+		}
+	}
+
 	// Blocks of the server's size, or none would match.
 	localHashes, err := hash.ComputeBlockHashes(localPath, int(remoteHashes.BlockSize))
 	if err != nil {
-		return e.webdav.Download(e.ctx, shareID, remotePath, localPath)
+		return full()
 	}
-
-	// Find blocks that need to be downloaded
-	neededBlocks := make([]int, 0)
-	remoteBlockMap := make(map[string]api.BlockHash)
-	for i, rb := range remoteHashes.Blocks {
-		remoteBlockMap[rb.StrongHash] = rb
-		found := false
-		for _, lb := range localHashes.Blocks {
-			if lb.StrongHash == rb.StrongHash {
-				found = true
-				break
-			}
-		}
-		if !found {
-			neededBlocks = append(neededBlocks, i)
+	localBlocks := make(map[string]hash.BlockHash, len(localHashes.Blocks))
+	for _, lb := range localHashes.Blocks {
+		if _, seen := localBlocks[lb.StrongHash]; !seen {
+			localBlocks[lb.StrongHash] = lb
 		}
 	}
 
-	if len(neededBlocks) == 0 {
-		// Files are identical
-		return nil
-	}
-
-	// Download only needed blocks and reconstruct
 	tmpPath := localPath + ".nstmp"
+	if err := e.rebuildFromBlocks(shareID, remotePath, localPath, tmpPath, remoteHashes, localBlocks); err != nil {
+		_ = os.Remove(tmpPath)
+		e.logger.Info().Err(err).Str("path", remotePath).Msg("Delta download not used; downloading the whole file")
+		return full()
+	}
+	if err := os.Rename(tmpPath, localPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
+}
+
+// rebuildFromBlocks writes the server's file to tmpPath from the blocks
+// here and ranges of the server's file, and checks the result against the
+// server's SHA-256 (pre-v1 #75: it was never checked).
+func (e *Engine) rebuildFromBlocks(shareID, remotePath, localPath, tmpPath string, remote *api.BlockHashResponse, local map[string]hash.BlockHash) error {
 	f, err := os.Create(tmpPath)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-
 	localFile, err := os.Open(localPath)
 	if err != nil {
-		os.Remove(tmpPath)
-		return e.webdav.Download(e.ctx, shareID, remotePath, localPath)
+		return err
 	}
 	defer localFile.Close()
 
-	// Build the new file from local blocks and downloaded blocks
-	for i, rb := range remoteHashes.Blocks {
-		var blockData []byte
-
-		// Check if we have this block locally
-		found := false
-		for _, lb := range localHashes.Blocks {
-			if lb.StrongHash == rb.StrongHash {
-				// Read from local file
-				// The whole block or nothing: a short or failed read used to
-				// leave zeros in the rebuilt file.
-				blockData = make([]byte, lb.Size)
-				if _, err := localFile.ReadAt(blockData, lb.Offset); err != nil {
-					blockData = nil
-					continue
-				}
-				found = true
-				break
+	for _, rb := range remote.Blocks {
+		var block []byte
+		if lb, ok := local[rb.StrongHash]; ok && int64(lb.Size) == rb.Size {
+			// The whole block or nothing: a short or failed read used to
+			// leave zeros in the rebuilt file.
+			block = make([]byte, lb.Size)
+			if _, err := localFile.ReadAt(block, lb.Offset); err != nil {
+				block = nil
 			}
 		}
-
-		if !found {
-			// Download this block
-			blockData, err = e.webdav.DownloadRange(e.ctx, shareID, remotePath, rb.Offset, int64(rb.Size))
-			if err != nil {
-				os.Remove(tmpPath)
-				return e.webdav.Download(e.ctx, shareID, remotePath, localPath)
+		if block == nil {
+			if block, err = e.webdav.DownloadRange(e.ctx, shareID, remotePath, rb.Offset, rb.Size); err != nil {
+				return err
 			}
-			e.downloadedBytes.Add(int64(len(blockData)))
+			e.downloadedBytes.Add(int64(len(block)))
 		}
-
-		if _, err := f.Write(blockData); err != nil {
-			os.Remove(tmpPath)
+		if _, err := f.Write(block); err != nil {
 			return err
 		}
-
-		_ = i // Used for tracking progress
 	}
-
-	f.Close()
-	localFile.Close()
-
-	// Atomic rename
-	if err := os.Rename(tmpPath, localPath); err != nil {
-		os.Remove(tmpPath)
+	if err := f.Close(); err != nil {
 		return err
 	}
-
+	if remote.Hash != "" {
+		got, err := hash.FileHash(tmpPath)
+		if err != nil {
+			return err
+		}
+		if !strings.EqualFold(got, remote.Hash) {
+			return fmt.Errorf("the rebuilt file doesn't match the server's (%s, want %s)", got, remote.Hash)
+		}
+	}
 	return nil
 }
 
