@@ -1588,6 +1588,19 @@ described above.
 51. **Update check** simulates `upgrade`, apply uses `--with-new-pkgs`: a
     package that gains a dependency is never offered. Simulate with the same
     options. Reported, medium.
+    **Fixed** (branch `revision/issue-51-update-check`).
+    - **Before:** confirmed with apt itself, in a Debian 13 container
+      (no network, no systemd): `demo` 1.0 installed, a local repository
+      with `demo` 2.0 that depends on a new `demodep`. `apt-get -s upgrade`
+      said "kept back: demo" and listed nothing, so the check offered
+      nothing; `apt-get -s --with-new-pkgs upgrade`, what an update runs,
+      installs `demodep` and upgrades `demo`.
+    - **Fix:** one list of options, `upgradeArgs` (`--with-new-pkgs
+      upgrade`), used by the update and, after `-s`, by the check.
+    - **After:** a test that the check simulates exactly the update's
+      options; a parse test of that output: the new dependency (an `Inst`
+      without a current version) is not offered, the upgrade is. Agent
+      tests pass.
 52. **Pool import** sends `btrfs subvolume create`, not allowed by the agent;
     errors discarded; fstab written before the mount succeeds. Reported, medium.
     **Fixed** with 7 part 2. Before: confirmed in `pools_import.go` (mkdir,
