@@ -56,6 +56,12 @@ in_box "docker ps --filter label=com.docker.compose.project=nos-app-$APP --forma
 answer="$(in_box 'curl -fsS -m 10 http://127.0.0.1:8080/')" || fail "the app does not answer on port 8080"
 grep -q "Hostname" <<<"$answer" || fail "unexpected answer: $answer"
 log "ok: its container answers"
+# Through Caddy, as the web interface links it: nos-agent writes the app's
+# snippet (handle_path /apps/<id>/*) and reloads Caddy when it installs it.
+proxied="$(in_box "curl -fsSk -m 10 https://127.0.0.1/apps/$APP/")" ||
+	fail "Caddy doesn't reach the app at /apps/$APP/: $(in_box 'ls /etc/caddy/Caddyfile.d; tail -n 5 /var/log/caddy/caddy.log' 2>&1)"
+grep -q "Hostname" <<<"$proxied" || fail "unexpected answer through Caddy: $proxied"
+log "ok: it answers through Caddy at /apps/$APP/"
 
 # Logs come through nos-agent (nosd has no access to Docker): the recent
 # lines, and the live stream (server-sent events), which whoami fills when
