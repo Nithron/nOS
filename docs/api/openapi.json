@@ -3834,6 +3834,53 @@
         ]
       }
     },
+    "/api/v1/tokens": {
+      "get": {
+        "operationId": "getTokens",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "tokens"
+        ]
+      },
+      "post": {
+        "operationId": "postTokens",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "tokens"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}": {
+      "delete": {
+        "operationId": "deleteTokensId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "tokens"
+        ]
+      }
+    },
     "/api/v1/updates/apply": {
       "post": {
         "operationId": "postUpdatesApply",

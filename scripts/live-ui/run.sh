@@ -15,6 +15,7 @@
 #   ONLY=sync scripts/live-ui/run.sh    only the sync pass (no UI build or walk)
 #   ONLY=storage scripts/live-ui/run.sh only the storage pass
 #   ONLY=apps scripts/live-ui/run.sh    only the apps pass
+#   ONLY=tokens scripts/live-ui/run.sh  only the API tokens pass
 #
 # Needs docker (privileged containers, for the loop-device Btrfs pool and the
 # container's own Docker engine), Go and Node. The report lands in tests/e2e/ui/live-report.json.
@@ -92,6 +93,10 @@ fi
 if [ -z "$ONLY" ] || [ "$ONLY" = apps ]; then
 	log "apps end to end"
 	bash "$ROOT/scripts/live-ui/apps-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
+fi
+if [ -z "$ONLY" ] || [ "$ONLY" = tokens ]; then
+	log "API tokens end to end"
+	bash "$ROOT/scripts/live-ui/tokens-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
 fi
 [ -n "$ONLY" ] && exit "$status"
 

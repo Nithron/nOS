@@ -14,6 +14,7 @@ import { Users } from './pages/Users'
 import SettingsSchedules from './routes/settings/schedules'
 import { Remote } from './pages/Remote'
 import { Groups } from './pages/Groups'
+import { ApiTokens } from './pages/ApiTokens'
 import { Login } from './pages/Login'
 import { NetworkSettings } from './pages/NetworkSettings'
 import { RemoteAccessWizard } from './pages/RemoteAccessWizard'
@@ -167,6 +168,7 @@ const router = createBrowserRouter([
           { path: 'settings', element: <Settings /> },
           { path: 'settings/users', element: <Users /> },
           { path: 'settings/groups', element: <Groups /> },
+          { path: 'settings/tokens', element: <ApiTokens /> },
           { path: 'settings/schedules', element: <SettingsSchedules /> },
           { path: 'settings/updates', element: <Updates /> },
           { path: 'settings/network', element: <NetworkSettings /> },

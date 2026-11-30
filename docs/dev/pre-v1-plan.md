@@ -37,6 +37,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-5 | 2026-11-29 | **Work order:** this plan's order, starting at issue 1, until every issue is resolved. Every decision is recorded here; every issue is checked before and after its fix. | Thiago | — |
 | D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
+| D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
 
 ---
 
@@ -721,7 +722,41 @@ the release work (24), not here.
 ## C. Still missing for v1.0
 
 ### 18. Scoped API tokens for services (nAI)
-Backend + web · high · **open** · feature F-3.
+Backend + web · high · **fixed** (branch `revision/issue-18-api-tokens`) · feature F-3, built per D-8.
+**Before (2026-11-30):** only device (sync) and setup tokens; nAI would have
+had to sign in with a password. `nosctl token list/create/delete` called
+`/api/v1/tokens`, which nosd didn't serve.
+**Fix:** `internal/apitokens` (made, listed, revoked; SHA-256 only; expiry;
+last use and address noted at most once a minute); `withAPIToken` signs a
+bearer `nos_at_` request in as the administrator who made it, after finding
+the route chi would pick and its scope in `tokenScopeFor`; anything else is
+403, a demoted or deleted maker 401; `requireCSRF` lets token requests by;
+`/api/v1/tokens` (admins with a session); Settings → API tokens (name, access
+per area, expiry; the value shown once with a copy button; list with last use
+and revoke); `docs/admin/api-tokens.md`; `nos_client_contract.json`; the
+`nosctl` scope help.
+**After:** the store tests (no secret on disk, 0600, expiry, bad input); the
+server tests: `shares:read` lists shares and gets 403 on a share change,
+pools, apps, users, tokens, sign-in, network, updates and an unknown route,
+401 with a wrong or revoked token; a write scope needs no CSRF; only
+administrators make tokens; every route has a token rule and none of
+sign-in, users, groups, tokens, setup, network, updates, recovery, support,
+sync or the system settings is open to one. Live (`ONLY=tokens
+scripts/live-ui/run.sh`, new): the same against the real nosd, the file 0600
+without the token, the list showing the last use and no hash. The page walk
+opens the new page (it walks every route in App.tsx).
+**Security review (2026-11-30, a separate reviewer on the diff):** it found no
+way into a closed area and no CSRF bypass (path, case, dot-segment, method and
+session-plus-token tricks were tried). It found one bug: an encoded slash
+(`/pools/a%2fsnapshots`) matched the snapshots scope while chi routed it to the
+pool's details. A `snapshots:read` token could read a pool. Token requests with
+an encoded path are now refused (`token.path`); the test failed before this fix
+and passes after. Its other findings are also fixed. A bad token cost a file
+read under the lock; the tokens are now kept in memory (nosd is the only
+writer). The last use is written at most once a minute per token, whatever the
+address, and a failed write is not retried on every request. The doc says
+what "read and change" allows for pools (destroy, import), shares (SMB
+passwords) and health (service restarts, alert webhooks).
 
 ### 19. Mobile file sync and the iOS app
 Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
@@ -1127,7 +1162,7 @@ implementation, 16); UI shows progress and the result, and a schedule
 container (a loop device has no SMART: use a mocked `smartctl` there) and a
 manual check on real disks pass.
 
-### F-3. Scoped API tokens for services
+### F-3. Scoped API tokens for services (built: issue 18)
 **Now:** only device (sync) and setup tokens. nAI needs non-browser access.
 **Plan:** tokens created by an admin with a name, scopes (read-only by default;
 named scopes per area, e.g. `shares:read`, `apps:write`), optional expiry;

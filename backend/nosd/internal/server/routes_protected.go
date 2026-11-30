@@ -17,6 +17,8 @@ func (d *routeDeps) registerProtected(r chi.Router) {
 		// TOTP enroll (logged-in): generate secret, encrypt with secret.key, store pending enc
 		// Two-factor enrollment (setup wizard) and settings: one implementation
 		// on the user store, see auth_2fa.go.
+		d.registerAPITokens(pr)
+
 		tf := twoFactor{cfg: cfg, users: users}
 		tf.registerTOTPRoutes(pr)
 

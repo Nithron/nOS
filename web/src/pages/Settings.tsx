@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatDateTime } from '@/lib/datetime'
 import { useNavigate } from 'react-router-dom'
-import { AccountIcon, ChevronRightIcon, DownloadIcon, LockIcon, NetworkIcon, NoticeIcon, ScheduleIcon, ServerIcon, TimeIcon, UsersIcon } from '@/components/icons'
+import { AccountIcon, ChevronRightIcon, DownloadIcon, KeyIcon, LockIcon, NetworkIcon, NoticeIcon, ScheduleIcon, ServerIcon, TimeIcon, UsersIcon } from '@/components/icons'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card } from '@/components/ui/card-enhanced'
 import { Button } from '@/components/ui/button'
@@ -36,6 +36,7 @@ const sections: Array<{ id: Section; label: string; icon: typeof ServerIcon }> =
 const otherPages = [
   { label: 'Users', path: '/settings/users', icon: UsersIcon, adminOnly: true },
   { label: 'Groups', path: '/settings/groups', icon: UsersIcon, adminOnly: true },
+  { label: 'API tokens', path: '/settings/tokens', icon: KeyIcon, adminOnly: true },
   { label: 'Network', path: '/settings/network', icon: NetworkIcon, adminOnly: true },
   { label: 'Schedules', path: '/settings/schedules', icon: ScheduleIcon, adminOnly: true },
   { label: 'Updates', path: '/settings/updates', icon: DownloadIcon, adminOnly: true },

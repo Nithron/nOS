@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"nos/backend/nosd/internal/apitokens"
 	"nos/backend/nosd/internal/apps"
 	"nos/backend/nosd/internal/auth/session"
 	userstore "nos/backend/nosd/internal/auth/store"
@@ -31,6 +32,7 @@ import (
 type routeDeps struct {
 	cfg           config.Config
 	users         *userstore.Store
+	tokens        *apitokens.Store
 	agentClient   *agentclient.Client
 	smart         *smartCache
 	sharesStore   *shares.Store
@@ -139,6 +141,7 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 		groupsStore: groupsStore, sharesApplier: applier, updates: updatesSvc,
 		monitor: monitorHandler, monitorStart: monitorStart, backupStart: backupStart,
 		appsManager: appsManager,
+		tokens:      apitokens.New(filepath.Join(etcDir, "api-tokens.json")),
 		rlStore:     rlStore, mgr: mgr, fb: fb,
 	}
 }

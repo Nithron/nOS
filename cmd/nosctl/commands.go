@@ -646,7 +646,7 @@ func newTokensCmd() *cobra.Command {
 		},
 	)
 
-	cmd.Flags().StringSlice("scopes", []string{}, "token scopes")
+	cmd.Flags().StringSlice("scopes", []string{}, "token scopes: <area>:read or <area>:write; areas: shares, pools, snapshots, backups, apps, system")
 	cmd.Flags().String("expires", "", "expiration (e.g., 30d, 1y)")
 
 	return cmd
