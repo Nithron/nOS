@@ -196,7 +196,7 @@ func (a *App) Setup(req SetupRequest) error {
 
 // UpdateSettings updates sync settings.
 func (a *App) UpdateSettings(settings SettingsUpdate) error {
-	return a.cfg.Update(func(cfg *config.Config) {
+	err := a.cfg.Update(func(cfg *config.Config) {
 		if settings.SyncEnabled != nil {
 			cfg.SyncEnabled = *settings.SyncEnabled
 		}
@@ -213,6 +213,14 @@ func (a *App) UpdateSettings(settings SettingsUpdate) error {
 			cfg.ConflictPolicy = *settings.ConflictPolicy
 		}
 	})
+	if err != nil {
+		return err
+	}
+	// The limit and the poll interval take effect now (pre-v1 #80).
+	if a.engine != nil {
+		a.engine.ApplySettings()
+	}
+	return nil
 }
 
 // SettingsUpdate contains settings to update.

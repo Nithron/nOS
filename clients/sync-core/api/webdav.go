@@ -24,6 +24,11 @@ type WebDAVClient struct {
 	httpClient *http.Client
 }
 
+// UseThrottle sends every transfer through t (the bandwidth limit).
+func (c *WebDAVClient) UseThrottle(t *Throttle) {
+	c.httpClient.Transport = t.Wrap(c.httpClient.Transport)
+}
+
 // NewWebDAVClient creates a new WebDAV client.
 func NewWebDAVClient(cfg *config.Config) *WebDAVClient {
 	return &WebDAVClient{

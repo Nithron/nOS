@@ -160,6 +160,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Sync turned off (the desktop app's switch, or
+	// nithron-sync-cli config set sync_enabled false): nothing to run
+	// (pre-v1 #80: the setting was ignored and the daemon synced anyway).
+	if !cfg.SyncEnabled {
+		log.Info().Msg("Sync is turned off in the configuration (sync_enabled): nothing to do. Turn it on with nithron-sync-cli config set sync_enabled true")
+		os.Exit(0)
+	}
+
 	// Create sync engine
 	eng, err := engine.New(cfg, log.Logger)
 	if err != nil {

@@ -1,11 +1,12 @@
 module nos/clients/sync-core
 
-go 1.24
+go 1.24.0
 
 require (
 	github.com/fsnotify/fsnotify v1.7.0
 	github.com/mattn/go-sqlite3 v1.14.22
 	github.com/rs/zerolog v1.33.0
+	golang.org/x/time v0.14.0
 )
 
 require (
