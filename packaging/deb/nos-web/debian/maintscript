@@ -1,0 +1,2 @@
+# Removed in pre-v1 #61: Caddy's settings belong to the nos package.
+rm_conffile /etc/systemd/system/caddy.service.d/caddy.override.conf 0.9.5~pre-alpha-1

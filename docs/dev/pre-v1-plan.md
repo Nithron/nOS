@@ -1694,6 +1694,37 @@ described above.
     policy; nos-web's Caddy override flip-flops with nos's and points at a
     removed unit, `chown -R www-data` on files Caddy doesn't run as; conflicting
     tmpfiles for `/etc/nos` (0750 vs 0770). Reported, low.
+    **Fixed** (branch `revision/issue-61-maintainer-scripts`).
+    - **Before:** checked against the packages CI built on main (run
+      46483028935):
+      - the `-f` test was already fixed (the postinst starts the services);
+      - nos-shares added SMB, NetBIOS, NFS and mDNS accept rules to a
+        `table inet filter` of its own. An accept in one table can't
+        override a drop in another (every input base chain must accept),
+        and nOS's `inet nos` already lets all of them in from the LAN, so
+        they did nothing but leave a second table behind;
+      - nos-web shipped the conffile
+        `/etc/systemd/system/caddy.service.d/caddy.override.conf`, whose
+        `Wants=`/`After=` name `nos-tls-gen.service` (renamed nos-certgen
+        long ago). Its postinst also wrote `override.conf` there, which the
+        nos postinst deletes; it validated and enabled Caddy, the nos
+        package's job, and chowned the web files to `www-data`, which Caddy
+        doesn't run as;
+      - nos-agent's tmpfiles file (`/etc/nos` 0750) is in the source but no
+        package installs it, so the two modes never met; only nosd's
+        (0770) is in a package.
+    - **Fix:** the shares firewall script is removed, and nos-shares'
+      postinst deletes its rules still loaded, matched by their comments,
+      leaving anything else in that table alone. nos-web ships the web
+      files only: no Caddy drop-in, no Caddy commands, no chown; its old
+      conffile goes on upgrade (`rm_conffile` in `debian/maintscript`, with
+      `#DEBHELPER#` added to its postrm). The dead tmpfiles file is gone.
+    - **After:** the rule-matching `sed` picks exactly those rules from
+      sample `nft -a` output and skips another rule; the scripts parse and
+      pass shellcheck. The uninstall test (CI) now checks after install
+      that Caddy has no nos-web drop-in and nothing naming nos-tls-gen
+      (the old packages fail it: their conffile is there), and that
+      `/etc/nos` is 0770.
 62. **Dead files**: `packaging/deb/nos-updater` (control only), shadowed
     `debian/install` files (nosd's names `usr/sbin/nosd`),
     `nos-apps-runtime/docker-daemon.json`, `deploy/systemd/nos-snapshot-prune.*`,

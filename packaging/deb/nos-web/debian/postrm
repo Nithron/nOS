@@ -5,6 +5,10 @@ if [ "$1" = "purge" ]; then
   rm -f /etc/caddy/conf.d/nos.caddy
 fi
 
+# debhelper's part: rm_conffile (debian/maintscript) puts the old Caddy
+# override back if an upgrade fails.
+#DEBHELPER#
+
 exit 0
 
 
