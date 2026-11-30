@@ -66,7 +66,11 @@ wg-quick@wg0 | wg-quick@wg0.service)
 	# Peers change without dropping the tunnel, as wg-quick@'s reload does.
 	reload | reload-or-restart)
 		if up; then
-			wg-quick strip wg0 >/run/wg0.stripped && wg syncconf wg0 /run/wg0.stripped
+			# Beside the config: a host's AppArmor profile for wg may let it
+			# read /etc/wireguard only ("fopen: Permission denied" in CI).
+			(umask 077 && wg-quick strip wg0 >/etc/wireguard/.wg0.stripped)
+			wg syncconf wg0 /etc/wireguard/.wg0.stripped
+			rm -f /etc/wireguard/.wg0.stripped
 		else
 			wg-quick up wg0
 		fi
