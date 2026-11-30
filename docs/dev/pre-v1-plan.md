@@ -822,7 +822,7 @@ Backend + web · high · **in progress**: F-7 (audit log) built (branch `revisio
   path check passes.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
-CI · high · **open**
+CI · high · **in progress**: the app lifecycle done (branch `revision/issue-22-e2e`); the rest next
 The ISO and live tests cover install, first boot, storage create/scrub,
 shares (agent level), apps install, sync, update and rollback, and every page.
 Missing: backup schedules, retention, replication over SSH and restore;
@@ -831,6 +831,13 @@ local test CA (pebble) and DNS-01 (F-12); alert delivery (email to a local SMTP
 sink, webhook); app stop/start/restart/upgrade/remove and its reverse proxy;
 SMB and NFS access from a client on the installed system; uninstall.
 **Fix:** each added to the live container or the ISO install test.
+**Part 1, the app lifecycle (2026-11-30):** the live apps pass now stops
+whoami (no container, no answer), starts it, restarts it (the container's
+start time changes), upgrades it (to its version again, through the
+pre-upgrade snapshot and the health wait), removes it without its data
+(container, listing and `/srv/apps/whoami` gone), and installs it again.
+Before: the upgrade failed and rolled back, because of 121. After: every
+step passes (`ONLY=apps scripts/live-ui/run.sh`).
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
@@ -1164,6 +1171,18 @@ described above.
 
 ### Found while fixing
 
+121. **App status and health never saw a container, so every app upgrade
+     rolled back** (`nos-app-helper.sh compose_ps`: it named the Compose
+     project after the folder it got, `/srv/apps/<id>/config`, so it asked
+     for `nos-app-config`. It also read `ps --format json` as one array,
+     which Compose 2.21 and later print as one object per line). App status
+     said "stopped", the health monitor's parse failed, and an upgrade's
+     health wait never saw "running": it rolled back after 60 s. Found by the
+     lifecycle steps of 22. **Fixed** there: the project is `nos-app-<id>`,
+     the output becomes one array either way, and status counts running
+     containers (`--all`, so a stopped app reads stopped). Before: upgrading
+     whoami answered 500 "Upgrade failed and was rolled back". After: the
+     live apps pass upgrades it.
 119. **Every backup restore stopped nosd, nos-agent and Caddy** (nosd
      `pkg/backup/restore.go`: every path starts with "/", so the services
      for "/" were always added; the agent stopped itself in the middle of
