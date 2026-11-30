@@ -37,6 +37,7 @@ const otherPages = [
   { label: 'Users', path: '/settings/users', icon: UsersIcon, adminOnly: true },
   { label: 'Groups', path: '/settings/groups', icon: UsersIcon, adminOnly: true },
   { label: 'API tokens', path: '/settings/tokens', icon: KeyIcon, adminOnly: true },
+  { label: 'Export and import', path: '/settings/transfer', icon: DownloadIcon, adminOnly: true },
   { label: 'Audit log', path: '/settings/audit', icon: HistoryIcon, adminOnly: true },
   { label: 'Network', path: '/settings/network', icon: NetworkIcon, adminOnly: true },
   { label: 'Schedules', path: '/settings/schedules', icon: ScheduleIcon, adminOnly: true },

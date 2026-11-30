@@ -17,6 +17,9 @@ type fakeSharesHost struct {
 	files  map[string]string
 	ran    []string
 	active map[string]bool
+	// subvols are the Btrfs subvolumes; qgroupsOn: quotas are on.
+	subvols   map[string]bool
+	qgroupsOn bool
 }
 
 func newFakeSharesHost() *fakeSharesHost {
@@ -32,12 +35,21 @@ func (f *fakeSharesHost) UserOK(n string) bool           { return f.users[n] }
 func (f *fakeSharesHost) GroupExists(n string) bool      { return f.groups[n] }
 func (f *fakeSharesHost) Active(unit string) bool        { return f.active[unit] }
 func (f *fakeSharesHost) EnsureDir(string) (bool, error) { return false, nil }
+func (f *fakeSharesHost) IsSubvolume(p string) bool      { return f.subvols[p] }
 func (f *fakeSharesHost) WriteFile(p string, d []byte) error {
 	f.files[p] = string(d)
 	return nil
 }
 func (f *fakeSharesHost) Run(name string, args ...string) ([]byte, error) {
 	f.ran = append(f.ran, name+" "+strings.Join(args, " "))
+	if name == "btrfs" && len(args) >= 2 {
+		switch {
+		case args[0] == "qgroup" && args[1] == "show" && !f.qgroupsOn:
+			return []byte("ERROR: quotas not enabled"), errors.New("exit status 1")
+		case args[0] == "quota" && args[1] == "enable":
+			f.qgroupsOn = true
+		}
+	}
 	if name == "groupadd" {
 		f.groups[args[len(args)-1]] = true
 	}
