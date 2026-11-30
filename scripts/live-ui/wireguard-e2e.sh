@@ -43,7 +43,7 @@ fi
 in_box() { docker exec "$NAME" sh -c "$1"; }
 in_peer() { docker exec "$NAME" ip netns exec wgpeer sh -c "$1"; }
 cleanup() {
-	docker exec "$NAME" sh -c 'ip netns exec wgpeer wg-quick down /run/wgpeer/wg1.conf; ip netns del wgpeer; ip link del wgv0' >/dev/null 2>&1 || true
+	docker exec "$NAME" sh -c 'ip netns exec wgpeer wg-quick down wg1; rm -f /etc/wireguard/wg1.conf; ip netns del wgpeer; ip link del wgv0' >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -68,8 +68,11 @@ client="$(jq -r '.config // empty' <<<"$added")"
 grep -q "^Endpoint = $NAS_LINK:$PORT$" <<<"$client" || fail "the client config's endpoint: $client"
 peer_id="$(api GET /api/v1/net/wg/state | jq -r '.peers[]? | select(.name=="Live peer") | .id')"
 [ -n "$peer_id" ] || fail "the device isn't in the state: $(api GET /api/v1/net/wg/state)"
-docker exec -i "$NAME" sh -c 'mkdir -p /run/wgpeer && umask 077 && cat >/run/wgpeer/wg1.conf' <<<"$client"
-in_peer 'wg-quick up /run/wgpeer/wg1.conf' >/dev/null 2>&1 || fail "wg-quick up on the peer: $(in_peer 'wg-quick up /run/wgpeer/wg1.conf' 2>&1 | tail -n 5)"
+# The peer's config goes where wg-quick reads configs (a host's AppArmor
+# profile for it may allow /etc/wireguard only); the namespace is only the
+# peer's network.
+docker exec -i "$NAME" sh -c 'umask 077 && cat >/etc/wireguard/wg1.conf' <<<"$client"
+in_peer 'wg-quick up wg1' >/dev/null 2>&1 || fail "wg-quick up on the peer: $(in_peer 'wg-quick up wg1' 2>&1 | tail -n 5)"
 
 log "through the tunnel: a handshake, and nosd's API"
 in_peer "curl -fsS -m 10 -o /dev/null http://$nas_ip:9000/api/v1/health" || fail "nosd isn't reachable through the tunnel"
