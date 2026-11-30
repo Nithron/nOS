@@ -28,6 +28,7 @@ type lsblkDevice struct {
 	Serial     string        `json:"serial"`
 	Mountpoint *string       `json:"mountpoint"`
 	FSType     string        `json:"fstype"`
+	RM         *bool         `json:"rm"`
 	Children   []lsblkDevice `json:"children"`
 }
 
@@ -44,7 +45,7 @@ func ParseSizeToBytes(v any) int64 {
 }
 
 // lsblkColumns are the columns Collect reads.
-const lsblkColumns = "NAME,KNAME,PATH,SIZE,ROTA,TYPE,TRAN,VENDOR,MODEL,SERIAL,MOUNTPOINT,FSTYPE"
+const lsblkColumns = "NAME,KNAME,PATH,SIZE,ROTA,TYPE,TRAN,VENDOR,MODEL,SERIAL,MOUNTPOINT,FSTYPE,RM"
 
 func Collect(ctx context.Context) ([]Disk, error) {
 	// -b: sizes in bytes. (-O, every column, can't be combined with -o: on
@@ -75,6 +76,7 @@ func Collect(ctx context.Context) ([]Disk, error) {
 				Serial:     d.Serial,
 				Mountpoint: d.Mountpoint,
 				FSType:     d.FSType,
+				Removable:  d.RM,
 			})
 		}
 		for _, c := range d.Children {

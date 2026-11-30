@@ -36,7 +36,7 @@ export function useDiskHealth() {
 export function useMonitoringData() {
   return useQuery<SystemHealth>({
     queryKey: ['monitor', 'system'],
-    queryFn: healthApi.getMonitoringData,
+    queryFn: healthApi.getSystemHealth, // the same answer /monitoring/system copied
     refetchInterval: 1000, // 1Hz refresh
     refetchIntervalInBackground: true,
     staleTime: 500, // Consider data stale after 500ms
