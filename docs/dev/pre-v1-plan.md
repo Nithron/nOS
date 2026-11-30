@@ -876,21 +876,18 @@ SMB and NFS access from a client on the installed system; uninstall.
 - **nos-shares:** the duplicate conffiles list is gone, and postinst starts
   Samba and NFS.
 - **The test** checks Caddy too, and says why its container stopped if it
-  does. Its first CI run showed why: in an unprivileged Docker container
-  `/sys/fs/cgroup` is read-only, so systemd exits at once ("Failed to
-  allocate manager object: Read-only file system"). The test now uses
-  Podman as root with `--systemd=always`, which gives an unprivileged
-  container its own writable cgroup. It is still unprivileged, with the
-  host-reaching units masked and checked first. Its second run showed that
-  nosd's and nos-agent's sandboxing (PrivateTmp, ProtectSystem and the
-  like) needs CAP_SYS_ADMIN for its mount namespaces, which the container
-  doesn't have. The test image turns those settings off for these two units
-  only; the sandboxing itself is proven by the ISO install test on a real
-  machine. That wasn't enough: systemd still asked for CAP_SYS_ADMIN when
-  starting them. So the container now has its own user namespace (its root
-  is uid 100000 on the host) with CAP_SYS_ADMIN, which then covers only the
-  container's own namespaces. The script refuses to boot without that
-  mapping.
+  does. Getting systemd to boot in an unprivileged container took several
+  CI runs:
+  - Docker: `/sys/fs/cgroup` is read-only, so systemd exits at once
+    ("Failed to allocate manager object").
+  - Podman with `--systemd=always`: systemd boots, but nOS's sandboxed
+    units can't start ("Failed to keep CAP_SYS_ADMIN"). With a user
+    namespace, systemd can't run its generators.
+  - Now systemd-nspawn, which is made for this. The test builds the same
+    image, boots it with a user namespace of its own (its root isn't the
+    host's), a private network and no host paths, and runs commands in it
+    with `nsenter`. nOS's real units, sandboxing included. The masks are
+    checked before it boots and the user namespace after.
 
 **After:** pending: the CI run of the uninstall test.
 

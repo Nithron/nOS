@@ -11,44 +11,52 @@
 # It boots systemd in a container, so it runs in CI only (CI=true). A
 # privileged container with systemd booted on a desktop took over the host:
 # getty opened the host's /dev/tty1 and hung up the user's session, sysctl
-# rewrote the host kernel's settings, udev re-triggered every device. So the
-# container is NOT privileged (no host /dev, /sys or /proc/sys), has its own
-# cgroup namespace, and every unit that reaches for the host is masked; the
-# script checks both before it boots anything.
+# rewrote the host kernel's settings, udev re-triggered every device.
 #
-# The container is Podman's (as root): with --systemd=always it gives an
-# unprivileged container its own writable cgroup, which systemd needs. In an
-# unprivileged Docker container /sys/fs/cgroup is read-only and systemd
-# exits at once ("Failed to allocate manager object: Read-only file system").
+# So the container is systemd-nspawn's, made to boot systemd. It gets its
+# own user namespace (its root is not the host's), its own /dev, a private
+# network and no host paths, and every unit that reaches for the host is
+# masked. The script checks the masks before it boots and the user
+# namespace after. (Docker's unprivileged containers give systemd a
+# read-only cgroup tree; Podman's couldn't start nOS's sandboxed units.)
 set -euo pipefail
 if [ "${CI:-}" != true ]; then
 	echo "uninstall-test: boots systemd in a container; it runs in CI only (CI=true)" >&2
 	exit 2
 fi
 DEBS="$(cd "${1:?folder with the nOS .debs}" && pwd)"
-command -v podman >/dev/null || { echo "uninstall-test: needs podman" >&2; exit 2; }
+for tool in podman systemd-nspawn machinectl nsenter; do
+	command -v "$tool" >/dev/null || { echo "uninstall-test: needs $tool" >&2; exit 2; }
+done
 NAME=nos-uninstall-test
 IMAGE=nos-uninstall-test
 log() { echo "[uninstall-test] $*"; }
 ctr() { sudo podman "$@"; }
-running() { [ "$(ctr inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ]; }
+running() { sudo machinectl show "$NAME" >/dev/null 2>&1; }
+leader() { sudo machinectl show "$NAME" -p Leader --value 2>/dev/null; }
+# A command in the container: all its namespaces, its user namespace too.
+in_box() { sudo nsenter --target "$(leader)" --all -- /bin/bash -c "$1"; }
 fail() {
 	log "FAIL: $*"
 	if running; then
-		ctr exec "$NAME" journalctl -n 40 --no-pager 2>/dev/null | tail -n 40 || true
+		in_box 'journalctl -n 40 --no-pager' 2>/dev/null | tail -n 40 || true
 	else
-		# Stopped: why, and what systemd said on its console.
-		log "the container stopped: $(ctr inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$NAME" 2>/dev/null)"
-		ctr logs --tail 80 "$NAME" 2>&1 || true
-		log "the host's cgroups: $(stat -fc %T /sys/fs/cgroup); $(ctr --version 2>/dev/null)"
+		log "the container stopped; its console:"
+		tail -n 60 "$work/nspawn.log" 2>/dev/null | tr -cd '\11\12\15\40-\176' || true
 	fi
 	exit 1
 }
-in_box() { ctr exec "$NAME" bash -c "$1"; }
-trap 'ctr rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 
 work="$(mktemp -d)"
-trap 'ctr rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+ROOTFS="$work/rootfs"
+nspawn_pid=""
+cleanup() {
+	if running; then sudo machinectl terminate "$NAME" >/dev/null 2>&1 || true; fi
+	[ -n "$nspawn_pid" ] && sudo kill "$nspawn_pid" 2>/dev/null || true
+	for _ in $(seq 1 20); do running || break; sleep 0.5; done
+	sudo rm -rf "${work:?}"
+}
+trap cleanup EXIT
 mkdir -p "$work/debs"
 cp "$DEBS"/*.deb "$work/debs/"
 cat >"$work/Dockerfile" <<'DOCKERFILE'
@@ -64,18 +72,6 @@ RUN systemctl mask getty.target getty@.service serial-getty@.service console-get
       systemd-udev-settle.service systemd-sysctl.service systemd-modules-load.service systemd-binfmt.service \
       proc-sys-fs-binfmt_misc.automount systemd-logind.service systemd-timesyncd.service \
       nfs-server.service nfs-kernel-server.service docker.service docker.socket
-# The units' sandboxing (PrivateTmp, ProtectSystem and the like) needs
-# CAP_SYS_ADMIN to set up their mount namespaces, which an unprivileged
-# container doesn't have ("Failed to keep CAP_SYS_ADMIN"). This test is about
-# the packages' scripts; the sandboxing is proven by the ISO install test on
-# a real machine. So here, and only here, nOS's units go without it.
-RUN for u in nosd nos-agent; do mkdir -p /etc/systemd/system/$u.service.d \
- && printf '[Service]\nPrivateTmp=no\nPrivateDevices=no\nProtectSystem=no\nProtectHome=no\nProtectKernelTunables=no\nProtectKernelLogs=no\nProtectKernelModules=no\nProtectControlGroups=no\nRestrictNamespaces=no\nReadWritePaths=\n' \
-    >/etc/systemd/system/$u.service.d/uninstall-test.conf; done
-# systemd learns it is in a container from $container (Podman sets it too).
-ENV container=podman
-STOPSIGNAL SIGRTMIN+3
-CMD ["/sbin/init"]
 DOCKERFILE
 log "installing the packages"
 ctr build -q -t "$IMAGE" "$work" >/dev/null || fail "the image"
@@ -84,20 +80,21 @@ for u in getty@tty1.service console-getty.service systemd-udevd.service systemd-
 	st="$(ctr run --rm --entrypoint systemctl "$IMAGE" is-enabled "$u" 2>/dev/null || true)"
 	[ "$st" = masked ] || fail "$u is '$st' in the image, not masked: refusing to boot it"
 done
-ctr rm -f "$NAME" >/dev/null 2>&1 || true
-# --systemd=always: a writable cgroup of its own, tmpfs on /run, /run/lock
-# and /tmp, and SIGRTMIN+3 to stop. A tty, so systemd's console (its boot
-# messages) reaches the container's log. Its own user namespace: the
-# container's root is an unprivileged user on the host (uid 100000 on), so
-# the CAP_SYS_ADMIN systemd needs to start nOS's units covers the container's
-# namespaces only, never the host's.
-ctr create --name "$NAME" --systemd=always --tty --cgroupns=private \
-	--uidmap 0:100000:65536 --gidmap 0:100000:65536 --cap-add SYS_ADMIN \
-	"$IMAGE" >/dev/null
-[ "$(ctr inspect -f '{{.HostConfig.Privileged}}' "$NAME")" = false ] || fail "the container would be privileged: refusing"
-ctr inspect "$NAME" | grep -q '100000' || fail "the container has no user namespace of its own: refusing"
-ctr start "$NAME" >/dev/null
-[ "$(ctr exec "$NAME" sh -c 'cat /proc/1/uid_map' | awk '{print $2}')" = 100000 ] || fail "its root isn't uid 100000 on the host"
+# The image as a directory for nspawn.
+cid="$(ctr create "$IMAGE")"
+sudo mkdir -p "$ROOTFS"
+ctr export "$cid" | sudo tar -x -C "$ROOTFS"
+ctr rm "$cid" >/dev/null
+# --private-users=pick: a user namespace of its own (the tree is chowned to
+# it); --private-network: only its own loopback; no --bind: no host paths.
+# The console is copied to a log, read-only.
+sudo systemd-nspawn --quiet --boot --directory "$ROOTFS" --machine "$NAME" \
+	--private-users=pick --private-users-ownership=chown --private-network \
+	--console=read-only >"$work/nspawn.log" 2>&1 &
+nspawn_pid=$!
+for _ in $(seq 1 60); do [ -n "$(leader)" ] && break; sleep 1; done
+running || fail "the container didn't start"
+[ "$(in_box 'cat /proc/1/uid_map' | awk '{print $2}')" != 0 ] || fail "its root is the host's root: refusing"
 for _ in $(seq 1 90); do
 	running || fail "the container stopped while booting"
 	in_box 'systemctl is-active --quiet nosd' && break
