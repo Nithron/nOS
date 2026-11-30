@@ -388,12 +388,19 @@ func (w *Watcher) debounce(event Event) {
 	w.pending[key] = pe
 }
 
-// GetRelativePath returns the path relative to the root.
+// GetRelativePath returns the path relative to the root, with "/" between
+// its parts on every system: the sync's paths go into the queue, the
+// database and the server's URLs (pre-v1 #64: on Windows they kept "\", so
+// Docs\a.txt became one file in the share's root).
 func (w *Watcher) GetRelativePath(absPath string) (string, error) {
-	return filepath.Rel(w.rootPath, absPath)
+	rel, err := filepath.Rel(w.rootPath, absPath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.ToSlash(rel), nil
 }
 
-// GetAbsolutePath returns the absolute path from a relative path.
+// GetAbsolutePath returns the local path of a sync path ("/"-separated).
 func (w *Watcher) GetAbsolutePath(relPath string) string {
-	return filepath.Join(w.rootPath, relPath)
+	return filepath.Join(w.rootPath, filepath.FromSlash(relPath))
 }
