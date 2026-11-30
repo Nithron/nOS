@@ -20,6 +20,9 @@ type Config struct {
 	// RefreshToken gets a new one when it expires.
 	DeviceToken  string `json:"device_token"`
 	RefreshToken string `json:"refresh_token,omitempty"`
+	// TokensInKeychain: the tokens are in the OS keychain (UseSecretStore),
+	// and the file has none (pre-v1 #78).
+	TokensInKeychain bool `json:"tokens_in_keychain,omitempty"`
 	// ServerKeySHA256 pins the server's TLS public key (SHA-256 of its
 	// SubjectPublicKeyInfo, hex): nOS's own certificate is self-signed, so
 	// a client trusts exactly that machine instead of a CA. Empty: the
@@ -47,6 +50,12 @@ type Config struct {
 	// Internal
 	configPath string
 	mu         sync.RWMutex
+	// saveMu serializes saves, which write the keychain too.
+	saveMu sync.Mutex
+	// secrets holds the tokens when set (UseSecretStore); stored is what
+	// it was last given.
+	secrets SecretStore
+	stored  [2]string
 }
 
 // DefaultConfig returns a configuration with sensible defaults.
@@ -248,6 +257,8 @@ func (e *UnreadableError) Unwrap() error { return e.Err }
 
 // Save saves the configuration to disk.
 func (c *Config) Save() error {
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
@@ -259,7 +270,12 @@ func (c *Config) Save() error {
 		c.configPath = filepath.Join(configDir, "config.json")
 	}
 
-	data, err := json.MarshalIndent(c, "", "  ")
+	if c.secrets != nil {
+		if err := c.storeTokens(); err != nil {
+			return fmt.Errorf("failed to save the tokens in the keychain: %w", err)
+		}
+	}
+	data, err := c.fileJSON()
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
@@ -343,4 +359,91 @@ func (c *Config) SetTokens(deviceToken, refreshToken string) error {
 		cfg.DeviceToken = deviceToken
 		cfg.RefreshToken = refreshToken
 	})
+}
+
+// SecretStore keeps the device's tokens out of the configuration file: the
+// OS keychain on desktop (macOS Keychain, Windows Credential Manager, the
+// Secret Service on Linux).
+type SecretStore interface {
+	Get(key string) (string, error)
+	Set(key, value string) error
+	Delete(key string) error
+}
+
+const (
+	deviceTokenKey  = "device_token"
+	refreshTokenKey = "refresh_token"
+)
+
+// UseSecretStore keeps the device's tokens in s instead of the file
+// (pre-v1 #78: they were in plain JSON). Tokens in the file move into s and
+// leave it; tokens the file says are in s are read from it. On an error
+// nothing changes: the tokens stay where they were (the file, 0600).
+func (c *Config) UseSecretStore(s SecretStore) error {
+	c.mu.Lock()
+	if c.TokensInKeychain {
+		dt, err := s.Get(deviceTokenKey)
+		if err == nil {
+			var rt string
+			if rt, err = s.Get(refreshTokenKey); err == nil {
+				c.DeviceToken, c.RefreshToken = dt, rt
+				c.secrets, c.stored = s, [2]string{dt, rt}
+			}
+		}
+		c.mu.Unlock()
+		return err
+	}
+	for _, kv := range [][2]string{{deviceTokenKey, c.DeviceToken}, {refreshTokenKey, c.RefreshToken}} {
+		if err := putSecret(s, kv[0], kv[1]); err != nil {
+			c.mu.Unlock()
+			return err
+		}
+	}
+	c.secrets, c.stored = s, [2]string{c.DeviceToken, c.RefreshToken}
+	c.TokensInKeychain = true
+	c.mu.Unlock()
+	return c.Save()
+}
+
+// storeTokens gives the keychain the tokens when they changed. Called by
+// Save, with saveMu and a read lock held.
+func (c *Config) storeTokens() error {
+	now := [2]string{c.DeviceToken, c.RefreshToken}
+	if now == c.stored {
+		return nil
+	}
+	if err := putSecret(c.secrets, deviceTokenKey, now[0]); err != nil {
+		return err
+	}
+	if err := putSecret(c.secrets, refreshTokenKey, now[1]); err != nil {
+		return err
+	}
+	c.stored = now
+	return nil
+}
+
+// putSecret stores v under k; an empty v removes k.
+func putSecret(s SecretStore, k, v string) error {
+	if v == "" {
+		_ = s.Delete(k)
+		return nil
+	}
+	return s.Set(k, v)
+}
+
+// fileJSON is what the configuration file holds: everything, without the
+// tokens when the keychain has them.
+func (c *Config) fileJSON() ([]byte, error) {
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil || c.secrets == nil {
+		return data, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, err
+	}
+	delete(m, "device_token")
+	delete(m, "refresh_token")
+	m["tokens_in_keychain"] = true
+	return json.MarshalIndent(m, "", "  ")
 }
