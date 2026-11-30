@@ -40,7 +40,50 @@ type AppOpRequest struct {
 	Snapshot string `json:"snapshot,omitempty"`  // rollback
 	KeepData bool   `json:"keep_data,omitempty"` // remove
 	Port     int    `json:"port,omitempty"`      // proxy: the host port the app publishes
+	// logs: the last lines of the app's containers (or one container).
+	Tail       int    `json:"tail,omitempty"`
+	Timestamps bool   `json:"timestamps,omitempty"`
+	Container  string `json:"container,omitempty"`
 }
+
+// reComposeService is a compose service name (logs of one container).
+var reComposeService = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+
+// composeArgs are `docker compose` arguments for an installed app's project
+// (the same as the nos-app@ unit's).
+func composeArgs(appID string, more ...string) []string {
+	dir := filepath.Join(appsRootDir, appID)
+	return append([]string{"compose", "--project-directory", dir,
+		"-f", filepath.Join(dir, "config", "docker-compose.yml"),
+		"--env-file", filepath.Join(dir, "config", ".env"),
+		"--project-name", "nos-app-" + appID}, more...)
+}
+
+// logsArgs are the `docker compose logs` arguments of a request; follow
+// keeps it running.
+func logsArgs(req AppOpRequest, follow bool) ([]string, error) {
+	if req.Container != "" && !reComposeService.MatchString(req.Container) {
+		return nil, fmt.Errorf("invalid container name")
+	}
+	tail := req.Tail
+	if tail <= 0 || tail > 10000 {
+		tail = 100
+	}
+	args := []string{"logs", "--no-color", "--tail", strconv.Itoa(tail)}
+	if req.Timestamps {
+		args = append(args, "--timestamps")
+	}
+	if follow {
+		args = append(args, "--follow")
+	}
+	if req.Container != "" {
+		args = append(args, req.Container)
+	}
+	return composeArgs(req.AppID, args...), nil
+}
+
+// maxLogsOutput caps the lines one logs call returns.
+const maxLogsOutput = 1 << 20
 
 // appHost runs commands and touches files; tests replace it.
 type appHost interface {
@@ -182,14 +225,38 @@ func runAppOp(h appHost, req AppOpRequest) (string, int, error) {
 	case "disable":
 		return systemctl("disable", "--now", unit)
 	case "pull":
-		out, err := h.Run("docker", "compose", "--project-directory", appDir,
-			"-f", filepath.Join(appDir, "config", "docker-compose.yml"),
-			"--env-file", filepath.Join(appDir, "config", ".env"),
-			"--project-name", "nos-app-"+req.AppID, "pull")
+		out, err := h.Run("docker", composeArgs(req.AppID, "pull")...)
 		if err != nil {
 			return "", http.StatusInternalServerError, fmt.Errorf("pull: %s", strings.TrimSpace(string(out)))
 		}
 		return "", 0, nil
+	// status, ps and logs read the app's containers for nosd, which has no
+	// access to Docker (the docker group is root by another name).
+	case "status":
+		out, err := h.Run(filepath.Join(appsLibDir, "nos-app-helper.sh"), "app-status", req.AppID)
+		if err != nil {
+			return "", http.StatusInternalServerError, fmt.Errorf("status: %s", strings.TrimSpace(string(out)))
+		}
+		return strings.TrimSpace(string(out)), 0, nil
+	case "ps":
+		out, err := h.Run(filepath.Join(appsLibDir, "nos-app-helper.sh"), "compose-ps", filepath.Join(appDir, "config"))
+		if err != nil {
+			return "", http.StatusInternalServerError, fmt.Errorf("ps: %s", strings.TrimSpace(string(out)))
+		}
+		return strings.TrimSpace(string(out)), 0, nil
+	case "logs":
+		args, err := logsArgs(req, false)
+		if err != nil {
+			return "", http.StatusBadRequest, err
+		}
+		out, err := h.Run("docker", args...)
+		if err != nil {
+			return "", http.StatusInternalServerError, fmt.Errorf("logs: %s", truncate(strings.TrimSpace(string(out)), 500))
+		}
+		if len(out) > maxLogsOutput {
+			out = out[len(out)-maxLogsOutput:]
+		}
+		return string(out), 0, nil
 	case "snapshot":
 		if !reSnapName.MatchString(req.Name) {
 			return "", http.StatusBadRequest, fmt.Errorf("invalid snapshot name")

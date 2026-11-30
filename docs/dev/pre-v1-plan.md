@@ -273,7 +273,7 @@ change type: nothing is lost, and exclusions are revisited with 81.
 pass.
 
 ### 7. A compromised nosd can become root through nos-agent (and Docker)
-Agent + packaging · critical · verified (fs/write, docker group) · **in progress**
+Agent + packaging · critical · verified (fs/write, docker group) · **fixed** (parts 1–6, branches `revision/issue-7-agent-*`)
 The agent is the privilege boundary, but several endpoints accept far more
 than nosd needs:
 - `/v1/fs/write` writes any file as root except passwd/shadow/group (only
@@ -388,6 +388,23 @@ Agent registration is removed on both sides (below).
 After: agent and nosd tests, lint clean; the ISO update test keeps and
 reinstalls the previous packages from the new folder (CI now runs it for
 this change, 58).
+**Part 6, Docker — fixed** (branch `revision/issue-7-agent-docker`).
+Before (2026-11-30): confirmed: `nos-apps-runtime`'s postinst added nos to the
+docker group, and nosd used it directly: `docker compose logs` (recent and
+followed), the helper's `app-status` and `compose-ps` (status and health),
+`docker --version` (About). The docker group is root by another name.
+Fix: nos-agent's app operations `status`, `ps` and `logs` (container name,
+tail and timestamps checked, output capped at 1 MiB) and `/v1/apps/logs`,
+which follows the logs and streams them over its socket while nosd's request
+lasts; nosd's lifecycle, health monitor and logs use them; the About page reads
+Docker's version with `dpkg-query`. The postinst no longer adds nos to the
+docker group and takes it out on upgrade. The nos-app@ units still run
+compose with `Group=docker`; they are started by nos-agent.
+Decision: the console administrator stays in the docker group (the installer
+adds them): that account already has sudo.
+After: agent tests (the three operations' commands, refused container names,
+`--follow`); all nosd tests; the live apps pass installs whoami (status
+through the agent), reads its recent logs and the live stream.
 
 ### 8. ZFS and Docker decisions not carried out
 Packaging + docs · high · verified · **open**

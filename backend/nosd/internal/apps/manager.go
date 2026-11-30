@@ -2,15 +2,16 @@ package apps
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,8 @@ type Manager struct {
 	renderer      *apps.TemplateRenderer
 	eventLogger   *EventLogger
 	config        *Config
+	host          agentHostOps        // app operations through nos-agent
+	agent         *agentclient.Client // its log stream
 }
 
 // Config holds app manager configuration
@@ -157,17 +160,19 @@ func NewManager(config *Config) (*Manager, error) {
 	renderer := apps.NewTemplateRenderer(config.TemplatesPath)
 
 	// Create lifecycle manager
+	agent := agentclient.New(config.AgentPath)
+	host := agentHostOps{client: agent}
 	lifecycleMgr := apps.NewLifecycleManager(
 		catalogMgr,
 		stateStore,
 		renderer,
 		config.AppsRoot,
-		agentHostOps{client: agentclient.New(config.AgentPath)},
+		host,
 		eventLogger,
 	)
 
 	// Create health monitor
-	healthMonitor := apps.NewHealthMonitor(stateStore, catalogMgr)
+	healthMonitor := apps.NewHealthMonitor(stateStore, catalogMgr, host)
 
 	return &Manager{
 		catalogMgr:    catalogMgr,
@@ -177,6 +182,8 @@ func NewManager(config *Config) (*Manager, error) {
 		renderer:      renderer,
 		eventLogger:   eventLogger,
 		config:        config,
+		host:          host,
+		agent:         agent,
 	}, nil
 }
 
@@ -309,72 +316,69 @@ func (m *Manager) GetSchema(appID string) ([]byte, error) {
 // reContainer is a compose service name.
 var reContainer = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 
-// logsCommand is `docker compose logs` for an installed app (nos is in the
-// docker group). follow keeps it running until ctx ends.
-func (m *Manager) logsCommand(ctx context.Context, appID string, o apps.LogStreamOptions) (*exec.Cmd, error) {
+// logsRequest checks an app's logs request (nos-agent checks it again).
+func (m *Manager) logsRequest(appID string, o apps.LogStreamOptions) (apps.AppOp, error) {
 	if _, err := m.stateStore.GetApp(appID); err != nil {
-		return nil, fmt.Errorf("app not found: %s", appID)
+		return apps.AppOp{}, fmt.Errorf("app not found: %s", appID)
 	}
 	if o.Container != "" && !reContainer.MatchString(o.Container) {
-		return nil, fmt.Errorf("invalid container name")
+		return apps.AppOp{}, fmt.Errorf("invalid container name")
 	}
 	if o.Tail <= 0 || o.Tail > 10000 {
 		o.Tail = 100
 	}
-	dir := filepath.Join(m.config.AppsRoot, appID)
-	args := []string{"compose", "--project-directory", dir,
-		"-f", filepath.Join(dir, "config", "docker-compose.yml"),
-		"--env-file", filepath.Join(dir, "config", ".env"),
-		"--project-name", "nos-app-" + appID,
-		"logs", "--no-color", "--tail", strconv.Itoa(o.Tail)}
-	if o.Timestamps {
-		args = append(args, "--timestamps")
-	}
-	if o.Follow {
-		args = append(args, "--follow")
-	}
-	if o.Container != "" {
-		args = append(args, o.Container)
-	}
-	return exec.CommandContext(ctx, "docker", args...), nil
+	return apps.AppOp{Op: "logs", AppID: appID, Tail: o.Tail, Timestamps: o.Timestamps, Container: o.Container}, nil
 }
 
-// GetAppLogs returns the last lines of an app's container logs.
+// GetAppLogs returns the last lines of an app's container logs, read by
+// nos-agent (nosd used to run docker itself, as a member of the docker
+// group, which is root by another name).
 func (m *Manager) GetAppLogs(ctx context.Context, appID string, options apps.LogStreamOptions) ([]byte, error) {
-	options.Follow = false
-	cmd, err := m.logsCommand(ctx, appID, options)
+	op, err := m.logsRequest(appID, options)
 	if err != nil {
 		return nil, err
 	}
-	out, err := cmd.CombinedOutput()
+	out, err := m.host.AppOp(ctx, op)
 	if err != nil {
-		return nil, fmt.Errorf("docker compose logs: %s", strings.TrimSpace(string(out)))
+		return nil, fmt.Errorf("logs: %w", err)
 	}
-	return out, nil
+	return []byte(out), nil
 }
 
-// StreamAppLogs sends log lines to line until ctx ends or the logs end.
+// StreamAppLogs sends log lines to line until ctx ends or the logs end;
+// nos-agent follows them and streams them over its socket.
 func (m *Manager) StreamAppLogs(ctx context.Context, appID string, options apps.LogStreamOptions, line func(string) error) error {
-	options.Follow = true
-	cmd, err := m.logsCommand(ctx, appID, options)
+	op, err := m.logsRequest(appID, options)
 	if err != nil {
 		return err
 	}
-	stdout, err := cmd.StdoutPipe()
+	body, err := json.Marshal(op)
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = cmd.Stdout
-	if err := cmd.Start(); err != nil {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://unix/v1/apps/logs", bytes.NewReader(body))
+	if err != nil {
 		return err
 	}
-	defer func() { _ = cmd.Wait() }()
-	sc := bufio.NewScanner(stdout)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := m.agent.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
+		return fmt.Errorf("logs: agent %d: %s", res.StatusCode, strings.TrimSpace(string(msg)))
+	}
+	sc := bufio.NewScanner(res.Body)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
 		if err := line(sc.Text()); err != nil {
 			return err
 		}
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	return sc.Err()
 }

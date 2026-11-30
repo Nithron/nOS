@@ -57,6 +57,17 @@ answer="$(in_box 'curl -fsS -m 10 http://127.0.0.1:8080/')" || fail "the app doe
 grep -q "Hostname" <<<"$answer" || fail "unexpected answer: $answer"
 log "ok: its container answers"
 
+# Logs come through nos-agent (nosd has no access to Docker): the recent
+# lines, and the live stream (server-sent events), which whoami fills when
+# it is called.
+code="$(api_status GET "/api/v1/apps/$APP/logs?tail=20")"
+[ "$code" = 200 ] || fail "logs answered $code: $(cat "$API_BODY_FILE")"
+in_box 'curl -fsS -m 5 http://127.0.0.1:8080/ >/dev/null' || true
+stream="$(curl -sS -m 8 -H "Cookie: $session_cookies" "$BASE/api/v1/apps/$APP/logs?follow=1&tail=5" || true)"
+grep -q '^data: ' <<<"$stream" || fail "the live logs sent nothing: $(head -c 300 <<<"$stream")"
+grep -q '^event: error' <<<"$stream" && fail "the live logs failed: $(grep -A1 '^event: error' <<<"$stream")"
+log "ok: logs, recent and live"
+
 api GET /api/v1/apps/installed | jq -e --arg id "$APP" '.items | map(.id) | index($id)' >/dev/null ||
 	fail "$APP is not in the installed list: $(api GET /api/v1/apps/installed | jq -c .)"
 log "passed ($APP stays installed for the page walk)"

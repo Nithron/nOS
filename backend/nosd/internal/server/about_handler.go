@@ -332,9 +332,10 @@ func (h *AboutHandler) getSoftwareInfo() SoftwareInfo {
 		info.NodeVersion = strings.TrimSpace(string(output))
 	}
 
-	// Get Docker version
-	if output, err := exec.Command("docker", "--version").Output(); err == nil {
-		info.DockerVersion = strings.TrimSpace(string(output))
+	// Docker's version from the package database: nosd has no access to
+	// the Docker daemon (the docker group would make it root).
+	if output, err := exec.Command("dpkg-query", "-W", "-f", "${Version}", "docker.io").Output(); err == nil && len(output) > 0 {
+		info.DockerVersion = "Docker " + strings.TrimSpace(string(output))
 	}
 
 	// Get component versions

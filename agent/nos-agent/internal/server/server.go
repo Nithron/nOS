@@ -79,6 +79,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/fs/mkdir", handleFSMkdir)
 	mux.HandleFunc("/v1/run", handleRun)
 	mux.HandleFunc("/v1/pools/import", handlePoolImport)
+	mux.HandleFunc("/v1/apps/logs", handleAppLogsFollow)
 	mux.HandleFunc("/v1/btrfs/scrub/start", handleBtrfsScrubStart)
 	mux.HandleFunc("/v1/btrfs/scrub/status", handleBtrfsScrubStatus)
 	mux.HandleFunc("/v1/btrfs/scrub/cancel", handleBtrfsScrubCancel)
