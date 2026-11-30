@@ -28,6 +28,11 @@ func TestOTPAndLoginRateLimitIntegration(t *testing.T) {
 	t.Setenv("NOS_SECRET_PATH", secretPath)
 	t.Setenv("NOS_FIRSTBOOT_PATH", firstbootPath)
 	t.Setenv("NOS_USERS_PATH", usersPath)
+	// Its own counts and sessions: the package's shared rate-limit file held
+	// other tests' setup-code attempts from the same address, which tripped
+	// this test's limit of 2 in shuffled runs.
+	t.Setenv("NOS_RL_PATH", filepath.Join(dir, "ratelimit.json"))
+	t.Setenv("NOS_SESSIONS_PATH", filepath.Join(dir, "sessions.json"))
 	t.Setenv("NOS_TRUST_PROXY", "0")
 	// tighten windows: 2/min for OTP and 2/15m for login (we will simulate IP/user only)
 	t.Setenv("NOS_RATE_OTP_PER_MIN", "2")

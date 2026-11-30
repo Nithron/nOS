@@ -208,7 +208,9 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 
 	// Protected API group (auth required)
 	r.Group(func(pr chi.Router) {
-		pr.Use(requireAuth)
+		// Revoking is a signed-in POST like any other: CSRF-checked (pre-v1
+		// #38: another site could make a browser sign out its sessions).
+		pr.Use(requireAuth, requireCSRF)
 		// Session endpoints (self scope)
 		pr.Get("/api/v1/auth/sessions", func(w http.ResponseWriter, r *http.Request) {
 			uid, ok := signedInUID(r)

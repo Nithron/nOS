@@ -1485,6 +1485,19 @@ described above.
       answer listed ones (exact and prefix); pprof from localhost is not
       refused by the metrics list. Server tests pass, shuffled too.
 38. **`/auth/sessions/revoke`** lacks CSRF. Reported, low.
+    **Fixed** (branch `revision/issue-38-revoke-csrf`).
+    - **Before:** confirmed. Signed in, a revoke of all sessions with the
+      cookies and no `X-CSRF-Token` answered 200, so another site could
+      sign a browser out everywhere. The sessions group had `requireAuth`
+      only.
+    - **Fix:** the group (list and revoke) uses `requireAuth, requireCSRF`
+      like the other signed-in groups; the list is a GET, which the check
+      lets through. The web sends the token on every POST; the flow test
+      now does too.
+    - **After:** a test: no token and a wrong token answer 401
+      (`auth.csrf.*`), the right one 200. Server tests pass, shuffled too.
+      Logout stays without the check: it must work when the token is
+      gone.
 39. **CSRF failure answers 401** (clients treat it as an expired session);
     wrong current password answers 401. 403 and 400. Reported, low.
 40. **Username timing leak**: unknown users get 401 without hashing. Hash a
@@ -1769,6 +1782,14 @@ described above.
 
 ### Found while fixing
 
+129. **A rate-limit test failed in some shuffled orders.**
+     `TestOTPAndLoginRateLimitIntegration` (limit of 2 setup-code tries)
+     used the package's shared rate-limit file, which held other tests'
+     tries from the same test address; with `-test.shuffle
+     1796059770157378631` it got 429 on its second try. Found running 38's
+     tests shuffled. **Fixed** there: the test has its own rate-limit and
+     sessions files. Before: that seed failed; after: it passes, as do
+     twelve more shuffled runs, six of them with 32's one store per file.
 128. **CI steps that tested nothing** (the ISO job):
      - "Unit tests: Shares ACL and templates" ran `go test ./pkg/shares/...`,
        a package removed in phase 3, and turned the failure into a pass;
