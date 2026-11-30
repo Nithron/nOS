@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"nos/backend/nosd/internal/config"
 	"nos/backend/nosd/internal/pools"
 	"nos/backend/nosd/pkg/agentclient"
 	"nos/backend/nosd/pkg/httpx"
@@ -25,7 +26,7 @@ type planCreateRequest struct {
 
 // agentPoolOp calls one of the agent's pool operations; tests replace it.
 var agentPoolOp = func(ctx context.Context, path string, body, out any) error {
-	return agentclient.New("/run/nos-agent.sock").PostJSON(ctx, path, body, out)
+	return agentclient.New(config.AgentSocket()).PostJSON(ctx, path, body, out)
 }
 
 const poolCreateTimeout = 15 * time.Minute

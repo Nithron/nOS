@@ -20,8 +20,6 @@ import (
 	"nos/backend/nosd/pkg/httpx"
 )
 
-var agentSocketPath = "/run/nos-agent.sock"
-
 // seam for tests
 var devicePollInterval = 3 * time.Second
 
@@ -49,7 +47,7 @@ type agentAPI interface {
 	ReplaceStatus(ctx context.Context, mount string) (*agentclient.ReplaceStatus, error)
 }
 
-var makeAgentClient = func() agentAPI { return agentclient.New(agentSocketPath) }
+var makeAgentClient = func() agentAPI { return agentclient.New(config.AgentSocket()) }
 
 // in-process gauges for last observed progress
 var (

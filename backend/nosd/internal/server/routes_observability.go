@@ -53,9 +53,9 @@ func (d *routeDeps) registerObservability(r chi.Router) {
 			}
 			// SMART metrics for common devices (best-effort)
 			for _, dev := range []string{"/dev/sda", "/dev/nvme0n1"} {
-				client := agentclient.New("/run/nos-agent.sock")
+				client := agentclient.New(cfg.AgentSocket())
 				var out map[string]any
-				if err := client.GetJSON(r.Context(), "/v1/smart?device="+dev, &out); err == nil {
+				if err := client.GetJSON(r.Context(), smartQuery(dev), &out); err == nil {
 					if t, ok := out["temperature_c"].(float64); ok {
 						fmt.Fprintf(&b, "smart_disk_temp_celsius{dev=\"%s\"} %g\n", dev, t)
 					}
