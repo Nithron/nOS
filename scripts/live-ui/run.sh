@@ -19,6 +19,7 @@
 #   ONLY=smb scripts/live-ui/run.sh     only the SMB pass
 #   ONLY=tokens scripts/live-ui/run.sh  only the API tokens pass
 #   ONLY=alerts scripts/live-ui/run.sh  only the alert delivery pass
+#   ONLY=acme scripts/live-ui/run.sh    only the ACME (HTTP-01, Pebble) pass
 #   ONLY=wireguard scripts/live-ui/run.sh  only the WireGuard pass (CI, or with
 #                                       the wireguard module already loaded)
 #   scripts/live-ui/config-roundtrip.sh settings export, then import on a fresh install
@@ -63,6 +64,15 @@ log "building nosd, nos-agent and the web UI"
 (cd "$ROOT/backend/nosd" && CGO_ENABLED=0 go build -o "$WORK/nosd" .)
 (cd "$ROOT/agent/nos-agent" && CGO_ENABLED=0 go build -o "$WORK/nos-agent" .)
 (cd "$ROOT/scripts/live-ui/sink" && CGO_ENABLED=0 go build -o "$WORK/live-sink" .)
+# Pebble, Let's Encrypt's test CA, for the ACME pass; its API's certificate
+# comes with its module.
+PEBBLE_VERSION=v2.10.2
+CGO_ENABLED=0 GOBIN="$WORK" go install "github.com/letsencrypt/pebble/v2/cmd/pebble@$PEBBLE_VERSION"
+pebble_dir="$(go mod download -json "github.com/letsencrypt/pebble/v2@$PEBBLE_VERSION" | jq -r .Dir)"
+mkdir -p "$WORK/pebble-certs"
+cp "$pebble_dir/test/certs/localhost/cert.pem" "$pebble_dir/test/certs/localhost/key.pem" "$pebble_dir/test/certs/pebble.minica.pem" "$WORK/pebble-certs/"
+chmod 0644 "$WORK/pebble-certs/"*
+cp "$ROOT/deploy/caddy/Caddyfile" "$WORK/Caddyfile"
 cp "$ROOT/scripts/live-ui/Dockerfile" "$ROOT/scripts/live-ui/entrypoint.sh" "$ROOT/scripts/live-ui/systemctl" "$ROOT/scripts/live-ui/systemd-run" \
 	"$ROOT/packaging/deb/nos-apps-runtime/nos-app-helper.sh" "$ROOT/packaging/deb/nos-apps-runtime/nos-app-snapshot.sh" "$WORK/"
 cp -r "$ROOT/usr/share/nos/apps" "$WORK/apps"
@@ -120,6 +130,10 @@ fi
 if [ -z "$ONLY" ] || [ "$ONLY" = alerts ]; then
 	log "alert delivery end to end"
 	bash "$ROOT/scripts/live-ui/alerts-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
+fi
+if [ -z "$ONLY" ] || [ "$ONLY" = acme ]; then
+	log "HTTPS with an ACME certificate end to end"
+	bash "$ROOT/scripts/live-ui/acme-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
 fi
 case "$ONLY" in
 config-export | config-import)

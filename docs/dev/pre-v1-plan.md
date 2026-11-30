@@ -955,6 +955,26 @@ reloads it as nos-agent asks.
   wireguard module, so there it runs only when that module is already
   loaded.
 - **After:** pending: its CI run.
+**Part 6, HTTPS with an ACME certificate (2026-11-30):** a new live pass
+(`ONLY=acme`).
+- **Before:** nothing ever asked for a certificate. The first run of this
+  pass found 126: Caddy had the domain's certificate from the CA but
+  answered with the LAN site's self-signed one.
+- **The live image:** Debian's Caddy (2.6.2, as nOS ships it) with nOS's
+  Caddyfile and a local certificate for the LAN site. It also has Pebble,
+  Let's Encrypt's test CA (v2.10.2, built by run.sh). The `systemctl`
+  stand-in runs Caddy as nos-agent reloads it.
+- **The pass:**
+  - points Caddy's ACME directory at Pebble, the only change to nOS's
+    Caddyfile;
+  - asks for an HTTP-01 certificate for `nas.live.test` through the HTTPS
+    settings;
+  - checks `https://nas.live.test` is served with Pebble's certificate,
+    while the LAN site by address keeps its own;
+  - checks the API reports the certificate active, with Pebble's root
+    trusted as Let's Encrypt's is;
+  - goes back to self-signed: the domain's certificate goes.
+- **After:** the pass passes, twice in a row.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
@@ -1288,6 +1308,19 @@ described above.
 
 ### Found while fixing
 
+126. **A public HTTPS domain was always answered with the LAN site's
+     self-signed certificate** (`caddy_site.go`). Caddy got the Let's
+     Encrypt certificate, but nOS's `:443` site loads its own certificate
+     with `tls <cert> <key>`. In Caddy 2.6.2, Debian's and so nOS's, that
+     makes the one TLS connection policy, a catch-all that pins that
+     certificate for every name. Found by the ACME pass of 22. **Fixed**
+     there: the domain's site block has TLS options of its own (`protocols
+     tls1.2 tls1.3`), so Caddy gives it a policy matched on its name, ahead
+     of the catch-all. Before: `caddy adapt` showed only the catch-all
+     policy, and curl got "self-signed certificate" for the domain. After:
+     a policy for the domain comes first, the domain is served with the
+     CA's certificate, and the LAN site keeps its own. Unit test for the
+     block; the live pass checks the certificates.
 125. **An alert mail's headers took the rule name and addresses as typed**
      (`pkg/alerts`: a line break in a rule name, the subject or an address
      started a header of its own, a Bcc for instance, or broke the

@@ -16,7 +16,7 @@ RUN apt-get update \
 # with the other tools nos-apps-runtime depends on.
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      docker.io docker-cli docker-compose iptables rsync jq wireguard-tools \
+      docker.io docker-cli docker-compose iptables rsync jq wireguard-tools caddy openssl \
  && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --system --home-dir /var/lib/nos --shell /usr/sbin/nologin nos \
@@ -32,6 +32,17 @@ COPY nos-app-helper.sh nos-app-snapshot.sh /usr/lib/nos/apps/
 COPY systemctl systemd-run /usr/local/bin/
 # A mail server and webhook receiver for the alerts pass (sink/main.go).
 COPY live-sink /usr/local/bin/live-sink
+# Caddy as nOS runs it, for the ACME pass: nOS's Caddyfile, and a local
+# certificate for the LAN site (gen-local-cert.sh's job on a real install).
+COPY Caddyfile /etc/caddy/Caddyfile
+RUN mkdir -p /etc/caddy/Caddyfile.d /etc/ssl/nos /var/log/caddy /var/lib/caddy /usr/share/nos/web \
+ && openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=nos-live \
+      -keyout /etc/ssl/nos/key.pem -out /etc/ssl/nos/cert.pem 2>/dev/null \
+ && { [ -e /usr/share/nos/web/index.html ] || echo '<!doctype html><title>nOS</title>' >/usr/share/nos/web/index.html; }
+# Pebble, Let's Encrypt's test CA, and the certificate it serves its API
+# with, for the ACME pass (run.sh builds it).
+COPY pebble /usr/local/bin/pebble
+COPY pebble-certs /usr/local/share/pebble
 RUN chmod 0755 /usr/lib/nos/apps/*.sh /usr/local/bin/systemctl /usr/local/bin/systemd-run
 COPY entrypoint.sh /entrypoint.sh
 

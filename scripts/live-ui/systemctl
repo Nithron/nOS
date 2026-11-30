@@ -25,6 +25,31 @@ smbd | smbd.service)
 	;;
 esac
 
+# Caddy, as nos-agent reloads it after a change (the ACME pass starts it).
+case "$unit" in
+caddy | caddy.service)
+	conf="--config /etc/caddy/Caddyfile --adapter caddyfile"
+	running() { pgrep -x caddy >/dev/null; }
+	start_caddy() {
+		rm -f /var/lib/caddy/admin.sock # a stopped Caddy's, or it looks ready at once
+		# shellcheck disable=SC2086
+		setsid caddy run $conf >>/var/log/caddy/caddy.log 2>&1 </dev/null &
+		for _ in $(seq 1 40); do [ -S /var/lib/caddy/admin.sock ] && return 0; sleep 0.25; done
+		echo "caddy didn't start (see /var/log/caddy/caddy.log)" >&2
+		return 1
+	}
+	case "$op" in
+	is-active) if running; then echo active; else echo inactive; exit 3; fi ;;
+	start) running || start_caddy ;;
+	stop) if running; then pkill -x caddy; fi ;;
+	# shellcheck disable=SC2086
+	reload | reload-or-restart | restart) if running; then caddy reload $conf; else start_caddy; fi ;;
+	*) ;;
+	esac
+	exit 0
+	;;
+esac
+
 # WireGuard, as nos-agent runs it (wg-quick@wg0): wg-quick in the container.
 case "$unit" in
 wg-quick@wg0 | wg-quick@wg0.service)
