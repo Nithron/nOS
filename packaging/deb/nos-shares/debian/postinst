@@ -56,9 +56,18 @@ case "$1" in
             systemctl start avahi-daemon.service || true
         fi
         
-        # Apply firewall rules (idempotent)
-        if [ -x /usr/share/nos-shares/setup-firewall.sh ]; then
-            /usr/share/nos-shares/setup-firewall.sh || true
+        # nOS's firewall (table inet nos) lets SMB, NetBIOS, NFS and mDNS in
+        # from the LAN. Earlier versions also added accept rules to a table
+        # inet filter of their own: an accept there can't override a drop in
+        # nOS's table (every input chain must accept), so they did nothing
+        # (pre-v1 #61). Remove the ones still loaded, by their comments, and
+        # leave anything else in that table alone.
+        if command -v nft >/dev/null 2>&1; then
+            nft -a list chain inet filter input 2>/dev/null |
+                sed -n 's/.*comment "\(SMB\/CIFS\|NetBIOS\|NFS TCP\|NFS UDP\|mDNS\/Avahi\)".*# handle \([0-9][0-9]*\)$/\2/p' |
+                while read -r handle; do
+                    nft delete rule inet filter input handle "$handle" || true
+                done
         fi
         ;;
         
