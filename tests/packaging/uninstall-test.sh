@@ -99,14 +99,15 @@ sleep 3
 in_box 'echo kept > /srv/shares/Family/data.txt' || fail "a file in the share"
 in_box 'grep -q "\[Family\]" /etc/samba/smb.conf.d/*.conf' || fail "Samba isn't sharing it: $(in_box 'ls /etc/samba/smb.conf.d; cat /etc/samba/smb.conf.d/* 2>/dev/null | head')"
 in_box 'grep -q "/srv/shares/Family" /etc/exports.d/*.exports' || fail "NFS isn't exporting it"
-log "ok: installed; the share is served over SMB and NFS"
+in_box 'head -n 1 /etc/caddy/Caddyfile | grep -q "^# Managed by nOS"' || fail "Caddy isn't serving nOS's site: $(in_box 'head -n 3 /etc/caddy/Caddyfile')"
+log "ok: installed; the share is served over SMB and NFS, and Caddy serves nOS's site"
 
 # What nOS put in place, and what must stay.
 report() {
 	in_box 'echo "units active: $(systemctl list-units --state=active --no-legend "nos*" "nithron*" | awk "{print \$1}" | tr "\n" " ")"
 echo "samba: $(grep -ls "\[Family\]" /etc/samba/smb.conf.d/* 2>/dev/null | tr "\n" " ")"
 echo "nfs: $(grep -ls /srv/shares/Family /etc/exports.d/* /etc/exports 2>/dev/null | tr "\n" " ")"
-echo "caddy: $(ls /etc/caddy/conf.d /etc/caddy/sites.d 2>/dev/null | tr "\n" " ")"
+echo "caddy: $(head -n 1 /etc/caddy/Caddyfile 2>/dev/null)"
 echo "etc/nos: $(ls /etc/nos 2>/dev/null | wc -l) files; var/lib/nos: $(ls /var/lib/nos 2>/dev/null | wc -l) entries"
 echo "data: $(cat /srv/shares/Family/data.txt 2>/dev/null)"'
 }
@@ -126,6 +127,7 @@ check() { # what, text, pattern, want (match|nomatch)
 check "after remove, a nOS unit still runs" "$REMOVED" '^units active: .*nos' nomatch
 check "after remove, Samba still shares it" "$REMOVED" '^samba: .+' nomatch
 check "after remove, NFS still exports it" "$REMOVED" '^nfs: .+' nomatch
+check "after remove, Caddy still serves nOS's site" "$REMOVED" '^caddy: # Managed by nOS' nomatch
 check "after remove, the settings are gone" "$REMOVED" '^etc/nos: [1-9]' match
 check "after remove, the data is gone" "$REMOVED" '^data: kept' match
 check "after purge, the settings are left" "$PURGED" '^etc/nos: 0 files' match

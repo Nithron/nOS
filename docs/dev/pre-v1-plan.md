@@ -833,6 +833,53 @@ sink, webhook); app stop/start/restart/upgrade/remove and its reverse proxy;
 SMB and NFS access from a client on the installed system; uninstall.
 **Fix:** each added to the live container or the ISO install test.
 
+**Uninstall (D-13).**
+**Before (2026-11-30, from the scripts in the CI-built packages of 1078b04):**
+- **Remove** stopped nosd and nos-agent but left nos-firewall (a oneshot
+  that stays active) and nos-issue-reload.path running, and the scrub
+  timers of each pool.
+  - Samba kept reading nos-agent's include, so it kept every share.
+  - NFS: nos-shares' prerm ran `exportfs -ua`, which dropped every export,
+    nOS's and anyone else's. Nothing removed `nos.exports`, so the next boot
+    exported nOS's shares again.
+  - Caddy kept nOS's Caddyfile.
+- **Upgrading nos-shares** ran the same `exportfs -ua`, so every NFS export
+  was gone until something exported again.
+- **Purge** kept `/etc/nos` and `/var/lib/nos` (nosd's postrm said so on
+  purpose). It also kept `/var/lib/nos-agent`, whose pre-update archives
+  hold nOS's secret key. nos-shares' purge pattern `nos-*.exports` missed
+  `nos.exports`.
+- **nos-shares, other bugs:** dpkg warned of duplicate conffiles. Its
+  postinst tested `-f` on `/run/systemd/system`, a directory, so Samba and
+  NFS were never started at install and shares waited for a reboot.
+- The test that would show this booted systemd in a privileged container
+  on a desktop and took the host's session down twice. It now runs only in
+  CI, unprivileged (see D-13).
+
+**Fix:**
+- **nos-shares, remove and purge:**
+  - remove nos-agent's Samba include and the line that reads it, the NFS
+    exports file and the Time Machine advert;
+  - reload Samba and Avahi and run `exportfs -ra`, so other shares stay
+    served;
+  - nothing on upgrade;
+  - purge also takes `shares.json`.
+  - nosd applies the shares again when it starts, so a reinstall serves them.
+- **Every package:** remove stops all of nOS's units, the oneshots and the
+  per-pool scrub timers included. The hand-written prerm scripts gain
+  `#DEBHELPER#`, so debhelper's stops reach them.
+- **Purge:** nosd takes `/etc/nos` and `/var/lib/nos`; nos-agent takes
+  `/var/lib/nos-agent`. Nothing touches `/srv`.
+- **Caddy:** removing `nos` gives Caddy back the Caddyfile nOS replaced (or
+  Debian's default site) and restarts it. A Caddyfile someone made their own
+  is left alone.
+- **nos-shares:** the duplicate conffiles list is gone, and postinst starts
+  Samba and NFS.
+- **The test** checks Caddy too, and says why its container stopped if it
+  does.
+
+**After:** pending: the CI run of the uninstall test.
+
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
 nOS has only been installed in QEMU; Secure Boot is untested.

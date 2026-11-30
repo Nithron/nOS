@@ -1,0 +1,40 @@
+#!/bin/sh
+# Decision D-13: removing nOS stops Caddy serving nOS's site. install-caddyfile.sh
+# put nOS's Caddyfile in place of Caddy's own and kept that as
+# Caddyfile.nos-old; removing puts it back (or Debian's default site when
+# there was none) and restarts Caddy. A Caddyfile someone made their own is
+# left alone. Installing again puts nOS's back.
+set -e
+
+CADDYFILE=/etc/caddy/Caddyfile
+
+ours() {
+    head -n 1 "$1" | grep -q '^# Managed by nOS' || grep -q 'reverse_proxy 127.0.0.1:9000' "$1"
+}
+
+give_caddy_back() {
+    [ -f "$CADDYFILE" ] && ours "$CADDYFILE" || return 0
+    mv "$CADDYFILE" "$CADDYFILE.nos-removed"
+    if [ -f "$CADDYFILE.nos-old" ] && ! ours "$CADDYFILE.nos-old"; then
+        mv "$CADDYFILE.nos-old" "$CADDYFILE"
+    else
+        printf ':80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n' >"$CADDYFILE"
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl try-restart caddy.service 2>/dev/null || true
+    fi
+}
+
+case "$1" in
+    remove)
+        give_caddy_back
+        ;;
+    purge)
+        give_caddy_back
+        rm -f "$CADDYFILE.nos-removed" "$CADDYFILE.nos-old"
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

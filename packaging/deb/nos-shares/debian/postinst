@@ -48,13 +48,12 @@ case "$1" in
             systemctl enable nfs-server.service || true
             systemctl enable avahi-daemon.service || true
             
-            # Start services if system is running
-            if [ -f /run/systemd/system ]; then
-                systemctl start smbd.service || true
-                systemctl start nmbd.service || true
-                systemctl start nfs-server.service || true
-                systemctl start avahi-daemon.service || true
-            fi
+            # Start them now (this used to test -f on the directory, so it
+            # never did, and shares waited for a reboot).
+            systemctl start smbd.service || true
+            systemctl start nmbd.service || true
+            systemctl start nfs-server.service || true
+            systemctl start avahi-daemon.service || true
         fi
         
         # Apply firewall rules (idempotent)
