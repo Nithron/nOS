@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -336,10 +337,31 @@ type DeltaOp struct {
 
 // UploadDelta rebuilds path on the server from its current content and ops;
 // sha256Hex is what the result must hash to (the server refuses otherwise).
-func (c *Client) UploadDelta(ctx context.Context, shareID, path, sha256Hex string, ops []DeltaOp) error {
+// baseSHA256, when known, is the server version the ops were made against:
+// if the file changed since, the server refuses and this returns ErrChanged
+// (pre-v1 #70).
+func (c *Client) UploadDelta(ctx context.Context, shareID, path, sha256Hex, baseSHA256 string, ops []DeltaOp) error {
 	reqPath := fmt.Sprintf("/api/v1/sync/files/%s/delta", url.QueryEscape(shareID))
 	body := map[string]any{"path": path, "sha256": sha256Hex, "ops": ops}
-	return c.request(ctx, "POST", reqPath, body, nil)
+	if baseSHA256 != "" {
+		body["base_sha256"] = baseSHA256
+	}
+	err := c.request(ctx, "POST", reqPath, body, nil)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusPreconditionFailed {
+		return ErrChanged
+	}
+	return err
+}
+
+// FileMetadata is the server's description of a file (its SHA-256 among it).
+func (c *Client) FileMetadata(ctx context.Context, shareID, path string) (*FileChange, error) {
+	reqPath := fmt.Sprintf("/api/v1/sync/files/%s/metadata?path=%s", url.QueryEscape(shareID), url.QueryEscape(path))
+	var meta FileChange
+	if err := c.request(ctx, "GET", reqPath, nil, &meta); err != nil {
+		return nil, err
+	}
+	return &meta, nil
 }
 
 // HealthCheck checks if the server is reachable.

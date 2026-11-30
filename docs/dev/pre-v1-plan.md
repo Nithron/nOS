@@ -1876,6 +1876,34 @@ described above.
 70. **Unconditional uploads and deletes** (no `If-Match`/expected hash): another
     device's write between check and PUT is lost. Server supports a
     precondition; client sends it; mismatch → conflict copy. Reported, high.
+    **Fixed** (branch `revision/issue-70-preconditions`).
+    - **Before:** confirmed. x/net/webdav ignores `If-Match` and
+      `If-None-Match` (a TODO in its PUT), the client sent neither, and the
+      delta upload had no base check. With a fake nosd that enforces
+      preconditions, main's engine uploaded "mine" over another device's
+      "theirs", and its delete removed a file another device had edited.
+    - **Fix:** nosd checks a PUT or DELETE that carries a precondition
+      before the WebDAV handler runs, under that file's lock: `If-Match`
+      (the handler's own ETag, or `*`), `If-None-Match: *`, and
+      `X-Nos-If-Hash` with a SHA-256, checked with the change tracker's
+      cached hash; a mismatch is 412. The delta upload takes
+      `base_sha256` the same way. The sync client sends the hash of the
+      version it last synced with each upload, delta and delete, and
+      `If-None-Match: *` for a file its database doesn't know (a file
+      without a full hash is sent as before). A refused upload: same
+      content on the server, recorded as synced; under "keep_local", sent
+      regardless; otherwise the conflict policy, by default the local
+      version kept as a conflict copy and the server's downloaded. A
+      refused delete is skipped; the newer version comes down. Deleting a
+      whole folder stays unconditional (no one hash for it).
+    - **After:** nosd tests: each precondition holds or gives 412, and the
+      check's ETag is the handler's; a delta on a changed base is refused.
+      Client tests: the headers go out and 412 is `ErrChanged`; with the
+      fake nosd, the other device's change is kept and this one becomes a
+      conflict copy queued to go up, identical content is no conflict, a
+      changed file isn't deleted (main's engine fails the first and third).
+      nosd and sync-core tests pass, sync-core with `-race`; lint clean;
+      the desktop app builds.
 71. **5-minute timeout for a whole transfer**. Per-read idle timeout instead.
     Reported, high.
 72. **Delta upload reads the whole file into RAM** (`hash.go:219`, byte-wise
