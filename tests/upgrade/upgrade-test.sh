@@ -39,7 +39,8 @@ SESSION_INSECURE=1
 # shellcheck source=../../scripts/live-ui/session.sh
 . "$ROOT/scripts/live-ui/session.sh" || fail "sign-in"
 
-share_names() { api GET /api/v1/shares | jq -r '.[].name' | sort | paste -sd ' ' -; }
+# This test's own shares (the client test's share is there too).
+share_names() { api GET /api/v1/shares | jq -r '.[].name | select(. == "before-update" or . == "after-update")' | sort | paste -sd ' ' -; }
 make_share() { api POST /api/v1/shares "$(jq -nc --arg n "$1" --arg u "$USER_NAME" '{name:$n, owners:["user:"+$u]}')" >/dev/null; }
 
 # wait_progress <state...>: until /updates/progress reaches one of the
