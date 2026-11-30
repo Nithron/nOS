@@ -31,10 +31,8 @@ Reload UI — setup/OTP flow should appear.
 
    Boot with **F10** / **Ctrl+X**.
 
-2. Use helper:
-       
-       sudo bash scripts/recovery-help.sh
-       # Choose: reset admin / disable 2FA / generate one-time OTP
+2. Run the commands in `docs/admin/recovery.md` on the console: reset a
+   password, turn off two-factor sign-in, or make a new setup code.
 
 3. Reboot (remove the kernel arg next boot).
 

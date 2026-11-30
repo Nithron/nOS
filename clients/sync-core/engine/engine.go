@@ -66,6 +66,10 @@ type Engine struct {
 	// changing on disk, until when; the watcher's events for them (or for
 	// anything inside them) are the engine's own, not the user's.
 	ownChanges sync.Map
+	// remoteTries: per share, the page the cursor stays on and how many
+	// rounds it has (see pullRemoteChanges).
+	remoteTriesMu sync.Mutex
+	remoteTries   map[string]remoteTry
 
 	state     atomic.Int32
 	lastError atomic.Value
@@ -220,6 +224,8 @@ func (e *Engine) Start() error {
 
 		// Start processing watcher events
 		go e.processWatcherEvents(share.ID, share.Name, w)
+		// And what changed while the app wasn't running (pre-v1 #67).
+		go e.scanShare(share.ID, sharePath, w.Excluded)
 	}
 
 	// Start main sync loop
@@ -267,6 +273,10 @@ func (e *Engine) Resume() {
 	close(e.resumeChan)
 	e.resumeChan = make(chan struct{})
 	e.logger.Info().Msg("Sync resumed")
+	// Changes made while paused were not queued (pre-v1 #67).
+	for shareID, w := range e.watchers {
+		go e.scanShare(shareID, w.Root(), w.Excluded)
+	}
 }
 
 // SyncNow triggers an immediate sync.
@@ -394,23 +404,41 @@ func (e *Engine) processWatcherEvents(shareID, shareName string, w *watcher.Watc
 				Str("op", event.Op.String()).
 				Msg("File change detected")
 
-			// Queue the operation
-			switch event.Op {
-			case watcher.OpCreate, watcher.OpWrite:
-				e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "upload", 1))
-				e.pendingUploads.Add(1)
-			case watcher.OpRemove:
-				e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "delete_remote", 0))
-			case watcher.OpRename:
-				// Renames are handled as delete + create by fsnotify
-				e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "upload", 1))
-			}
+			e.queueLocalChange(shareID, relPath, event.Path, event.Op)
 
 		case err, ok := <-w.Errors():
 			if !ok {
 				return
 			}
 			e.logger.Error().Err(err).Str("share", shareName).Msg("Watcher error")
+		}
+	}
+}
+
+// queueLocalChange queues what a local change means for the server.
+// fsnotify reports a rename on the old name (the new name comes as a
+// create, with a folder's contents): the old name goes from the server too.
+// It was queued as an upload, which found nothing to send, so the old file
+// stayed on the server beside the new one (pre-v1 #66). A rename reported
+// on a name that exists is sent as an upload.
+func (e *Engine) queueLocalChange(shareID, relPath, absPath string, op watcher.Operation) {
+	upload := func() {
+		e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "upload", 1))
+		e.pendingUploads.Add(1)
+	}
+	remove := func() {
+		e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "delete_remote", 0))
+	}
+	switch op {
+	case watcher.OpCreate, watcher.OpWrite:
+		upload()
+	case watcher.OpRemove:
+		remove()
+	case watcher.OpRename:
+		if _, err := os.Lstat(absPath); err == nil {
+			upload()
+		} else {
+			remove()
 		}
 	}
 }
@@ -468,32 +496,18 @@ func (e *Engine) syncShare(shareID, shareName string) {
 
 	// Remote changes, page by page while the server has more (it sends at
 	// most 1000 at a time; one page per poll left the rest for later polls).
-	cursor, _ := e.database.GetCursor(shareID)
-	for page := 0; page < maxChangePages; page++ {
-		changes, err := e.apiClient.GetChanges(e.ctx, shareID, cursor, 1000)
-		if err != nil {
-			e.logger.Error().Err(err).Str("share", shareName).Msg("Failed to fetch changes")
-			return
-		}
-		for _, change := range changes.Changes {
-			if err := e.processRemoteChange(shareID, shareName, change); err != nil {
-				e.logger.Error().Err(err).
-					Str("share", shareName).
-					Str("path", change.Path).
-					Msg("Failed to process remote change")
-			}
-		}
-		if changes.Cursor != "" {
-			cursor = changes.Cursor
-			e.dbErr("SetCursor", e.database.SetCursor(shareID, cursor))
-		}
-		if !changes.HasMore {
-			break
-		}
+	held, ok := e.pullRemoteChanges(shareID,
+		func(cursor string) (*api.ChangesResponse, error) {
+			return e.apiClient.GetChanges(e.ctx, shareID, cursor, 1000)
+		},
+		func(change api.FileChange) error { return e.processRemoteChange(shareID, shareName, change) })
+	if !ok {
+		return
 	}
 
-	// Process pending local operations
-	e.processLocalOperations(shareID, shareName)
+	// Local changes; those to a path whose server change didn't apply wait
+	// for it (pre-v1 #69).
+	e.processLocalOperations(shareID, shareName, held)
 
 	e.logger.Debug().Str("share", shareName).Msg("Share sync completed")
 }
@@ -830,7 +844,15 @@ func (e *Engine) deltaDownload(shareID, shareName, remotePath, localPath string)
 // wait for the next.
 const maxOpsPerSync = 2000
 
-func (e *Engine) processLocalOperations(shareID, shareName string) {
+func (e *Engine) processLocalOperations(shareID, shareName string, held map[string]bool) {
+	// Operations on a held path go back in the queue at the end, so this
+	// round doesn't take them again.
+	var waiting []db.QueueOperation
+	defer func() {
+		for _, op := range waiting {
+			e.dbErr("EnqueueOperation", e.database.EnqueueOperation(op.ShareID, op.Path, op.Operation, op.Priority))
+		}
+	}()
 	// Batches of MaxConcurrent until the queue is empty. (Only one batch ran
 	// per poll, so a thousand new files took hours, and the first failure
 	// in a batch cancelled the others.)
@@ -846,6 +868,10 @@ func (e *Engine) processLocalOperations(shareID, shareName string) {
 		}
 		var wg sync.WaitGroup
 		for _, op := range ops {
+			if held[op.Path] {
+				waiting = append(waiting, op)
+				continue
+			}
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -870,7 +896,14 @@ func (e *Engine) processOperation(ctx context.Context, shareID, shareName string
 		return e.uploadFile(ctx, shareID, shareName, op.Path, localPath, op.RetryCount)
 
 	case "delete_remote":
-		if err := e.webdav.Delete(ctx, shareID, op.Path); err != nil {
+		// Only the version last synced: another device's change since is
+		// kept, and comes down with the next changes (pre-v1 #70).
+		if err := e.webdav.DeleteIf(ctx, shareID, op.Path, e.syncedVersion(shareID, op.Path)); err != nil {
+			if errors.Is(err, api.ErrChanged) {
+				e.logger.Info().Str("path", op.Path).Msg("Not deleting on the server: another device changed it since")
+				e.dbErr("LogActivity", e.database.LogActivity(shareID, op.Path, "delete_remote", "skipped", "changed on the server", 0))
+				return nil
+			}
 			e.logger.Error().Err(err).Str("path", op.Path).Msg("Failed to delete remote file")
 			// Requeue if not permanent failure
 			if op.RetryCount < e.cfg.RetryAttempts {
@@ -913,13 +946,19 @@ func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath,
 		return err
 	}
 
+	// Only over the version last synced, or as a new file (pre-v1 #70).
+	cond := e.uploadPrecondition(shareID, remotePath)
+
 	// Use delta sync for large files if remote exists
 	if info.Size() > hash.DefaultBlockSize {
 		if exists, _ := e.webdav.Exists(ctx, shareID, remotePath); exists {
-			err := e.deltaUpload(ctx, shareID, remotePath, localPath, sum)
+			err := e.deltaUpload(ctx, shareID, remotePath, localPath, sum, cond.Hash)
 			if err == nil {
 				e.recordSynced(shareID, remotePath, info, sum)
 				return nil
+			}
+			if errors.Is(err, api.ErrChanged) {
+				return e.changedOnServer(ctx, shareID, remotePath, localPath, sum, info)
 			}
 			// Fall through to a whole-file upload.
 			e.logger.Info().Err(err).Str("path", remotePath).Msg("Delta upload not used; uploading the whole file")
@@ -927,7 +966,10 @@ func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath,
 	}
 
 	// Regular upload
-	if err := e.webdav.Upload(ctx, shareID, localPath, remotePath); err != nil {
+	if err := e.webdav.UploadIf(ctx, shareID, localPath, remotePath, cond); err != nil {
+		if errors.Is(err, api.ErrChanged) {
+			return e.changedOnServer(ctx, shareID, remotePath, localPath, sum, info)
+		}
 		e.dbErr("LogActivity", e.database.LogActivity(shareID, remotePath, "upload", "error", err.Error(), 0))
 
 		if retryCount < e.cfg.RetryAttempts {
@@ -965,7 +1007,7 @@ func (e *Engine) recordSynced(shareID, path string, info os.FileInfo, sum string
 	}))
 }
 
-func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath, sum string) error {
+func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath, sum, base string) error {
 	// Get remote block hashes
 	remoteHashes, err := e.apiClient.GetBlockHashes(ctx, shareID, remotePath, hash.DefaultBlockSize)
 	if err != nil {
@@ -1004,7 +1046,7 @@ func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath
 	}
 	// The server rebuilds the file and checks it against the hash; if the
 	// file changed there meanwhile it refuses and the caller uploads it whole.
-	if err := e.apiClient.UploadDelta(ctx, shareID, remotePath, sum, ops); err != nil {
+	if err := e.apiClient.UploadDelta(ctx, shareID, remotePath, sum, base, ops); err != nil {
 		return err
 	}
 	e.logger.Info().Str("path", remotePath).Int64("sent_bytes", newBytes).Int64("saved_bytes", plan.SavedBytes).Msg("Delta upload")

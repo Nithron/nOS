@@ -28,8 +28,9 @@ type WebDAVClient struct {
 func NewWebDAVClient(cfg *config.Config) *WebDAVClient {
 	return &WebDAVClient{
 		cfg: cfg,
+		// No limit on a whole transfer: doIdle gives a request up when no
+		// bytes move for transferIdleTimeout (pre-v1 #71).
 		httpClient: &http.Client{
-			Timeout: 5 * time.Minute, // Longer timeout for file transfers
 			Transport: &http.Transport{
 				MaxIdleConns:          10,
 				IdleConnTimeout:       90 * time.Second,
@@ -73,7 +74,7 @@ func (w *WebDAVClient) doRequest(ctx context.Context, method, url string, body i
 
 	req.Header.Set("User-Agent", "NithronSync/1.0.0")
 
-	return w.httpClient.Do(req)
+	return doIdle(w.httpClient, req, transferIdleTimeout)
 }
 
 // Download downloads a file from the server.
@@ -152,8 +153,34 @@ func (w *WebDAVClient) DownloadRange(ctx context.Context, shareID, remotePath st
 }
 
 // Upload uploads a file to the server.
+// ErrChanged: the server's file isn't the version a conditional change
+// named; another device changed it (pre-v1 #70).
+var ErrChanged = errors.New("the file changed on the server since this device last synced it")
+
+// Precondition is what a change requires of the server's file. nosd
+// refuses with 412 when it doesn't hold.
+type Precondition struct {
+	Hash   string // the SHA-256 of the version this device last synced
+	Absent bool   // the file must not exist yet
+}
+
+func (p Precondition) set(headers map[string]string) {
+	if p.Hash != "" {
+		headers["X-Nos-If-Hash"] = p.Hash
+	}
+	if p.Absent {
+		headers["If-None-Match"] = "*"
+	}
+}
+
+// Upload sends a file unconditionally.
 func (w *WebDAVClient) Upload(ctx context.Context, shareID, localPath, remotePath string) error {
-	err := w.put(ctx, shareID, localPath, remotePath)
+	return w.UploadIf(ctx, shareID, localPath, remotePath, Precondition{})
+}
+
+// UploadIf sends a file if the server's copy meets cond (ErrChanged if not).
+func (w *WebDAVClient) UploadIf(ctx context.Context, shareID, localPath, remotePath string, cond Precondition) error {
+	err := w.put(ctx, shareID, localPath, remotePath, cond)
 	// 409: a parent folder doesn't exist yet (a file can be queued before
 	// its folder); make the folders and try once more.
 	if errors.Is(err, errParentMissing) {
@@ -162,14 +189,14 @@ func (w *WebDAVClient) Upload(ctx context.Context, shareID, localPath, remotePat
 				return err
 			}
 		}
-		err = w.put(ctx, shareID, localPath, remotePath)
+		err = w.put(ctx, shareID, localPath, remotePath, cond)
 	}
 	return err
 }
 
 var errParentMissing = errors.New("the parent folder doesn't exist on the server")
 
-func (w *WebDAVClient) put(ctx context.Context, shareID, localPath, remotePath string) error {
+func (w *WebDAVClient) put(ctx context.Context, shareID, localPath, remotePath string, cond Precondition) error {
 	url := w.buildURL(shareID, remotePath)
 
 	f, err := os.Open(localPath)
@@ -187,6 +214,7 @@ func (w *WebDAVClient) put(ctx context.Context, shareID, localPath, remotePath s
 		"Content-Type":   "application/octet-stream",
 		"Content-Length": strconv.FormatInt(stat.Size(), 10),
 	}
+	cond.set(headers)
 
 	resp, err := w.doRequest(ctx, "PUT", url, f, headers)
 	if err != nil {
@@ -196,6 +224,9 @@ func (w *WebDAVClient) put(ctx context.Context, shareID, localPath, remotePath s
 
 	if resp.StatusCode == http.StatusConflict {
 		return errParentMissing
+	}
+	if resp.StatusCode == http.StatusPreconditionFailed {
+		return ErrChanged
 	}
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusNoContent {
 		body, _ := io.ReadAll(resp.Body)
@@ -229,13 +260,24 @@ func (w *WebDAVClient) UploadReader(ctx context.Context, shareID, remotePath str
 
 // Delete deletes a file or directory from the server.
 func (w *WebDAVClient) Delete(ctx context.Context, shareID, remotePath string) error {
-	url := w.buildURL(shareID, remotePath)
+	return w.DeleteIf(ctx, shareID, remotePath, Precondition{})
+}
 
-	resp, err := w.doRequest(ctx, "DELETE", url, nil, nil)
+// DeleteIf deletes a file if the server's copy meets cond (ErrChanged if not).
+func (w *WebDAVClient) DeleteIf(ctx context.Context, shareID, remotePath string, cond Precondition) error {
+	url := w.buildURL(shareID, remotePath)
+	headers := map[string]string{}
+	cond.set(headers)
+
+	resp, err := w.doRequest(ctx, "DELETE", url, nil, headers)
 	if err != nil {
 		return fmt.Errorf("delete request failed: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusPreconditionFailed {
+		return ErrChanged
+	}
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotFound {
 		return fmt.Errorf("delete failed with status %d", resp.StatusCode)

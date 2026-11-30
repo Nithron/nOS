@@ -388,6 +388,12 @@ func (w *Watcher) debounce(event Event) {
 	w.pending[key] = pe
 }
 
+// Root is the folder the watcher watches.
+func (w *Watcher) Root() string { return w.rootPath }
+
+// Excluded is whether path matches the watcher's exclude patterns.
+func (w *Watcher) Excluded(path string) bool { return w.shouldExclude(path) }
+
 // GetRelativePath returns the path relative to the root, with "/" between
 // its parts on every system: the sync's paths go into the queue, the
 // database and the server's URLs (pre-v1 #64: on Windows they kept "\", so

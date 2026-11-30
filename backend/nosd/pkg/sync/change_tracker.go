@@ -169,6 +169,17 @@ func (ct *ChangeTracker) pruneHashes(sharePath string, current map[string]FileMe
 	}
 }
 
+// FileHash is the SHA-256 of the file at fullPath, from the cache while its
+// size and modification time are unchanged (nosd's WebDAV checks a sync
+// client's X-Nos-If-Hash with it).
+func (ct *ChangeTracker) FileHash(fullPath string) (string, error) {
+	info, err := os.Stat(fullPath)
+	if err != nil {
+		return "", err
+	}
+	return ct.fileHash(fullPath, info)
+}
+
 // fileHash is the file's SHA-256, from the cache while its size and
 // modification time are unchanged.
 func (ct *ChangeTracker) fileHash(fullPath string, info os.FileInfo) (string, error) {
