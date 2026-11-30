@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -22,8 +23,13 @@ func TestSaveIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("config file: %v %v", info, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Unix permission bits. Windows has none and reports 0666: the file is
+	// private by its folder, in the user's own profile.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("config file mode %v, want 0600", info.Mode().Perm())
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".config.json.*")); len(left) != 0 {
 		t.Fatalf("temporary files left: %v", left)

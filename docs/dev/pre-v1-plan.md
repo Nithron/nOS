@@ -2374,6 +2374,16 @@ described above.
 
 ### Found while fixing
 
+134. **A sync-core test failed on Windows, so main's Windows job did.**
+     `TestSaveIsAtomic` (78) wanted the configuration file at mode 0600;
+     Windows has no Unix permission bits and reports 0666. The file is
+     private there by its folder, in the user's own profile. #103 merged
+     before its Windows job finished, and #105 then failed on it. Found
+     following #105's Windows failure. **Fixed** (branch
+     `revision/found-134-windows-perm`): the mode is checked where the bits
+     exist. Before: CI's `--- FAIL: TestSaveIsAtomic`, the same under Wine.
+     After: it passes under Wine and Linux; the api, daemon, hash and
+     watcher tests also pass under Wine (db and engine need cgo: CI).
 133. **The desktop app's activity list showed every row as failed.**
      `GetRecentActivity` returned sync-core's `db.Activity`, which has no
      JSON names, so the window got `ID`, `Path`, `Status` and read `id`,
