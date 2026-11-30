@@ -1,32 +1,41 @@
 #!/bin/bash
+# Removing nOS stops serving its shares (decision D-13): nos-agent's Samba
+# include and NFS exports file go, Samba stops reading the include, and Samba,
+# NFS and Avahi reload, so shares that aren't nOS's are still served. nosd
+# keeps the shares in /etc/nos/shares.json and writes these files again when
+# nOS is installed again. The data in /srv is never touched.
 set -e
 
+SMB_INCLUDE=/etc/samba/smb.conf.d/nos-shares.conf
+NFS_EXPORTS=/etc/exports.d/nos.exports
+
+stop_serving() {
+    rm -f "$SMB_INCLUDE" "$NFS_EXPORTS" /etc/avahi/services/nos-tm.service
+    if [ -f /etc/samba/smb.conf ]; then
+        # What postinst added: "# nOS managed shares", a [global] and the
+        # include; or the include alone, where it replaced an older one.
+        sed -i '/^# nOS managed shares$/{N;N;/\n\[global\]\n[[:space:]]*include = \/etc\/samba\/smb\.conf\.d\/nos-shares\.conf$/d}' /etc/samba/smb.conf
+        sed -i '\|^[[:space:]]*include = /etc/samba/smb\.conf\.d/nos-shares\.conf$|d' /etc/samba/smb.conf
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl try-reload-or-restart smbd.service avahi-daemon.service 2>/dev/null || true
+    fi
+    # The kernel's export table follows /etc/exports and /etc/exports.d:
+    # nOS's exports go, the others stay.
+    if command -v exportfs >/dev/null 2>&1; then
+        exportfs -ra 2>/dev/null || true
+    fi
+}
+
 case "$1" in
-    purge)
-        # Only remove configuration on purge, not on remove
-        # Preserve user data in /srv/shares
-        
-        # Remove our managed configs but preserve hand-written ones
-        find /etc/samba/smb.conf.d -name "nos-*.conf" -delete 2>/dev/null || true
-        find /etc/exports.d -name "nos-*.exports" -delete 2>/dev/null || true
-        rm -f /etc/avahi/services/nos-tm.service 2>/dev/null || true
-        
-        # Remove shares.json only on purge
-        rm -f /etc/nos/shares.json 2>/dev/null || true
-        ;;
-        
-    remove|upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
-        # Reload services after removal
-        if [ -d /run/systemd/system ]; then
-            systemctl daemon-reload || true
-            
-            # Reload services if they're still running
-            systemctl reload smbd.service 2>/dev/null || true
-            systemctl reload nfs-server.service 2>/dev/null || true
-            systemctl reload avahi-daemon.service 2>/dev/null || true
+    remove|purge)
+        stop_serving
+        if [ "$1" = purge ]; then
+            rm -f /etc/nos/shares.json
         fi
         ;;
-        
+    upgrade|failed-upgrade|abort-install|abort-upgrade|disappear)
+        ;;
     *)
         echo "postrm called with unknown argument \`$1'" >&2
         exit 1

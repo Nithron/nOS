@@ -687,6 +687,28 @@ jobs:
             tests/e2e/ui/live-report.json
           if-no-files-found: ignore
 
+  # The packages installed on Debian with systemd, used (a share through the
+  # API), removed and purged (pre-v1 #22, decision D-13). Booting systemd in
+  # a container: here on a throwaway runner only, never on a desktop.
+  uninstall-test:
+    name: Packages install, remove and purge
+    needs: [debs, changes]
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.system == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          name: nOS - Debian Packages - ${{ github.event.release.tag_name || github.sha }}
+          path: dist/deb
+      - name: Podman (builds the image) and systemd-nspawn (boots it)
+        run: |
+          command -v podman >/dev/null && command -v systemd-nspawn >/dev/null ||
+            { sudo apt-get update && sudo apt-get install -y podman systemd-container; }
+      - name: Install, use, remove, purge
+        run: bash tests/packaging/uninstall-test.sh dist/deb
+
   iso-smoke-test:
     name: ISO install test (${{ matrix.firmware }})
     needs: [iso, changes]
