@@ -8,7 +8,6 @@ import {
   type DisksSummary,
   type ShareInfo,
   type AppInfo,
-  type MaintenanceStatus,
   type EventInfo
 } from '@/lib/api-dashboard'
 
@@ -86,18 +85,6 @@ export function useInstalledApps() {
     gcTime: 60000,
     retry: 1,
     select: (data) => Array.isArray(data) ? data : [],
-  })
-}
-
-export function useMaintenanceStatus() {
-  return useQuery<MaintenanceStatus>({
-    queryKey: ['dashboard', 'maintenance'],
-    queryFn: dashboardApi.getMaintenanceStatus,
-    refetchInterval: 1000,
-    refetchIntervalInBackground: true,
-    staleTime: 500,
-    gcTime: 60000,
-    retry: 1,
   })
 }
 

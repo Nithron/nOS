@@ -1408,19 +1408,6 @@
         ]
       }
     },
-    "/api/v1/maintenance/status": {
-      "get": {
-        "operationId": "getMaintenanceStatus",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "maintenance"
-        ]
-      }
-    },
     "/api/v1/metrics/stream": {
       "get": {
         "operationId": "getMetricsStream",
