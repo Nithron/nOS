@@ -70,12 +70,12 @@ func handleUpdatesApply(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := exec.LookPath("apt-get"); err != nil {
-		writeErr(w, http.StatusNotImplemented, "apt-get is not available")
+	if msg := updatesBusy(); msg != "" {
+		writeErr(w, http.StatusConflict, msg)
 		return
 	}
-	if st := readUpdateUnit(); st.State == "running" {
-		writeErr(w, http.StatusConflict, "an update is already running")
+	if _, err := exec.LookPath("apt-get"); err != nil {
+		writeErr(w, http.StatusNotImplemented, "apt-get is not available")
 		return
 	}
 	_ = exec.Command("systemctl", "stop", updateUnit).Run()
@@ -139,11 +139,24 @@ func parseShow(out string) map[string]string {
 
 func readUpdateUnit() UpdateUnitStatus { return readUnit(updateUnit) }
 
-// readUnit reads a transient unit's state (see unitStatus).
-func readUnit(unit string) UpdateUnitStatus {
+// readUnit reads a transient unit's state (see unitStatus); tests replace it.
+var readUnit = func(unit string) UpdateUnitStatus {
 	out, _ := exec.Command("systemctl", "show", unit,
 		"--property=LoadState,ActiveState,SubState,Result,ExecMainStatus,InvocationID,ExecMainStartTimestamp,ExecMainExitTimestamp").Output()
 	return unitStatus(parseShow(string(out)))
+}
+
+// updatesBusy says why no update or rollback may start now: one of them is
+// running ("" when neither is). Both check it (pre-v1 #57: an update was
+// started while a rollback ran).
+func updatesBusy() string {
+	switch {
+	case readUnit(updateUnit).State == "running":
+		return "an update is already running"
+	case readUnit(revertUnit).State == "running":
+		return "a rollback is running"
+	}
+	return ""
 }
 
 // handleUpdatesStatus reports the last upgrade run and its log.

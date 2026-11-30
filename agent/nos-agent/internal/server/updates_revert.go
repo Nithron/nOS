@@ -221,8 +221,8 @@ func handleUpdatesRevert(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, "not supported on windows")
 		return
 	}
-	if readUpdateUnit().State == "running" || readUnit(revertUnit).State == "running" {
-		writeErr(w, http.StatusConflict, "an update or rollback is already running")
+	if msg := updatesBusy(); msg != "" {
+		writeErr(w, http.StatusConflict, msg)
 		return
 	}
 	_ = exec.Command("systemctl", "stop", revertUnit).Run()
