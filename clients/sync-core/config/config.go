@@ -456,3 +456,17 @@ func (c *Config) fileJSON() ([]byte, error) {
 	m["tokens_in_keychain"] = true
 	return json.MarshalIndent(m, "", "  ")
 }
+
+// GetPollIntervalSecs returns the poll interval setting, in seconds.
+func (c *Config) GetPollIntervalSecs() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.PollIntervalSecs
+}
+
+// GetBandwidthLimitKBps returns the bandwidth limit in KB/s (0: none).
+func (c *Config) GetBandwidthLimitKBps() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.BandwidthLimitKBps
+}

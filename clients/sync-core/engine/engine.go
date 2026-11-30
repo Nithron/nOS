@@ -85,10 +85,14 @@ type Engine struct {
 	pendingDownloads atomic.Int64
 
 	// Control
-	ctx        context.Context
-	cancel     context.CancelFunc
-	pauseChan  chan struct{}
-	resumeChan chan struct{}
+	ctx       context.Context
+	cancel    context.CancelFunc
+	pauseChan chan struct{}
+	// throttle is the bandwidth limit of every transfer; settingsChanged
+	// tells the sync loop to read the poll interval again (ApplySettings).
+	throttle        *api.Throttle
+	settingsChanged chan struct{}
+	resumeChan      chan struct{}
 
 	// Event callbacks
 	onStateChange func(State)
@@ -139,7 +143,12 @@ func New(cfg *config.Config, logger zerolog.Logger) (*Engine, error) {
 		cancel:     cancel,
 		pauseChan:  make(chan struct{}),
 		resumeChan: make(chan struct{}),
+
+		throttle:        newThrottleFor(cfg),
+		settingsChanged: make(chan struct{}, 1),
 	}
+	e.apiClient.UseThrottle(e.throttle)
+	e.webdav.UseThrottle(e.throttle)
 
 	e.state.Store(int32(StateStopped))
 	e.currentFile.Store("")
@@ -452,13 +461,10 @@ func (e *Engine) queueLocalChange(shareID, relPath, absPath string, op watcher.O
 }
 
 func (e *Engine) syncLoop() {
-	pollInterval := time.Duration(e.cfg.PollIntervalSecs) * time.Second
-	if pollInterval < 5*time.Second {
-		pollInterval = 30 * time.Second
-	}
-
-	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
+	// The interval is read for each wait, and a settings change starts the
+	// wait again (pre-v1 #80: it was read once, at start).
+	timer := time.NewTimer(e.pollInterval())
+	defer timer.Stop()
 
 	// Initial sync
 	e.SyncNow()
@@ -468,7 +474,11 @@ func (e *Engine) syncLoop() {
 		case <-e.ctx.Done():
 			return
 
-		case <-ticker.C:
+		case <-e.settingsChanged:
+			timer.Reset(e.pollInterval())
+
+		case <-timer.C:
+			timer.Reset(e.pollInterval())
 			if e.getState() == StatePaused {
 				continue
 			}

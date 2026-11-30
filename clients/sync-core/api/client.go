@@ -48,6 +48,12 @@ func NewClient(cfg *config.Config) *Client {
 	}
 }
 
+// UseThrottle sends every request and answer through t (the bandwidth
+// limit).
+func (c *Client) UseThrottle(t *Throttle) {
+	c.httpClient.Transport = t.Wrap(c.httpClient.Transport)
+}
+
 // SetTokenRefreshCallback sets the callback for token refresh events.
 func (c *Client) SetTokenRefreshCallback(fn func(deviceToken, refreshToken string)) {
 	c.mu.Lock()

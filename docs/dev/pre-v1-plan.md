@@ -2257,6 +2257,31 @@ described above.
 80. **Desktop settings that do nothing**: the Sync toggle, metered connections,
     bandwidth limit (advertised in its README), poll interval until restart.
     Build them (D-4). Reported, medium.
+    **Part 1 fixed** (branch `revision/issue-80-settings`): the bandwidth
+    limit, the poll interval, the daemon and `sync_enabled`. Part 2, the
+    Sync switch starting and stopping the engine, waits for 79's changes to
+    the app's engine handling; part 3 is metered connections (F-14).
+    - **Before:** confirmed: nothing read `bandwidth_limit_kbps`; the sync
+      loop read the poll interval once, at start; the daemon synced with
+      `sync_enabled` false (run with such a configuration: it logged
+      "Starting NithronSync daemon" and changed state until killed).
+    - **Fix:** every transfer of the API and WebDAV clients goes through
+      one token bucket (`golang.org/x/time/rate` v0.14.0, the Go team's;
+      v0.14.0 because later ones need a newer Go than the modules declare),
+      uploads and downloads together, set from the configuration. The
+      engine's `ApplySettings` changes the limit for transfers under way
+      and starts the poll wait again; the desktop app calls it when
+      settings are saved. The loop reads the interval for each wait: unset
+      is 30 s, under 5 s is 5 s (the documented minimum; it jumped to 30 s).
+      The daemon exits 0 with a message when sync is off (its unit restarts
+      only on failure).
+    - **After:** tests: 48 KB at 16 KB/s takes about 2 s down, both ways
+      share the budget, no limit is fast, a request whose context ends
+      stops waiting; the WebDAV client's downloads go through its throttle;
+      a settings change reaches the poll interval and the limit live and
+      never blocks. The new daemon with sync off: the message, exit 0.
+      sync-core tests pass with `-race`, lint clean, both modules tidy, the
+      desktop app builds and lints.
 81. **Exclude patterns ignored or out of step**: `cfg.ExcludePatterns` unused;
     the share's `exclude_patterns` and `max_sync_size` not decoded; client and
     server default lists differ. One list from the server. Reported, medium.

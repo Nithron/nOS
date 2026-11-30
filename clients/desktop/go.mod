@@ -1,6 +1,6 @@
 module nos/clients/desktop
 
-go 1.24
+go 1.24.0
 
 require (
 	github.com/getlantern/systray v1.2.2
@@ -48,6 +48,7 @@ require (
 	golang.org/x/net v0.27.0 // indirect
 	golang.org/x/sys v0.27.0 // indirect
 	golang.org/x/text v0.16.0 // indirect
+	golang.org/x/time v0.14.0 // indirect
 )
 
 replace nos/clients/sync-core => ../sync-core
