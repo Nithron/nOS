@@ -30,8 +30,8 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 
 | ID | Date | Decision | By | Why |
 |---|---|---|---|---|
-| D-1 | 2026-11-29 | **ZFS is not part of v1.** nOS 1.0 pools are Btrfs only; ZFS moves to the post-v1 roadmap. The 2026-11-21 decision ("ZFS installed by default") is withdrawn. Every claim of ZFS support is removed (issue 8). | Claude, on Thiago's "use your best judgment" | Every storage feature that exists and is tested (pools, snapshots, update and backup snapshots, send/receive replication, scrub, and the quotas planned below) is built on Btrfs; ZFS would double that surface. ZFS on Debian is a DKMS module rebuilt on every kernel update: a failed build leaves pools unimportable after an update, and under Secure Boot an unsigned module doesn't load at all without MOK enrolment. Not something to ship half-done in 1.0. |
-| D-2 | 2026-11-29 | **Docker comes from Debian**: `docker.io` and `docker-compose` (Compose v2, 2.26 in Debian 13, installed as the `docker compose` plugin). Docker's own repository (`docker-ce`) is not used; the 2026-11-21 decision is changed. All code uses `docker compose` (v2). | Claude, on Thiago's "use your best judgment" | Debian 13 ships Compose v2 as the CLI plugin (checked: `/usr/libexec/docker/cli-plugins/docker-compose`), which was the point of the original decision. Debian's packages get Debian security updates, are signed by Debian's archive key, are already on the ISO, and need no third-party repository or the `apt-get install` that `nos-apps-runtime` runs inside dpkg (which can't work). |
+| D-1 | 2026-11-29 | **ZFS is not part of v1.** nOS 1.0 pools are Btrfs only; ZFS moves to the post-v1 roadmap. The 2026-11-21 decision ("ZFS installed by default") is withdrawn. Every claim of ZFS support is removed (issue 8). | Claude, on Thiago's "use your best judgment"; confirmed by Thiago 2026-11-30 | Every storage feature that exists and is tested (pools, snapshots, update and backup snapshots, send/receive replication, scrub, and the quotas planned below) is built on Btrfs; ZFS would double that surface. ZFS on Debian is a DKMS module rebuilt on every kernel update: a failed build leaves pools unimportable after an update, and under Secure Boot an unsigned module doesn't load at all without MOK enrolment. Not something to ship half-done in 1.0. |
+| D-2 | 2026-11-29 | **Docker comes from Debian**: `docker.io` and `docker-compose` (Compose v2, 2.26 in Debian 13, installed as the `docker compose` plugin). Docker's own repository (`docker-ce`) is not used; the 2026-11-21 decision is changed. All code uses `docker compose` (v2). | Claude, on Thiago's "use your best judgment"; confirmed by Thiago 2026-11-30 | Debian 13 ships Compose v2 as the CLI plugin (checked: `/usr/libexec/docker/cli-plugins/docker-compose`), which was the point of the original decision. Debian's packages get Debian security updates, are signed by Debian's archive key, are already on the ISO, and need no third-party repository or the `apt-get install` that `nos-apps-runtime` runs inside dpkg (which can't work). |
 | D-3 | 2026-11-29 | **Sync encryption is built as real client-side (end-to-end) encryption**, not removed. Until it ships, the UI and docs must not claim it. | Thiago | — |
 | D-4 | 2026-11-29 | **Features that are faked or only claimed are built**, each analysed and planned below (section "Features to build"), not removed. | Thiago | — |
 | D-5 | 2026-11-29 | **Work order:** this plan's order, starting at issue 1, until every issue is resolved. Every decision is recorded here; every issue is checked before and after its fix. | Thiago | — |
@@ -611,7 +611,7 @@ aliases (`/system/*` registered twice, `/network`, `/telemetry`,
 redirected or removed (with the UI moved first).
 
 ### 17. Docs that claim what isn't there
-Docs · high · verified (by the docs review) · **open**
+Docs · high · verified (by the docs review) · **fixed** (branch `revision/issue-17-docs`), except the release checklist (24)
 - README: ZFS (`:9`, `:45`), Plex/Immich in the catalog (`:47`; it has whoami,
   nextcloud, jellyfin, code-server, n8n, nai), "OpenAPI client" (`:57`),
   snapshot timers (`:60`), `snapshots.yaml`/tarball/`index.json`/N=5
@@ -637,6 +637,22 @@ Docs · high · verified (by the docs review) · **open**
 **Fix per D-7:** correct each now (the feature isn't there yet), rewrite when
 the feature from section D ships; the checklist rewritten against what CI
 actually tests.
+**Before (2026-11-30):** each claim re-read in its file (the list above).
+**Fix:** per D-7, each says what is true today and that the rest is planned for
+1.0: the README (no ZFS, the real catalog, the REST API, maintenance timers,
+how updates and rollback really work, the ISO name, Secure Boot as in the
+installer guide, no 2024 "what's new"; the status points at this plan); the
+sync overview (desktop sync and a browse-only Android app, no iOS or store
+listings, downloads from the release, a roadmap that points here); the sync
+troubleshooting (no selective sync, no iOS section); the sync security guide
+(15); backups (SSH replication and full restores; rclone and single-file
+restore not yet, with the manual way); networking (DNS-01 not yet); sessions
+(no audit log yet); the API guide (types written by hand, schemas planned);
+the revision plan (status, updates since phase 4, macOS built).
+**Decisions:** `NAI_INTEGRATION.md` stays: part of its work (scoped API tokens
+for services, 18/F-3) isn't done. `RELEASE-CHECKLIST-V1.md` is rewritten with
+the release work (24), not here.
+**After:** the docs site builds with `--strict` in this PR's CI.
 
 ---
 

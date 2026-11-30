@@ -1,17 +1,15 @@
 # NithronSync Overview
 
-NithronSync is nOS's built-in file synchronization system, providing OneDrive-like functionality for your self-hosted storage. It enables seamless file sync across Windows, Linux, macOS desktops, and iOS/Android mobile devices.
+NithronSync is nOS's built-in file synchronization system, providing OneDrive-like functionality for your self-hosted storage. It syncs files with Windows, Linux and macOS computers; an early Android app browses the shares.
 
 ## Key Features
 
-- **Cross-Platform Sync** — Windows, Linux, macOS, iOS, and Android client support
-- **Delta Sync** — Only changed portions of files are transferred, minimizing bandwidth
-- **Device Management** — Register, monitor, and revoke sync devices from the web UI
-- **WebDAV Access** — Standard protocol for broad client compatibility
-- **Offline Support** — Work offline, sync when reconnected
-- **Version Control** — Optional file versioning with configurable retention
-- **Selective Sync** — Choose which folders to sync on each device
-- **Bandwidth Control** — Limit sync speeds to preserve network capacity
+- **Desktop sync** — Windows, Linux and macOS (the desktop app and a sync daemon)
+- **Android app** — browse shares and open files (syncing to the phone is not available yet; no iOS app yet)
+- **Delta sync** — only changed parts of a file are sent
+- **Device management** — pair, monitor and revoke devices from the web UI
+- **WebDAV access** — file managers connect with a device token
+- **Not available yet:** file versioning, selective sync, bandwidth limits (planned for 1.0)
 
 ## Architecture
 
@@ -50,7 +48,7 @@ NithronSync is nOS's built-in file synchronization system, providing OneDrive-li
 ┌─────────────────────────────────────────────────────────────────┐
 │                       Sync Clients                              │
 ├───────────┬───────────┬───────────┬───────────┬─────────────────┤
-│  Windows  │   Linux   │   macOS   │    iOS    │    Android      │
+│  Windows  │   Linux   │   macOS   │  Android (browse)  │          │
 │  Desktop  │  Desktop  │  Desktop  │   App     │     App         │
 └───────────┴───────────┴───────────┴───────────┴─────────────────┘
 ```
@@ -80,11 +78,12 @@ Download the appropriate client for your platform:
 
 | Platform | Download | Notes |
 |----------|----------|-------|
-| Windows | [NithronSync for Windows](#) | Windows 10/11, 64-bit |
-| Linux | [NithronSync for Linux](#) | AppImage or .deb |
-| macOS | [NithronSync for macOS](#) | macOS 12+ (Intel/ARM) |
-| iOS | [App Store](#) | iOS 15+ |
-| Android | [Play Store](#) | Android 10+ |
+| Windows | from the nOS release (GitHub) | Windows 10/11, 64-bit |
+| Linux | from the nOS release (GitHub) | |
+| macOS | from the nOS release (GitHub) | not signed yet |
+| Android | from the nOS release (GitHub) | Android 10+, browsing only |
+
+There are no store listings and no iOS app yet.
 
 ## Security Model
 
@@ -146,30 +145,7 @@ WebDAV access is available at `/dav/{share_id}/`.
 
 ## Roadmap
 
-### Phase 1 ✅
-- Server-side sync infrastructure
-- Device management and authentication
-- WebDAV file access
-- Web UI for devices and settings
-- Delta sync algorithm
-
-### Phase 2 ✅
-- Desktop client for Windows/Linux/macOS
-- Background sync daemon
-- System tray integration
-- Selective sync folders
-- Platform-specific installers
-
-### Phase 3 ✅
-- Mobile apps for iOS/Android
-- Conflict resolution UI
-- Shared folder collaboration
-- Sync activity history
-- App store deployment automation
-
-### Phase 4 ✅
-- Real-time collaboration (WebSocket, presence, live cursors)
-- End-to-end encryption (AES-GCM, ChaCha20-Poly1305, key management)
-- Offline-first sync (operation queue, conflict resolution)
-- Smart sync (on-demand files, placeholders, hydration)
-
+What works today is listed above. What is still to come before nOS 1.0
+(file sync on Android, the iOS app, client-side encryption, selective sync,
+bandwidth limits, signed builds) is tracked in
+[docs/dev/pre-v1-plan.md](../dev/pre-v1-plan.md).

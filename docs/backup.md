@@ -2,14 +2,14 @@
 
 ## Overview
 
-nOS provides comprehensive backup and replication capabilities using Btrfs snapshots. The system supports scheduled snapshots with retention policies, replication to remote destinations, and both full and file-level restore operations.
+nOS provides comprehensive backup and replication capabilities using Btrfs snapshots. The system supports scheduled snapshots with retention policies, replication to other nOS or Linux systems over SSH, and full restores of a subvolume from a local snapshot.
 
 ## Key Features
 
 - **Instant Snapshots**: Near-instantaneous Btrfs snapshots with minimal storage overhead
 - **GFS Retention**: Grandfather-Father-Son retention policies for efficient long-term storage
-- **Remote Replication**: SSH and cloud (rclone) replication support
-- **Flexible Restore**: Full subvolume or file-level restore options
+- **Remote Replication**: over SSH (cloud destinations through rclone are not available yet)
+- **Restore**: a whole subvolume from a local snapshot (restoring single files is not available yet)
 - **Scheduled Backups**: Cron-based scheduling with pre/post hooks
 - **Job Management**: Track and monitor backup operations
 
@@ -146,27 +146,10 @@ Replicate snapshots to remote servers via SSH:
      }'
    ```
 
-### Rclone Cloud Sync
+### Cloud destinations (not available yet)
 
-Sync snapshots to cloud storage providers:
-
-1. **Configure Rclone Remote**:
-   ```bash
-   rclone config
-   # Follow prompts to configure S3, B2, Google Drive, etc.
-   ```
-
-2. **Add Rclone Destination**:
-   ```json
-   {
-     "name": "S3 Backup",
-     "type": "rclone",
-     "remote_name": "s3-backup",
-     "remote_path": "bucket/nos-backups",
-     "bandwidth_limit": 5000,
-     "concurrency": 4
-   }
-   ```
+Backing up to cloud storage (S3, B2 and others, through rclone) is planned
+for nOS 1.0; nOS refuses rclone destinations until then.
 
 ### Incremental Replication
 
@@ -192,17 +175,11 @@ Replaces entire subvolume with snapshot:
   3. Subvolume replaced atomically
   4. Services restarted
 
-#### File-Level Restore
+#### Restoring single files (not available yet)
 
-Copies specific files from snapshot:
-
-- **Use when**: Recovering deleted/modified files
-- **Downtime**: None
-- **Process**:
-  1. Snapshot mounted read-only
-  2. Files copied to target
-  3. Permissions preserved
-  4. Snapshot unmounted
+Restoring chosen files from a snapshot is planned for nOS 1.0. Until then,
+a local snapshot is a read-only folder in the subvolume's `.snapshots`:
+copy files back from it by hand (`cp -a`).
 
 ### Creating a Restore Plan
 
@@ -214,8 +191,8 @@ curl -X POST https://localhost/api/v1/backup/restore/plan \
   -d '{
     "source_type": "local",
     "source_id": "snap-123",
-    "restore_type": "files",
-    "target_path": "/home/user/recovered"
+    "restore_type": "full",
+    "target_path": "/srv/pool/main/data"
   }'
 ```
 
@@ -297,7 +274,7 @@ Jobs report progress for long-running operations:
 
 Regularly test restore procedures:
 
-1. **Monthly**: File-level restore test
+1. **Monthly**: restore a test subvolume from a snapshot
 2. **Quarterly**: Full subvolume restore to test system
 3. **Annually**: Complete disaster recovery drill
 
@@ -353,7 +330,7 @@ Set up alerts for:
 - Review configuration files
 
 **Restore Takes Too Long**
-- Use file-level restore for small changes
+- For a few files, copy them back from the snapshot folder (`.snapshots`) by hand
 - Schedule during maintenance window
 - Consider partial restore
 - Optimize network for remote restores
