@@ -313,6 +313,24 @@ drop-ins (see 11 and 33); `/v1/fs/mkdir` makes only a pool mount point below
 chown helpers nothing uses any more are gone.
 After: agent tests (seven paths refused, a symlinked path refused), the
 schedules tests below, all agent tests, lint clean on both platforms' builds.
+**Part 2, `/v1/run`, `/v1/fstab/*`, `/v1/crypttab/*` — fixed** (branch
+`revision/issue-7-agent-run`, with 52).
+Before (2026-11-30): `TestRunAllowsOnlyPoolBtrfsCommands` run against the old
+`run.go`: it allowed `wipefs -a /dev/sda`, `mkfs.btrfs` and `cryptsetup
+luksFormat` on any device, `mount` with `suid,dev`, `umount`, and pool paths
+with `..` (`/srv/../etc`). The fstab and crypttab endpoints appended any line
+(newlines included) and removed by substring, ignoring write errors. Callers
+left: pool import (fstab, mount, subvolumes) and pool device changes (btrfs
+device/replace/balance, filesystem usage).
+Fix: `/v1/run` runs only those btrfs commands; every path is a clean device
+below /dev or a clean pool path below /srv or /mnt, every flag a plain flag;
+a device being added to a pool (`device add`, the target of `replace start`)
+must not be in use (mounted, swap, held), or the request is refused with 409.
+Pool import is its own operation (52). `/v1/fstab/*` and `/v1/crypttab/*` are
+removed (nothing calls them; pool create, destroy, import and mount options
+edit those files themselves).
+After: the new allowlist test (7 allowed, 12 refused), adding the system disk
+refused, all agent tests; lint clean.
 
 ### 8. ZFS and Docker decisions not carried out
 Packaging + docs · high · verified · **open**
@@ -583,6 +601,22 @@ described above.
     options. Reported, medium.
 52. **Pool import** sends `btrfs subvolume create`, not allowed by the agent;
     errors discarded; fstab written before the mount succeeds. Reported, medium.
+    **Fixed** with 7 part 2. Before: confirmed in `pools_import.go` (mkdir,
+    fstab line, mount, three subvolume creates, each error ignored, always
+    "ok"; a label-only import wrote `UUID= ...`). Fix: nos-agent
+    `/v1/pools/import` checks the UUID, the mount point (no symlink), the
+    options and that the filesystem is btrfs and not already in fstab or
+    mounted, mounts it `nosuid,nodev`, makes the missing `data`, `snaps`,
+    `apps` subvolumes (unmounting again if that fails) and only then adds
+    the fstab line; nosd requires the UUID, answers 502 with the agent's
+    reason, and records the pool only once it is imported. After: agent
+    tests (the commands in order and the fstab line; a failed mount writes
+    nothing; five refused requests run nothing; a pool already in fstab is
+    refused), a nosd test (no UUID 400, agent failure 502 and nothing
+    recorded, success sends the normalised UUID and `/mnt/my_pool`), and the
+    storage end-to-end pass imports a fresh btrfs filesystem on a real loop
+    device: mounted nosuid,nodev, the three subvolumes made, the exact fstab
+    line; importing it again is refused.
 53. **Commands without timeouts** in the agent (`docker compose pull`, tar,
     btrfs snapshot/delete/rollback, nft, caddy, `smartctl -t`, `systemctl
     stop`); the HTTP server has only `ReadHeaderTimeout`. Context with timeouts

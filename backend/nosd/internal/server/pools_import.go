@@ -95,7 +95,10 @@ func parseBtrfsShow(s string) []discoveredPool {
 	return pools
 }
 
-// POST /api/v1/pools/import
+// POST /api/v1/pools/import: mount an existing btrfs filesystem as a pool.
+// nos-agent mounts it, makes the pool subvolumes it lacks and adds the fstab
+// line once the mount worked; only then is the pool recorded. (This used to
+// send the steps one by one, ignore every error and answer "ok".)
 func handlePoolsImport(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -104,52 +107,58 @@ func handlePoolsImport(cfg config.Config) http.HandlerFunc {
 			Mountpoint   string `json:"mountpoint"`
 			MountOptions string `json:"mountOptions"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		// Accept either UUID or label; derive mountpoint if not provided
-		uuid := strings.TrimSpace(body.UUID)
-		label := strings.TrimSpace(body.Label)
-		if uuid == "" && label == "" {
-			httpx.WriteError(w, http.StatusBadRequest, "uuid or label required")
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
+			httpx.WriteTypedError(w, http.StatusBadRequest, "pool.import.invalid", "The request could not be read", 0)
 			return
 		}
-		if strings.TrimSpace(body.Mountpoint) == "" {
-			name := label
+		uuid := strings.ToLower(strings.TrimSpace(body.UUID))
+		if uuid == "" {
+			httpx.WriteTypedError(w, http.StatusBadRequest, "pool.import.invalid", "uuid required (see /api/v1/pools/discover)", 0)
+			return
+		}
+		mount := strings.TrimSpace(body.Mountpoint)
+		if mount == "" {
+			name := strings.TrimSpace(body.Label)
 			if name == "" {
 				name = uuid
 			}
-			if name == "" {
-				name = "pool"
-			}
-			body.Mountpoint = filepath.Join("/mnt", strings.ReplaceAll(strings.ToLower(name), " ", "_"))
-		} else if !filepath.IsAbs(body.Mountpoint) {
-			httpx.WriteError(w, http.StatusBadRequest, "mountpoint must be absolute or omitted")
+			mount = filepath.Join("/mnt", poolDirName(name))
+		}
+		if cur := currentPoolTx(uuid); cur != "" {
+			httpx.WriteTypedError(w, http.StatusConflict, "pool.busy", "The pool is busy (transaction "+cur+")", 0)
 			return
 		}
-		// Busy check: use UUID as pool ID key
-		if cur := currentPoolTx(body.UUID); cur != "" {
-			httpx.WriteError(w, http.StatusConflict, `{"error":{"code":"pool.busy","txId":"`+cur+`"}}`)
-			return
-		}
-		client := agentclient.New("/run/nos-agent.sock")
-		// mkdir -p mountpoint
-		_ = client.PostJSON(r.Context(), "/v1/fs/mkdir", map[string]any{"path": body.Mountpoint}, nil)
-		// choose options
 		opts := strings.TrimSpace(body.MountOptions)
 		if opts == "" {
-			opts = computeDefaultMountOpts(r.Context(), []string{"/dev/disk/by-uuid/" + body.UUID})
+			opts = computeDefaultMountOpts(r.Context(), []string{"/dev/disk/by-uuid/" + uuid})
 		}
-		// ensure fstab entry and mount
-		line := "UUID=" + body.UUID + " " + body.Mountpoint + " btrfs " + opts + " 0 0"
-		_ = client.PostJSON(r.Context(), "/v1/fstab/ensure", map[string]any{"line": line}, nil)
-		// mount now
-		_ = client.PostJSON(r.Context(), "/v1/run", map[string]any{"steps": []map[string]any{{"cmd": "mount", "args": []string{"-t", "btrfs", "-o", opts, "UUID=" + body.UUID, body.Mountpoint}}}}, nil)
-		// ensure subvol structure
-		for _, sv := range []string{"data", "snaps", "apps"} {
-			_ = client.PostJSON(r.Context(), "/v1/run", map[string]any{"steps": []map[string]any{{"cmd": "btrfs", "args": []string{"subvolume", "create", filepath.Join(body.Mountpoint, sv)}}}}, nil)
+		var reply struct {
+			Device string `json:"device"`
+			Fstab  string `json:"fstab"`
 		}
-		if err := recordPool(cfg, poolOptionsRecord{Name: body.Label, Mount: body.Mountpoint, UUID: body.UUID, MountOptions: opts}); err != nil {
-			log.Error().Err(err).Str("mount", body.Mountpoint).Msg("pools: could not record the imported pool")
+		err := agentclient.New(cfg.AgentSocket()).PostJSON(r.Context(), "/v1/pools/import",
+			map[string]string{"uuid": uuid, "mountpoint": mount, "mount_options": opts}, &reply)
+		if err != nil {
+			httpx.WriteTypedError(w, http.StatusBadGateway, "pool.import.failed", "Could not import the pool: "+err.Error(), 0)
+			return
 		}
-		writeJSON(w, map[string]any{"ok": true})
+		if err := recordPool(cfg, poolOptionsRecord{Name: body.Label, Mount: mount, UUID: uuid, MountOptions: opts}); err != nil {
+			log.Error().Err(err).Str("mount", mount).Msg("pools: could not record the imported pool")
+		}
+		writeJSON(w, map[string]any{"ok": true, "mountpoint": mount, "device": reply.Device, "fstab": reply.Fstab})
 	}
+}
+
+// poolDirName makes a mount point name of letters, digits and . _ - only.
+func poolDirName(name string) string {
+	b := []byte(strings.ToLower(name))
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-') {
+			b[i] = '_'
+		}
+	}
+	if s := strings.Trim(string(b), "._-"); s != "" {
+		return s
+	}
+	return "pool"
 }
