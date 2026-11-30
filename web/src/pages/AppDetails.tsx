@@ -22,7 +22,7 @@ export function AppDetails() {
   const [logsPaused, setLogsPaused] = useState(false);
   const logsEndRef = useRef<HTMLDivElement>(null);
   const [logs, setLogs] = useState<string[]>([]);
-  const wsRef = useRef<WebSocket | null>(null);
+  const streamRef = useRef<EventSource | null>(null);
 
   // Fetch app details
   const { data: app, isLoading } = useQuery({
@@ -97,45 +97,35 @@ export function AppDetails() {
     },
   });
 
-  // WebSocket for logs
+  // Live logs: server-sent events from nosd, one line per message. Each
+  // (re)connect starts with the last 100 lines, so the list starts over then.
+  // nosd reports a failure as an "error" event with a message; a plain error
+  // event is the connection, which EventSource retries by itself. (This opened
+  // a WebSocket nosd never served, and fell back to one fetch.)
   useEffect(() => {
-    if (activeTab === 'logs' && logsFollowing && !logsPaused) {
-      // Connect WebSocket
-      try {
-        const ws = appsApi.streamLogs(id!, { follow: true, tail: 100 });
-        
-        ws.onopen = () => {
-          console.log('WebSocket connected');
-        };
-        
-        ws.onmessage = (event) => {
-          setLogs(prev => [...prev, event.data].slice(-1000)); // Keep last 1000 lines
-        };
-        
-        ws.onerror = (error) => {
-          console.error('WebSocket error:', error);
-          // Fallback to HTTP polling
-          fetchLogs();
-        };
-        
-        ws.onclose = () => {
-          console.log('WebSocket closed');
-        };
-        
-        wsRef.current = ws;
-      } catch {
-        // Fallback to HTTP
-        fetchLogs();
-      }
-      
-      return () => {
-        if (wsRef.current) {
-          wsRef.current.close();
-          wsRef.current = null;
-        }
-      };
+    if (activeTab !== 'logs' || !logsFollowing || logsPaused) return
+    let es: EventSource
+    try {
+      es = appsApi.streamLogs(id!, { follow: true, tail: 100 })
+    } catch {
+      fetchLogs()
+      return
     }
-  }, [activeTab, id, logsFollowing, logsPaused]);
+    es.onopen = () => setLogs([])
+    es.onmessage = (event) => setLogs(prev => [...prev, event.data].slice(-1000))
+    es.addEventListener('error', (event) => {
+      const data = (event as MessageEvent).data
+      if (typeof data === 'string' && data) {
+        toast.error(`Live logs stopped: ${data}`)
+        es.close()
+      }
+    })
+    streamRef.current = es
+    return () => {
+      es.close()
+      streamRef.current = null
+    }
+  }, [activeTab, id, logsFollowing, logsPaused])
 
   // Fallback HTTP log fetching
   const fetchLogs = async () => {
@@ -145,7 +135,7 @@ export function AppDetails() {
         setLogs(response.split('\n'));
       }
     } catch (error) {
-      console.error('Failed to fetch logs:', error);
+      toast.error(`Could not load the logs: ${getErrorMessage(error)}`);
     }
   };
 

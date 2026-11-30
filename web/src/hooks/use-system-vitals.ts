@@ -17,152 +17,94 @@ export interface SystemVitals {
   timestamp: number
 }
 
-// Check if SSE endpoint exists
-async function checkSSEAvailable(): Promise<boolean> {
-  try {
-    // Try to connect briefly to see if SSE endpoint exists
-    const testSource = openSSE('/v1/metrics/stream')
-    return new Promise((resolve) => {
-      const timeout = setTimeout(() => {
-        testSource.close()
-        resolve(false)
-      }, 1000)
-      
-      testSource.onopen = () => {
-        clearTimeout(timeout)
-        testSource.close()
-        resolve(true)
-      }
-      
-      testSource.onerror = () => {
-        clearTimeout(timeout)
-        testSource.close()
-        resolve(false)
-      }
-    })
-  } catch {
-    return false
+// One sample of /v1/metrics/stream (nosd metrics_stream.go systemVitals).
+export function fromStream(d: any): SystemVitals {
+  return {
+    cpuPct: Number(d.cpu_pct ?? 0),
+    memUsed: Number(d.mem_used ?? 0),
+    memTotal: Number(d.mem_total ?? 0),
+    swapUsed: Number(d.swap_used ?? 0),
+    swapTotal: Number(d.swap_total ?? 0),
+    uptime: Number(d.uptime ?? 0),
+    load1: Number(d.load_1 ?? 0),
+    load5: Number(d.load_5 ?? 0),
+    load15: Number(d.load_15 ?? 0),
+    timestamp: Date.now(),
   }
 }
 
-// Shared hook for system vitals with SSE fallback to polling
+// /v1/health/system (nosd system_health.go SystemHealthResponse). The
+// fallback read cpuPct, memUsed and uptime, which this answer doesn't have,
+// so the dashboard showed 0% CPU, 0 B and 0m whenever the stream was down.
+export function fromHealth(d: any): SystemVitals {
+  return {
+    cpuPct: Number(d.cpu ?? 0),
+    memUsed: Number(d.memory?.used ?? 0),
+    memTotal: Number(d.memory?.total ?? 0),
+    swapUsed: Number(d.swap?.used ?? 0),
+    swapTotal: Number(d.swap?.total ?? 0),
+    uptime: Number(d.uptimeSec ?? 0),
+    load1: Number(d.load1 ?? 0),
+    load5: Number(d.load5 ?? 0),
+    load15: Number(d.load15 ?? 0),
+    timestamp: Date.now(),
+  }
+}
+
+// System vitals for the Dashboard and Monitoring: the live stream, and while
+// it is down (before it opens, or while EventSource reconnects after nosd
+// restarts) a poll of /v1/health/system every 5 s. It used to probe the
+// stream with a second connection on every mount and, after any stream
+// error, poll for good.
 export function useSystemVitals() {
   const [vitals, setVitals] = useState<SystemVitals | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [streamUp, setStreamUp] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const sseRef = useRef<EventSource | null>(null)
-  const intervalRef = useRef<number | null>(null)
-  const [useSSE, setUseSSE] = useState<boolean | null>(null)
-  
-  // Check if SSE is available on mount
+
   useEffect(() => {
-    checkSSEAvailable().then(setUseSSE)
-  }, [])
-  
-  // Polling fallback
-  const { data: pollingData, error: pollingError } = useQuery({
-    queryKey: ['system', 'vitals'],
-    queryFn: () => http.get<SystemVitals>('/v1/health/system'),
-    enabled: useSSE === false, // Only poll if SSE is not available
-    refetchInterval: 1000, // 1Hz
-    refetchIntervalInBackground: true,
-    staleTime: 500,
-  })
-  
-  // SSE connection
-  useEffect(() => {
-    if (useSSE === null) return // Still checking
-    if (!useSSE) return // Use polling instead
-    
+    let es: EventSource
     try {
-      const eventSource = openSSE('/v1/metrics/stream')
-      sseRef.current = eventSource
-      
-      eventSource.onopen = () => {
-        setIsLoading(false)
-        setError(null)
-      }
-      
-      eventSource.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data)
-          setVitals({
-            cpuPct: data.cpu_pct || 0,
-            memUsed: data.mem_used || 0,
-            memTotal: data.mem_total || 1,
-            swapUsed: data.swap_used || 0,
-            swapTotal: data.swap_total || 1,
-            uptime: data.uptime || 0,
-            load1: data.load_1 || 0,
-            load5: data.load_5 || 0,
-            load15: data.load_15 || 0,
-            timestamp: Date.now(),
-          })
-          setError(null)
-        } catch (err) {
-          console.error('Failed to parse SSE data:', err)
-        }
-      }
-      
-      eventSource.onerror = (err) => {
-        console.error('SSE connection error:', err)
-        // Fall back to polling
-        setUseSSE(false)
-        if (sseRef.current) {
-          sseRef.current.close()
-          sseRef.current = null
-        }
-      }
-    } catch (err) {
-      console.error('Failed to open SSE:', err)
-      setUseSSE(false)
+      es = openSSE('/v1/metrics/stream')
+    } catch {
+      return
     }
-    
+    sseRef.current = es
+    es.onopen = () => {
+      setStreamUp(true)
+      setError(null)
+    }
+    es.onmessage = (event) => {
+      try {
+        setVitals(fromStream(JSON.parse(event.data)))
+      } catch {
+        // a malformed sample: keep the last one
+      }
+    }
+    es.onerror = () => setStreamUp(false) // EventSource retries by itself
     return () => {
-      if (sseRef.current) {
-        sseRef.current.close()
-        sseRef.current = null
-      }
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-        intervalRef.current = null
-      }
+      es.close()
+      sseRef.current = null
     }
-  }, [useSSE])
-  
-  // Use polling data if SSE is not available
+  }, [])
+
+  const { data: polled, error: pollError } = useQuery({
+    queryKey: ['system', 'vitals'],
+    queryFn: () => http.get<any>('/v1/health/system'),
+    enabled: !streamUp,
+    refetchInterval: 5000,
+    staleTime: 2000,
+  })
+
   useEffect(() => {
-    if (useSSE === false && pollingData) {
-      setVitals({
-        cpuPct: pollingData.cpuPct || 0,
-        memUsed: pollingData.memUsed || 0,
-        memTotal: pollingData.memTotal || 1,
-        swapUsed: pollingData.swapUsed || 0,
-        swapTotal: pollingData.swapTotal || 1,
-        uptime: pollingData.uptime || 0,
-        load1: pollingData.load1 || 0,
-        load5: pollingData.load5 || 0,
-        load15: pollingData.load15 || 0,
-        timestamp: Date.now(),
-      })
-      setIsLoading(false)
-    }
-  }, [useSSE, pollingData])
-  
-  // Handle errors
+    if (!streamUp && polled) setVitals(fromHealth(polled))
+  }, [streamUp, polled])
+
   useEffect(() => {
-    if (useSSE === false && pollingError) {
-      setError(pollingError as Error)
-      setIsLoading(false)
-    }
-  }, [useSSE, pollingError])
-  
-  return {
-    vitals,
-    isLoading: useSSE === null || isLoading,
-    error,
-    isSSE: useSSE === true,
-  }
+    if (!streamUp && pollError) setError(pollError as Error)
+  }, [streamUp, pollError])
+
+  return { vitals, isLoading: vitals === null && !error, error, isSSE: streamUp }
 }
 
 // Format helpers
