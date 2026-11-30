@@ -27,22 +27,17 @@ case "$1" in
         chown -R "$SERVICE_USER:$SERVICE_USER" /var/lib/nos/apps
         chown -R "$SERVICE_USER:$SERVICE_USER" /etc/nos/apps
         
-        # Ensure Docker service is enabled
-        if command -v docker &>/dev/null; then
-            systemctl enable docker.service || true
-            if ! systemctl is-active --quiet docker; then
+        # Docker and the apps target, when systemd runs (not in a chroot, an
+        # image build or a container; an unguarded daemon-reload failed the
+        # install there). The docker package enables itself.
+        if [ -d /run/systemd/system ]; then
+            if command -v docker &>/dev/null && ! systemctl is-active --quiet docker; then
                 echo "Starting Docker service..."
                 systemctl start docker.service || true
             fi
-        else
-            echo "WARNING: Docker is not installed. Install nos-apps-runtime package."
+            systemctl daemon-reload || true
+            systemctl enable nos-apps.target || true
         fi
-        
-        # Reload systemd for new units
-        systemctl daemon-reload
-        
-        # Enable nos-apps target
-        systemctl enable nos-apps.target || true
         
         # Update Caddy configuration to include Caddyfile.d
         CADDY_MAIN="/etc/caddy/Caddyfile"
