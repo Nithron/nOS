@@ -63,14 +63,6 @@ var userMayCall = map[string]string{
 // of docs/dev/pre-v1-plan.md; the fix for that issue removes the line.
 var openIssues = map[string]string{
 	"POST /api/v1/health/smart/scan": "#13, a SMART scan that does nothing",
-
-	"POST /api/v1/sync/encryption/initialize":                     "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/unlock":                         "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/lock":                           "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/recover":                        "#15, the encryption placeholder",
-	"PUT /api/v1/sync/encryption/settings":                        "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/devices/{device_id}/public-key": "#15, the encryption placeholder",
-	"POST /api/v1/sync/encryption/shares/{share_id}/disable":      "#15, the encryption placeholder",
 }
 
 // notWalked are routes this test doesn't call as a user, and why.

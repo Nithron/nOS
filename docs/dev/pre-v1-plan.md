@@ -537,14 +537,30 @@ Web · high · reported · **open**
 real shapes; tests with a mock server that drops the stream.
 
 ### 15. "End-to-end encryption" encrypts nothing
-Backend + web + docs · critical (false security claim) · reported · **open**
+Backend + web + docs · critical (false security claim) · reported · **fixed for now** (branch `revision/issue-15-encryption-claims`); the feature is F-1
 `encryption_handler.go`: nothing encrypts files (`GetEncryptor` never called);
 status hard-codes `RecoveryKeyExists:true`; disable and rotate only log;
 unsynchronised state; no rate limit on unlock; no admin check.
 `SyncEncryption.tsx:228-230` and `docs/sync/security.md:120-124` promise
 client-side encryption. **Per D-3 and D-7:** hide the page and correct the docs
 now; build real client-side encryption (feature F-1), then bring them back.
-The route walk lists its routes in `openIssues`; the fix removes them.
+The route walk listed its routes in `openIssues`; this fix removed them.
+**Before (2026-11-30):** confirmed in `encryption_handler.go` (a key made on
+the server, nothing encrypted, disable and rotate only logged, no admin check;
+the route walk in 4 found seven of its routes open to any user), the Sync
+Encryption page ("End-to-end… client-side encryption"), the sync settings page
+("End-to-end encryption" for what is TLS), `docs/sync/security.md` ("keys never
+leave the client", "server stores encrypted blobs only") and
+`docs/sync/overview.md` (phase 4 "end-to-end encryption").
+**Fix (per D-3 and D-7):** the placeholder API is no longer mounted and its
+handler is removed (nothing called it but the page); the page, its route and
+its API client are removed; the settings page says "Encrypted connections:
+HTTPS, only this server's key; files stored unencrypted on the server"; the
+docs say client-side encryption is not available yet and planned for 1.0. The
+crypto package stays for F-1 to evaluate (16).
+**After:** the route walk without the encryption exceptions; all nosd and web
+tests; lint and type check clean; OpenAPI regenerated; the UI path check
+passes. F-1 builds the real feature and brings the page back.
 
 ### 16. About 5,000 lines of dead or duplicate code in nosd
 Backend · medium · reported · **open**

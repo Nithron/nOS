@@ -169,7 +169,6 @@ WebDAV access is available at `/dav/{share_id}/`.
 
 ### Phase 4 ✅
 - Real-time collaboration (WebSocket, presence, live cursors)
-- End-to-end encryption (AES-GCM, ChaCha20-Poly1305, key management)
 - Offline-first sync (operation queue, conflict resolution)
 - Smart sync (on-demand files, placeholders, hydration)
 

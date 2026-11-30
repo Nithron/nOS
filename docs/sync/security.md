@@ -103,25 +103,21 @@ Access to shares is controlled by:
 
 ### In Transit
 
-All sync traffic is encrypted using TLS 1.3:
-- HTTPS for API and WebDAV
-- Certificate pinning available in clients
-- Self-signed certificates supported (with explicit trust)
+All sync traffic goes over HTTPS (the API and WebDAV). The pairing link
+carries the server's key, and the clients accept only that key, so they
+work with nOS's self-signed certificate without trusting any other.
 
 ### At Rest
 
-Files on the server use nOS storage encryption:
-- LUKS2 for full-disk encryption
-- Per-pool encryption options
-- Key management via nOS
+Files are stored on the server as they are, in the share. A pool can be
+created on LUKS2-encrypted disks, which protects them when the disks are
+removed, not from someone using the running server.
 
-### Client-Side Encryption (Optional)
+### Client-side encryption (not available yet)
 
-For sensitive data, clients support end-to-end encryption:
-- Files encrypted before upload
-- Keys never leave the client
-- Server stores encrypted blobs only
-- Available in client settings → Security
+Files are **not** encrypted on the devices before upload, and the server can
+read them. Client-side (end-to-end) encryption is planned for nOS 1.0; until
+it ships, keep data the server must not read out of synced shares.
 
 ## Rate Limiting
 
@@ -249,8 +245,7 @@ These threats require additional measures:
 NithronSync is designed to support compliance requirements:
 - **Data locality** — All data stays on your server
 - **Access control** — Role-based permissions
-- **Audit trail** — Comprehensive logging
-- **Encryption** — TLS 1.3 + optional E2E
+- **Encryption** — HTTPS in transit; LUKS2 pools at rest (client-side encryption: not yet)
 
 For specific compliance needs (GDPR, HIPAA, etc.), consult with your compliance team and configure NithronSync accordingly.
 
