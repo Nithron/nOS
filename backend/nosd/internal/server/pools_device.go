@@ -82,7 +82,11 @@ func handlePlanDevice(cfg config.Config) http.HandlerFunc {
 		var req btrfsplan.DevicePlanRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		// Discover current pool facts
-		list, _ := pools.ListPools(r.Context())
+		list, err := pools.ListPools(r.Context())
+		if err != nil {
+			httpx.WriteError(w, http.StatusBadGateway, err.Error())
+			return
+		}
 		var mount string
 		for _, p := range list {
 			if p.ID == id || p.UUID == id || p.Mount == id {

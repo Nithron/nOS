@@ -8,7 +8,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"nos/backend/nosd/internal/pools"
 	"nos/backend/nosd/pkg/agentclient"
 
 	"nos/backend/nosd/pkg/httpx"
@@ -24,12 +23,9 @@ func (d *routeDeps) registerMaintenance(pr chi.Router) {
 
 	// Firewall legacy routes removed; use /api/v1/net/firewall/*
 
-	// Snapshots
-	pr.Get("/api/v1/pools/{id}/snapshots", func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
-		list, _ := pools.ListSnapshots(r.Context(), id)
-		writeJSON(w, list)
-	})
+	// No GET /pools/{id}/snapshots: it ran btrfs as nos (which can't) on the
+	// pool's id as if it were a path, and answered [] (pre-v1 #30). The web
+	// lists snapshots through /api/v1/backup/snapshots, via the agent.
 
 	// A read-only snapshot of a subvolume of this pool (the pool's data
 	// subvolume by default), through nos-agent's snapshot operation. It used
