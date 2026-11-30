@@ -87,11 +87,17 @@ done
 ctr rm -f "$NAME" >/dev/null 2>&1 || true
 # --systemd=always: a writable cgroup of its own, tmpfs on /run, /run/lock
 # and /tmp, and SIGRTMIN+3 to stop. A tty, so systemd's console (its boot
-# messages) reaches the container's log.
+# messages) reaches the container's log. Its own user namespace: the
+# container's root is an unprivileged user on the host (uid 100000 on), so
+# the CAP_SYS_ADMIN systemd needs to start nOS's units covers the container's
+# namespaces only, never the host's.
 ctr create --name "$NAME" --systemd=always --tty --cgroupns=private \
+	--uidmap 0:100000:65536 --gidmap 0:100000:65536 --cap-add SYS_ADMIN \
 	"$IMAGE" >/dev/null
 [ "$(ctr inspect -f '{{.HostConfig.Privileged}}' "$NAME")" = false ] || fail "the container would be privileged: refusing"
+ctr inspect "$NAME" | grep -q '100000' || fail "the container has no user namespace of its own: refusing"
 ctr start "$NAME" >/dev/null
+[ "$(ctr exec "$NAME" sh -c 'cat /proc/1/uid_map' | awk '{print $2}')" = 100000 ] || fail "its root isn't uid 100000 on the host"
 for _ in $(seq 1 90); do
 	running || fail "the container stopped while booting"
 	in_box 'systemctl is-active --quiet nosd' && break

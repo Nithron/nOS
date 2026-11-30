@@ -886,7 +886,11 @@ SMB and NFS access from a client on the installed system; uninstall.
   like) needs CAP_SYS_ADMIN for its mount namespaces, which the container
   doesn't have. The test image turns those settings off for these two units
   only; the sandboxing itself is proven by the ISO install test on a real
-  machine.
+  machine. That wasn't enough: systemd still asked for CAP_SYS_ADMIN when
+  starting them. So the container now has its own user namespace (its root
+  is uid 100000 on the host) with CAP_SYS_ADMIN, which then covers only the
+  container's own namespaces. The script refuses to boot without that
+  mapping.
 
 **After:** pending: the CI run of the uninstall test.
 
