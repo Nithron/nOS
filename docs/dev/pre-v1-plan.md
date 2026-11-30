@@ -1005,8 +1005,34 @@ q35,smm=on`), and a hardware test list run by Thiago on at least two machines
 (BIOS and UEFI, one with a real disk array) before 1.0.
 
 ### 24. The release checklist states things that aren't true
-Docs · medium · **open** · see 17; rewritten as part of the release work, each
-item linked to the CI job or manual check that proves it.
+Docs · medium · **fixed** (branch `revision/issue-24-checklist`) · see 17.
+**Before (2026-11-30):** `RELEASE-CHECKLIST-V1.md` ticked items nothing
+proved:
+- boot under 90 s, and five more performance figures nothing measured;
+- an N-1 → N upgrade from a real release;
+- Dependabot, which isn't configured;
+- coverage over 70 %, which nothing measures;
+- GPG-signed packages;
+- release files that aren't published: `nosctl`, a `.iso.sig`.
+
+It also promised Docker images, Homebrew and AUR packages. While checking
+what CI proves, found 128.
+**Fix:** rewritten. Each item names the CI job that proves it, or the manual
+check and who makes it; nothing is ticked in advance. It has:
+- what CI proves on every change, job by job;
+- what isn't proven yet: Secure Boot, real hardware, the features still to
+  build, performance, coverage, dependency updates, signed apps;
+- the checks by hand: hardware, browsers and a screen reader, phones,
+  desktop sync, release notes;
+- what a release publishes, as the release jobs do it, and how to check
+  it;
+- the licences.
+
+The items still in open pull requests (#48, #49, #57, #58) are named as
+such.
+**After:** each CI job named in the checklist exists under that name in
+`ci.yml`, and each claim was checked against the job's steps (no race
+detector claimed for sync-core: CI doesn't run it).
 
 ---
 
@@ -1329,6 +1355,15 @@ described above.
 
 ### Found while fixing
 
+128. **CI steps that tested nothing** (the ISO job):
+     - "Unit tests: Shares ACL and templates" ran `go test ./pkg/shares/...`,
+       a package removed in phase 3, and turned the failure into a pass;
+     - two "VM only" E2E steps (shares, the app catalog API) had `if: false`
+       and also passed on failure.
+
+     Found while writing 24. **Fixed** there: the three steps are removed,
+     with the two scripts only they ran. The same ground is covered for
+     real by the live passes (SMB, apps) and the ISO install test.
 124. **An SSH key for a backup destination failed when pasted without its
      final newline** ("error in libcrypto", "Permission denied (publickey)").
      A key copied from a terminal or a form usually loses it. Found by the
