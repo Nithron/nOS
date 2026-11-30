@@ -24,22 +24,19 @@ To get a new code right away (local recovery mode only): `POST /api/v1/recovery/
 
 Where the local cert lives: `/etc/ssl/nos`.
 
-#### Recovery endpoint (localhost only)
+#### Resetting first-boot setup (recovery mode only)
 
-For recovery (admin/local only), you can reset first-boot state via:
+In recovery mode (see `docs/admin/recovery.md`), from the machine itself:
 
-`POST /api/setup/recover`
-
-Body:
-
-```
-{ "confirm": "yes", "delete_users": false }
+```bash
+curl -sS -X POST http://127.0.0.1:9000/api/v1/setup/recover \
+  -H 'Content-Type: application/json' -d '{"confirm":"yes","delete_users":false}'
 ```
 
 - `confirm` is required and must be `yes`.
-- If `delete_users` is true, `/etc/nos/users.json` is removed. Use with care.
+- If `delete_users` is true, `/etc/nos/users.json` is removed and a new setup code is shown on the console. Use with care.
 
-Access is restricted to localhost (127.0.0.1/::1).
+Outside recovery mode the endpoint doesn't exist: a request from this machine is not enough (any local process could make one).
 
 #### Setup state rules
 

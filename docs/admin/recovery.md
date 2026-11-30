@@ -3,8 +3,8 @@
 Recovery mode enables local-only administrative actions when you have console access.
 
 ## Enable recovery
-- Add kernel arg `nos.recovery=1` (or set env `NOS_RECOVERY=1`) and reboot.
-- In recovery mode, endpoints under `/api/v1/recovery/*` are bound to localhost (127.0.0.1/::1).
+- At the boot menu, press `e` and add `nos.recovery=1` to the `linux` line, then boot (this needs the console). Or, as root, set `NOS_RECOVERY=1` for nosd (`systemctl edit nosd`, then `systemctl restart nosd`).
+- In recovery mode, `/api/v1/recovery/*` and `/api/v1/setup/recover` answer requests made on the machine itself (127.0.0.1/::1, not through the web proxy). Outside recovery mode they don't exist.
 
 ## Endpoints
 - Reset password:
@@ -26,4 +26,4 @@ Recovery mode enables local-only administrative actions when you have console ac
 
 ## Safety notes
 - Physical access implies high trust; anyone with console can use recovery.
-- Remove `nos.recovery=1` after use, rotate credentials as needed, and review audit logs.
+- Boot normally again (or remove `NOS_RECOVERY`) after use, and rotate credentials as needed.
