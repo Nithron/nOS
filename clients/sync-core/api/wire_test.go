@@ -51,7 +51,7 @@ func TestDecodesNosdResponses(t *testing.T) {
 		t.Fatalf("blocks %+v %v", bh, err)
 	}
 	var apiErr *APIError
-	if err := c.UploadDelta(ctx, "nope", "x", "00", nil); !errors.As(err, &apiErr) || apiErr.Code != "share.not_found" || apiErr.Status != 404 {
+	if err := c.UploadDelta(ctx, "nope", "x", "00", "", nil); !errors.As(err, &apiErr) || apiErr.Code != "share.not_found" || apiErr.Status != 404 {
 		t.Fatalf("error %v", err)
 	}
 }

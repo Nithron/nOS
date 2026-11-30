@@ -767,7 +767,7 @@ what "read and change" allows for pools (destroy, import), shares (SMB
 passwords) and health (service restarts, alert webhooks).
 
 ### 19. Mobile file sync and the iOS app
-Mobile · high · **built, waiting for Thiago's look at the screens**: F-4 (branch `revision/issue-19-mobile-sync`, #48) and F-5 (branch `revision/issue-19-ios`, #49).
+Mobile · high · **fixed**: F-4 (branch `revision/issue-19-mobile-sync`, #48) and F-5 (branch `revision/issue-19-ios`, #49), merged 2026-11-30 13:55 and 13:56 after the nithron-site session approved the screens (Thiago gave it the UI sign-off that day).
 **Before (2026-11-30):** the Android app browsed shares only; its README and
 the guides said it didn't sync files. The sync decisions lived inside
 sync-core's engine, so nothing could share them.
@@ -1844,6 +1844,32 @@ described above.
     `if: false` steps, the unused `RuntimeDirectory=nos-agent`; ISO hook
     `99-verify-kernel-paths.binary:58,89` (`[ -f glob* ]` with several matches).
     Reported, low.
+    **Fixed** (branch `revision/issue-62-dead-files`).
+    - **Before:** each checked against the tree. Still there and used by
+      nothing: `packaging/deb/nos-updater` (a control file, no package
+      built), `deploy/tls/bootstrap.sh`, the eight scripts named and
+      `scripts/verify-fe-be-contract.ts` (no workflow, Makefile, package
+      script or other script runs them), and nosd's and nos-agent's
+      `debian/install`, which their `<package>.install` files shadow (the
+      built packages have neither `usr/sbin/nosd` nor `usr/sbin/nos-agent`
+      from them). `RuntimeDirectory=nos-agent` made `/run/nos-agent/`,
+      which nothing uses (the socket is `/run/nos-agent.sock`). Two
+      scripts were named in docs: `RECOVERY-CHECKLIST.md` told testers to
+      run `scripts/recovery-help.sh`, a file of the source tree that an
+      installed nOS doesn't have, and the apps guide named
+      `smoke-apps-runtime.sh`, which still looked for a `nosd` user. Not
+      dead after all: `nos-apps-runtime/docker-daemon.json` (its rules
+      install it as Docker's `daemon.json`) and the snapshot-prune units
+      (already gone). The ISO hook's `[ -f ../chroot/boot/vmlinuz* ]` with
+      two kernels fails: "binary operator expected", so no match.
+    - **Fix:** the dead files are removed, and the runtime directory with
+      its mode. The recovery checklist points at the commands in
+      `docs/admin/recovery.md`; the apps guide at the live UI's apps pass,
+      which CI runs. The ISO hook tests the globs with `ls`, as its other
+      branches do.
+    - **After:** with two kernels the hook's new test matches and the old
+      one doesn't; the hook parses; nothing in the tree names a removed
+      file (searched).
 
 ### Sync clients
 63. **The engine's own writes echo back through the watcher**: downloads are
@@ -1882,19 +1908,112 @@ described above.
       sync-core tests pass, lint clean.
 66. **Local renames** never delete the old remote path. Handle fsnotify
     `Rename` as a remote move (or delete + upload). Reported, high.
+    **Fixed** (branch `revision/issue-66-local-renames`).
+    - **Before:** confirmed in `processWatcherEvents`: a rename event, which
+      fsnotify reports on the old name, was queued as an upload of that
+      name; `uploadFile` found no file and did nothing, so the old file
+      stayed on the server beside the new one.
+    - **Fix:** a rename of a name that is gone is queued as a delete of it
+      on the server; the new name comes as a create (a folder's contents
+      with it, announced by the watcher since 6). A rename reported on a
+      name that exists is sent as an upload. A delete of a name never sent
+      is harmless (404 counts as done). The queueing is one function,
+      `queueLocalChange`.
+    - **After:** an engine test: renamed `Reports/old.txt` to `new.txt`
+      queues a delete of the old name and an upload of the new one; a
+      rename on an existing name queues an upload. A watcher test with the
+      real fsnotify: a rename gives a rename of the old name and a create
+      of the new one, on Linux and on Windows (wine). sync-core tests pass,
+      lint clean.
 67. **No local scan at start**: changes while the app was closed or paused never
     upload. Scan against the DB at start and resume. Reported, high.
+    **Fixed** (branch `revision/issue-67-startup-scan`).
+    - **Before:** confirmed: `Start` began watching each share and the
+      remote loop; nothing compared the folder with the database, and
+      `Resume` only changed the state (events while paused were dropped).
+      A file added, edited or deleted while closed or paused never synced.
+    - **Fix:** `scanShare` walks the share's folder at start and on resume:
+      a file the database doesn't know, or of another size, or of another
+      time and content (hashed only then), is queued for upload; a file the
+      database has as synced that is gone is queued for deletion on the
+      server. Excluded paths are skipped. A folder that is missing, or has
+      no files while the database knows some, deletes nothing (more likely
+      an unmounted drive than everything deleted) and says so in the log.
+    - **After:** tests: new, edited and deleted files are queued, a file
+      with only a newer time and an excluded file are not; an emptied or
+      missing folder queues nothing. sync-core tests pass with `-race`,
+      lint clean.
 68. **At-most-once queue**: rows deleted before processing; dropped silently
     after retries. Mark in progress, delete on success, keep failures visible.
     Reported, high.
 69. **Cursor advances past failed remote changes**; a later local edit then
     overwrites a newer server version. Don't advance past a failed change.
     Reported, high.
+    **Fixed** (branch `revision/issue-69-cursor`).
+    - **Before:** confirmed in `syncShare`: each page's changes were
+      applied, a failure only logged, and the page's cursor saved anyway,
+      so the change was never applied again; the local operations then ran
+      in the same round, so a local edit of that path went up over the
+      server's newer version.
+    - **Fix:** `pullRemoteChanges` keeps the cursor before a page with a
+      failed change, so the page is fetched again next round (applying
+      the others again is harmless: downloads are decided by hash). Local
+      operations on the failed paths wait in the queue that round. A page
+      that fails five rounds running is passed anyway, the give-up logged
+      and in the activity, so one broken change can't stop every later
+      one (70's preconditions then keep the server's copy).
+    - **After:** tests with a fake server: a failed change keeps the
+      cursor, the next round applies it and moves through both pages; a
+      change that keeps failing lets the cursor move on in the fifth
+      round; an upload of a held path stays queued, unsent. sync-core tests
+      pass with `-race`, lint clean; the desktop app builds.
 70. **Unconditional uploads and deletes** (no `If-Match`/expected hash): another
     device's write between check and PUT is lost. Server supports a
     precondition; client sends it; mismatch → conflict copy. Reported, high.
+    **Fixed** (branch `revision/issue-70-preconditions`).
+    - **Before:** confirmed. x/net/webdav ignores `If-Match` and
+      `If-None-Match` (a TODO in its PUT), the client sent neither, and the
+      delta upload had no base check. With a fake nosd that enforces
+      preconditions, main's engine uploaded "mine" over another device's
+      "theirs", and its delete removed a file another device had edited.
+    - **Fix:** nosd checks a PUT or DELETE that carries a precondition
+      before the WebDAV handler runs, under that file's lock: `If-Match`
+      (the handler's own ETag, or `*`), `If-None-Match: *`, and
+      `X-Nos-If-Hash` with a SHA-256, checked with the change tracker's
+      cached hash; a mismatch is 412. The delta upload takes
+      `base_sha256` the same way. The sync client sends the hash of the
+      version it last synced with each upload, delta and delete, and
+      `If-None-Match: *` for a file its database doesn't know (a file
+      without a full hash is sent as before). A refused upload: same
+      content on the server, recorded as synced; under "keep_local", sent
+      regardless; otherwise the conflict policy, by default the local
+      version kept as a conflict copy and the server's downloaded. A
+      refused delete is skipped; the newer version comes down. Deleting a
+      whole folder stays unconditional (no one hash for it).
+    - **After:** nosd tests: each precondition holds or gives 412, and the
+      check's ETag is the handler's; a delta on a changed base is refused.
+      Client tests: the headers go out and 412 is `ErrChanged`; with the
+      fake nosd, the other device's change is kept and this one becomes a
+      conflict copy queued to go up, identical content is no conflict, a
+      changed file isn't deleted (main's engine fails the first and third).
+      nosd and sync-core tests pass, sync-core with `-race`; lint clean;
+      the desktop app builds.
 71. **5-minute timeout for a whole transfer**. Per-read idle timeout instead.
     Reported, high.
+    **Fixed** (branch `revision/issue-71-idle-timeout`).
+    - **Before:** confirmed: the WebDAV client's `http.Client` had
+      `Timeout: 5 * time.Minute`, which in Go covers the whole request,
+      body included, so any transfer longer than 5 minutes failed however
+      steadily it ran (2 GB at 5 MB/s takes about 7). The API client's 30 s
+      covered the delta upload, up to 64 MiB, the same way.
+    - **Fix:** no limit on a whole request; `doIdle` gives one up when no
+      bytes move for 60 s, sending the body, waiting, or reading the
+      answer, and says so ("no data moved for 60s"). Both clients use it.
+      The WebDAV transport keeps its 30 s limit for the answer's headers.
+    - **After:** a test with a 100 ms idle limit: a download and an upload
+      that each take about 400 ms but keep moving complete; a download
+      that stalls fails with "no data moved". sync-core tests pass with
+      `-race`, lint clean; the desktop app builds.
 72. **Delta upload reads the whole file into RAM** (`hash.go:219`, byte-wise
     append). Stream it. Reported, high.
 73. **Case-insensitive filesystems collide** (`Readme.md`/`README.md` on Windows

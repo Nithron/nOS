@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -38,10 +39,23 @@ type DeltaOp struct {
 }
 
 // DeltaUploadRequest rebuilds Path; SHA256 is what the result must hash to.
+// BaseSHA256, when given, is the server version the delta was made against:
+// the file must still be that version (pre-v1 #70).
 type DeltaUploadRequest struct {
-	Path   string    `json:"path"`
-	SHA256 string    `json:"sha256"`
-	Ops    []DeltaOp `json:"ops"`
+	Path       string    `json:"path"`
+	SHA256     string    `json:"sha256"`
+	BaseSHA256 string    `json:"base_sha256,omitempty"`
+	Ops        []DeltaOp `json:"ops"`
+}
+
+// deltaBaseMatches reports whether target is still the version base names
+// (always, when the client named none).
+func deltaBaseMatches(hashOf func(string) (string, error), target, base string) bool {
+	if base == "" {
+		return true
+	}
+	sum, err := hashOf(target)
+	return err == nil && strings.EqualFold(sum, base)
 }
 
 // writableShare is a share the caller may change (an owner).
@@ -76,6 +90,10 @@ func (h *SyncHandler) UploadDelta(w http.ResponseWriter, r *http.Request) {
 	target, err := nosync.ResolveInShare(sharePath, req.Path)
 	if err != nil || target == sharePath {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "path is outside the share", 0)
+		return
+	}
+	if !deltaBaseMatches(h.changeTracker.FileHash, target, req.BaseSHA256) {
+		httpx.WriteTypedError(w, http.StatusPreconditionFailed, "sync.base_changed", "The file changed on the server since this device last synced it", 0)
 		return
 	}
 	size, err := applyDelta(target, req.Ops, want)

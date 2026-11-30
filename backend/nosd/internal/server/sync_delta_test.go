@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -101,5 +102,26 @@ func TestApplyDeltaCapsTheResult(t *testing.T) {
 	sum = sha256.Sum256([]byte("5678901234x"))
 	if _, err := applyDelta(target, ok, sum[:]); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A delta names the server version it was made against; if the file changed
+// since, it is refused (412) and the client keeps its version as a conflict
+// copy (pre-v1 #70: it was applied over the other device's change).
+func TestDeltaBaseMustBeTheServersVersion(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "doc.txt")
+	if err := os.WriteFile(target, []byte("server v2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v2 := sha256.Sum256([]byte("server v2"))
+	v1 := sha256.Sum256([]byte("server v1"))
+	if !deltaBaseMatches(sha256File, target, "") {
+		t.Error("no base named: refused")
+	}
+	if !deltaBaseMatches(sha256File, target, fmt.Sprintf("%x", v2)) {
+		t.Error("the current version: refused")
+	}
+	if deltaBaseMatches(sha256File, target, fmt.Sprintf("%x", v1)) {
+		t.Error("an older version: accepted")
 	}
 }
