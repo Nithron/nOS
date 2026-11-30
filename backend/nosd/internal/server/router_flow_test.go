@@ -244,6 +244,21 @@ func TestSetupFullFlowAnd410(t *testing.T) {
 		return code
 	}()
 
+	// a wrong code is a bad request, not a lost session (pre-v1 #39)
+	{
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/totp/verify", bytes.NewReader(mustJSON(map[string]string{"code": "000000"})))
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, req)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("verify a wrong totp code: %d %s", res.Code, res.Body.String())
+		}
+	}
 	// verify
 	{
 		t.Log("verify")

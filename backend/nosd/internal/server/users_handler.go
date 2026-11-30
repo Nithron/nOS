@@ -423,7 +423,8 @@ func (h *UsersHandler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !hash.VerifyPassword(u.PasswordHash, req.CurrentPassword) {
-		httpx.WriteTypedError(w, http.StatusUnauthorized, "user.invalid_password", "Current password is incorrect", 0)
+		// 400, not 401: the session is fine (pre-v1 #39).
+		httpx.WriteTypedError(w, http.StatusBadRequest, "user.invalid_password", "Current password is incorrect", 0)
 		return
 	}
 	if p := passwordProblem(req.NewPassword); p != "" {
