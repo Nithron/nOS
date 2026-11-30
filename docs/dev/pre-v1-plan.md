@@ -1865,6 +1865,23 @@ described above.
     op per path, last one wins. Reported, high.
 66. **Local renames** never delete the old remote path. Handle fsnotify
     `Rename` as a remote move (or delete + upload). Reported, high.
+    **Fixed** (branch `revision/issue-66-local-renames`).
+    - **Before:** confirmed in `processWatcherEvents`: a rename event, which
+      fsnotify reports on the old name, was queued as an upload of that
+      name; `uploadFile` found no file and did nothing, so the old file
+      stayed on the server beside the new one.
+    - **Fix:** a rename of a name that is gone is queued as a delete of it
+      on the server; the new name comes as a create (a folder's contents
+      with it, announced by the watcher since 6). A rename reported on a
+      name that exists is sent as an upload. A delete of a name never sent
+      is harmless (404 counts as done). The queueing is one function,
+      `queueLocalChange`.
+    - **After:** an engine test: renamed `Reports/old.txt` to `new.txt`
+      queues a delete of the old name and an upload of the new one; a
+      rename on an existing name queues an upload. A watcher test with the
+      real fsnotify: a rename gives a rename of the old name and a create
+      of the new one, on Linux and on Windows (wine). sync-core tests pass,
+      lint clean.
 67. **No local scan at start**: changes while the app was closed or paused never
     upload. Scan against the DB at start and resume. Reported, high.
 68. **At-most-once queue**: rows deleted before processing; dropped silently
