@@ -27,20 +27,28 @@ type destroyPlanResp struct {
 	Warnings []string         `json:"warnings"`
 }
 
-// resolvePoolMount finds a mounted pool by id, UUID, label or mountpoint.
-func resolvePoolMount(ctx context.Context, id string) (string, bool) {
-	list, _ := pools.ListPools(ctx)
+// resolvePoolMount finds a mounted pool by id, UUID, label or mountpoint;
+// an error when the pools can't be listed.
+func resolvePoolMount(ctx context.Context, id string) (string, bool, error) {
+	list, err := pools.ListPools(ctx)
+	if err != nil {
+		return "", false, err
+	}
 	for _, p := range list {
 		if p.Mount != "" && (id == p.ID || id == p.UUID || id == p.Label || id == p.Mount) {
-			return p.Mount, true
+			return p.Mount, true, nil
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 func handlePlanDestroy(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		mount, ok := resolvePoolMount(r.Context(), chi.URLParam(r, "id"))
+		mount, ok, err := resolvePoolMount(r.Context(), chi.URLParam(r, "id"))
+		if err != nil {
+			httpx.WriteError(w, http.StatusBadGateway, err.Error())
+			return
+		}
 		if !ok {
 			httpx.WriteError(w, http.StatusNotFound, "no such pool")
 			return
@@ -110,7 +118,11 @@ func handleApplyDestroy(cfg config.Config) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusPreconditionRequired, "confirm=DESTROY required")
 			return
 		}
-		mount, ok := resolvePoolMount(r.Context(), chi.URLParam(r, "id"))
+		mount, ok, err := resolvePoolMount(r.Context(), chi.URLParam(r, "id"))
+		if err != nil {
+			httpx.WriteError(w, http.StatusBadGateway, err.Error())
+			return
+		}
 		if !ok {
 			httpx.WriteError(w, http.StatusNotFound, "no such pool")
 			return
@@ -128,7 +140,7 @@ func handleApplyDestroy(cfg config.Config) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), poolCreateTimeout)
 		defer cancel()
 		var res agentPoolResult
-		err := agentPoolOp(ctx, "/v1/pools/destroy", map[string]any{"mountpoint": mount, "wipe": body.Wipe}, &res)
+		err = agentPoolOp(ctx, "/v1/pools/destroy", map[string]any{"mountpoint": mount, "wipe": body.Wipe}, &res)
 		for _, st := range res.Steps {
 			tx.Steps = append(tx.Steps, pools.TxStep{ID: st.ID, Name: describePoolStep(st.ID), Cmd: st.Command, Destructive: st.Destructive, Status: st.Status, Err: firstLine(st.Output, st.Status == "error")})
 		}

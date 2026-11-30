@@ -40,7 +40,12 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 	})
 
 	pr.Get("/api/v1/pools", func(w http.ResponseWriter, r *http.Request) {
-		list, _ := pools.ListPools(r.Context())
+		list, err := pools.ListPools(r.Context())
+		if err != nil {
+			// A failure isn't "no pools" (pre-v1 #30).
+			httpx.WriteError(w, http.StatusBadGateway, err.Error())
+			return
+		}
 		writeJSON(w, withRAIDProfiles(r.Context(), d.agentClient, list))
 	})
 

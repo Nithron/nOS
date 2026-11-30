@@ -2431,27 +2431,6 @@
       }
     },
     "/api/v1/pools/{id}/snapshots": {
-      "get": {
-        "operationId": "getPoolsIdSnapshots",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "pools"
-        ]
-      },
       "post": {
         "operationId": "postPoolsIdSnapshots",
         "parameters": [

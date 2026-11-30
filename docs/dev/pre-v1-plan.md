@@ -1361,6 +1361,25 @@ described above.
 30. **Pool snapshots** list passes the pool id as a mount path and needs root;
     errors swallowed into `[]`; `GET /pools` drops its error and returns `null`.
     Reported, medium.
+    **Fixed** (branch `revision/issue-30-snapshots`).
+    - **Before:**
+      - `GET /pools/{id}/snapshots` ran `btrfs subvolume list` as `nos`
+        (which needs root) on the pool's id as if it were a path, and
+        turned every error into `[]`. Nothing called it: the web lists
+        snapshots through `/backup/snapshots`, via the agent.
+      - `ListPools` turned every findmnt failure (a timeout, a missing
+        tool) into "no pools", and `GET /pools`, the pool destroy plan and
+        apply, and the device plan dropped the error. So a failure read as
+        "no pools" or "no such pool".
+      - The `null` was already gone: the RAID profile step always returns
+        a list.
+    - **Fix:** the snapshot GET and its `ListSnapshots` are removed; the
+      POST, through the agent, stays. `ListPools` returns `[]` only when
+      findmnt finds nothing (exit 1), an error otherwise, and the four
+      callers answer 502 with it.
+    - **After:** a unit test of the empty case (exit 1) and of three
+      failures (timeout, missing tool, exit 2); nosd's tests pass; the
+      OpenAPI document no longer lists the GET.
 31. **Dashboard storage numbers**: pools online/total hard-coded to 1; each
     subvolume mount counted again. Reported, medium.
 32. **Rate-limit state** reset on restart (a second store in `main.go:44` saved

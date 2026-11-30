@@ -3,9 +3,11 @@ package pools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -18,11 +20,22 @@ import (
 // "fstype":"btrfs" without the space lsblk prints, so it never found a
 // pool, and it asked `btrfs filesystem show`, which needs root, for the
 // label.) The RAID profile is filled in when the caller can ask nos-agent.
+// runFindmnt lists the mounted Btrfs filesystems (tests replace it).
+var runFindmnt = func(ctx context.Context) (shell.Result, error) {
+	return shell.Run(ctx, 3*time.Second, "findmnt", "-J", "-t", "btrfs", "--nofsroot", "-o", "TARGET,SOURCE,UUID,LABEL")
+}
+
+// ListPools returns the mounted Btrfs pools. No Btrfs mounted is an empty
+// list; findmnt failing any other way is an error (pre-v1 #30: it was an
+// empty list too, so a failure read as "no pools").
 func ListPools(ctx context.Context) ([]Pool, error) {
-	res, err := shell.Run(ctx, 3*time.Second, "findmnt", "-J", "-t", "btrfs", "--nofsroot", "-o", "TARGET,SOURCE,UUID,LABEL")
+	res, err := runFindmnt(ctx)
 	if err != nil {
-		// findmnt exits 1 when nothing matches: no Btrfs mounted.
-		return []Pool{}, nil
+		if res.Code == 1 && !errors.Is(err, shell.ErrTimeout) {
+			// findmnt exits 1 when nothing matches.
+			return []Pool{}, nil
+		}
+		return nil, fmt.Errorf("listing the pools (findmnt): %w %s", err, strings.TrimSpace(string(res.Stderr)))
 	}
 	return poolsFromFindmnt(res.Stdout, statfsUsage, isDir), nil
 }
