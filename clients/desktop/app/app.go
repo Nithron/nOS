@@ -52,6 +52,10 @@ func (a *App) Startup(ctx context.Context) {
 			cfg = config.DefaultConfig()
 		}
 	}
+	// The device's tokens in the OS keychain, not the file (pre-v1 #78).
+	if err := cfg.UseSecretStore(keychain{service: keychainService}); err != nil {
+		a.logger.Warn().Err(err).Msg("The OS keychain isn't available")
+	}
 	a.cfg = cfg
 
 	// Initialize sync engine if configured

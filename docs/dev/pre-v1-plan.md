@@ -2165,8 +2165,8 @@ described above.
     refresh loses the rotated token; desktop silently falls back to defaults;
     tokens on command lines; log file 0644. OS keychain on desktop; atomic
     writes; tokens from stdin/file; 0600 logs. Reported, medium.
-    **Part 1 fixed** (branch `revision/issue-78-config-tokens`); the OS
-    keychain on desktop is part 2, still open.
+    **Part 1 fixed** (branch `revision/issue-78-config-tokens`); part 2,
+    the OS keychain on desktop, below.
     - **Before:** confirmed: `Save` wrote the file in place
       (`os.WriteFile`); a parse error made the desktop app use defaults,
       and its next save wrote over the file with the tokens; nosd dropped
@@ -2192,6 +2192,28 @@ described above.
       not after the window, the current one does. nosd and sync-core tests
       pass, sync-core with `-race`; lint clean; the desktop app builds and
       lints.
+    **Part 2 fixed** (branch `revision/issue-78-keychain`).
+    - **Before:** the desktop app kept the device and refresh tokens in the
+      configuration file, plain JSON (0600 since part 1).
+    - **Fix:** the configuration takes a `SecretStore`; the desktop app
+      gives it the OS keychain (go-keyring: macOS Keychain, Windows
+      Credential Manager, the Secret Service on Linux). Tokens in the file
+      move into the keychain and leave the file, which says
+      `tokens_in_keychain`; later loads read them back, refreshes update
+      them. Without a usable keychain (no Secret Service) the tokens stay in
+      the file and the log says so. Paired again while the keychain can't
+      be read, the file holds the new tokens and stops pointing at the
+      keychain's older ones; a save of other settings meanwhile keeps the
+      pointer. The daemon, headless, keeps the file, and says so when it's
+      given a configuration whose tokens the desktop app holds.
+    - **After:** tests with a keychain in memory: tokens move in, the file
+      has none, a reload reads them, a refresh updates the keychain only; a
+      keychain that fails leaves the tokens in the file; pairing again
+      without it wins over the keychain's old tokens; other saves without
+      it keep the tokens reachable. The desktop
+      adapter against go-keyring's mock. sync-core tests pass with
+      `-race`; lint clean; the desktop app builds and lints, `go mod tidy`
+      clean.
 79. **Desktop shows no errors or conflicts**; `ListConflicts`/`ResolveConflict`
     unused. Add both views (UI direction D-6). Reported, medium.
 80. **Desktop settings that do nothing**: the Sync toggle, metered connections,
