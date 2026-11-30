@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bufio"
 	"compress/gzip"
+	"context"
 	"io"
 	"net/http"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"nos/backend/nosd/internal/config"
+	"nos/backend/nosd/pkg/agentclient"
 )
 
 // secretKey names a field holding a secret: a password, a secret, a token,
@@ -70,7 +72,23 @@ func writeCmdOutput(tw *tar.Writer, name string, cmd string, args ...string) {
 	_ = writeTarFile(tw, name, strings.NewReader(string(out)))
 }
 
+// writeJournal adds a unit's last 2000 journal lines, read by the agent, or
+// why it couldn't.
+func writeJournal(ctx context.Context, tw *tar.Writer, agent *agentclient.Client, unit, name string) {
+	var out struct {
+		Lines []string `json:"lines"`
+	}
+	text := ""
+	if err := agent.PostJSON(ctx, "/v1/journal", map[string]any{"unit": unit, "lines": 2000}, &out); err != nil {
+		text = "couldn't read the journal: " + err.Error() + "\n"
+	} else {
+		text = strings.Join(out.Lines, "\n") + "\n"
+	}
+	_ = writeTarFile(tw, name, strings.NewReader(text))
+}
+
 func handleSupportBundle(cfg config.Config) http.HandlerFunc {
+	agent := agentclient.New(cfg.AgentSocket())
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/gzip")
 		w.Header().Set("Content-Disposition", "attachment; filename=nos-support-bundle.tar.gz")
@@ -80,8 +98,10 @@ func handleSupportBundle(cfg config.Config) http.HandlerFunc {
 		defer tw.Close()
 
 		// Journals (last 2000 lines)
-		writeCmdOutput(tw, "logs/journal_nosd.txt", "journalctl", "-u", "nosd", "-n", "2000")
-		writeCmdOutput(tw, "logs/journal_nos_agent.txt", "journalctl", "-u", "nos-agent", "-n", "2000")
+		// The journals through the agent: nosd can't read the system journal
+		// (pre-v1 #27).
+		writeJournal(r.Context(), tw, agent, "nosd", "logs/journal_nosd.txt")
+		writeJournal(r.Context(), tw, agent, "nos-agent", "logs/journal_nos_agent.txt")
 		writeTarFileIfExists(tw, "/var/log/caddy/access.log", "logs/caddy_access.log")
 		writeTarFileIfExists(tw, "/var/log/caddy/error.log", "logs/caddy_error.log")
 

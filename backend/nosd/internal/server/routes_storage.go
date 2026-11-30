@@ -62,7 +62,8 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 	// Services health endpoints
 	pr.Get("/api/v1/health/services", handleServicesHealth(cfg))
 	pr.Get("/api/v1/health/services/{service}", handleServiceHealth(cfg))
-	pr.Get("/api/v1/health/services/{service}/logs", handleServiceLogs(cfg))
+	// A service's log: administrators only, read by the agent (pre-v1 #27).
+	pr.With(adminRequired).Get("/api/v1/health/services/{service}/logs", handleServiceLogs(cfg))
 	pr.With(adminRequired).Post("/api/v1/health/services/{service}/restart", handleServiceRestart(cfg))
 
 	// Monitoring endpoints
