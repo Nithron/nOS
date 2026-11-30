@@ -1,8 +1,8 @@
 /**
- * Offline sync on the phone (android/.../offline): the one stored pairing,
- * pinned files, camera upload and "Sync now". The sync runs in background
- * jobs, with the app open or not; this side only asks and shows. Absent
- * where it isn't built yet (iOS, tests): callers fall back or hide it.
+ * Offline sync on the phone (android/.../offline, ios/NosNative): the one
+ * stored pairing, pinned files, camera upload and "Sync now". The sync runs
+ * in background jobs, with the app open or not; this side only asks and
+ * shows. Absent in tests: callers fall back or hide it.
  */
 
 import {NativeModules} from 'react-native';
@@ -73,7 +73,7 @@ export interface NosSyncModule {
 
 export const nativeSync: NosSyncModule | undefined = NativeModules.NosSync;
 
-/** Whether this build keeps files on the phone (Android, for now). */
+/** Whether this build keeps files on the phone. */
 export function offlineAvailable(): boolean {
   return nativeSync !== undefined;
 }

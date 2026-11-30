@@ -29,3 +29,11 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots
 fastlane/test_output
+
+# iOS: CocoaPods, Xcode user data, Swift package builds
+ios/Pods/
+ios/build/
+ios/NithronSync.xcworkspace/xcuserdata/
+ios/NithronSync.xcodeproj/xcuserdata/
+ios/NosNative/.build/
+ios/NosNative/.swiftpm/
