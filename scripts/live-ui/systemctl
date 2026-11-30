@@ -25,6 +25,34 @@ smbd | smbd.service)
 	;;
 esac
 
+# WireGuard, as nos-agent runs it (wg-quick@wg0): wg-quick in the container.
+case "$unit" in
+wg-quick@wg0 | wg-quick@wg0.service)
+	up() { ip link show wg0 >/dev/null 2>&1; }
+	case "$op" in
+	enable) ;;
+	start) up || wg-quick up wg0 ;;
+	stop) if up; then wg-quick down wg0; fi ;;
+	disable) if [ "$now" = 1 ] && up; then wg-quick down wg0; fi ;;
+	restart)
+		if up; then wg-quick down wg0; fi
+		wg-quick up wg0
+		;;
+	# Peers change without dropping the tunnel, as wg-quick@'s reload does.
+	reload | reload-or-restart)
+		if up; then
+			wg-quick strip wg0 >/run/wg0.stripped && wg syncconf wg0 /run/wg0.stripped
+		else
+			wg-quick up wg0
+		fi
+		;;
+	is-active) if up; then echo active; else echo inactive; exit 3; fi ;;
+	*) echo "systemctl $op: not handled for $unit in the live container" >&2; exit 1 ;;
+	esac
+	exit 0
+	;;
+esac
+
 # Transient units from the systemd-run stand-in (nos-backup-*, nos-update):
 # their state as `systemctl show` gives it.
 case "$unit" in *.service) state="/run/live-units/$unit" ;; *) state="/run/live-units/$unit.service" ;; esac

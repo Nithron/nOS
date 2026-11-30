@@ -19,6 +19,8 @@
 #   ONLY=smb scripts/live-ui/run.sh     only the SMB pass
 #   ONLY=tokens scripts/live-ui/run.sh  only the API tokens pass
 #   ONLY=alerts scripts/live-ui/run.sh  only the alert delivery pass
+#   ONLY=wireguard scripts/live-ui/run.sh  only the WireGuard pass (CI, or with
+#                                       the wireguard module already loaded)
 #   scripts/live-ui/config-roundtrip.sh settings export, then import on a fresh install
 #
 # Needs docker (privileged containers, for the loop-device Btrfs pool and the
@@ -110,6 +112,10 @@ fi
 if [ -z "$ONLY" ] || [ "$ONLY" = tokens ]; then
 	log "API tokens end to end"
 	bash "$ROOT/scripts/live-ui/tokens-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
+fi
+if [ -z "$ONLY" ] || [ "$ONLY" = wireguard ]; then
+	log "WireGuard end to end"
+	bash "$ROOT/scripts/live-ui/wireguard-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
 fi
 if [ -z "$ONLY" ] || [ "$ONLY" = alerts ]; then
 	log "alert delivery end to end"

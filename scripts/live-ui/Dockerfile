@@ -16,7 +16,7 @@ RUN apt-get update \
 # with the other tools nos-apps-runtime depends on.
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      docker.io docker-cli docker-compose iptables rsync jq \
+      docker.io docker-cli docker-compose iptables rsync jq wireguard-tools \
  && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --system --home-dir /var/lib/nos --shell /usr/sbin/nologin nos \

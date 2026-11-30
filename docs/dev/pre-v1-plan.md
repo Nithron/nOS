@@ -936,6 +936,25 @@ reloads it as nos-agent asks.
     rule, with an alert event;
   - checks one evaluation later that it wasn't sent again.
 - **After:** the pass passes on the first run. Found on the way: 125.
+**Part 5, WireGuard (2026-11-30):** a new live pass (`ONLY=wireguard`).
+- **Before:** no test brought a tunnel up; the WireGuard tests were unit
+  tests of the config files.
+- **The pass:**
+  - turns WireGuard on through the API;
+  - adds a device and takes the client config the API hands out;
+  - a peer in its own network namespace, joined to the container by a veth
+    pair, brings that config up with wg-quick, as a phone would import it;
+  - checks a handshake on both sides (`wg` and the API's state) and that
+    nosd's API answers through the tunnel;
+  - removes the device: the peer is gone from `wg0` and can't get through;
+  - turns WireGuard off: `wg0` is gone.
+- **The live image:** wireguard-tools, and the `systemctl` stand-in runs
+  `wg-quick@wg0` as nos-agent asks: up, down, and reload by `wg syncconf`,
+  which keeps the tunnel.
+- **It runs in CI.** On a desktop it would make the host load the
+  wireguard module, so there it runs only when that module is already
+  loaded.
+- **After:** pending: its CI run.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
