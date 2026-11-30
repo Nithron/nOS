@@ -101,6 +101,8 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	r.Use(withSession(d.mgr, cfg))
 	// Or by an API token, for the routes its scopes allow (apitokens.go).
 	r.Use(d.withAPIToken(r))
+	// Every change, sign-in, setup and recovery goes in the audit log (D-10).
+	r.Use(d.withAudit(r))
 
 	r.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "version": version.Version})

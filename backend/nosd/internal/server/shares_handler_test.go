@@ -19,6 +19,7 @@ import (
 type fakeSharesAgent struct {
 	calls []agentSharesRequest
 	err   error
+	gets  []string
 }
 
 func (f *fakeSharesAgent) PostJSON(_ context.Context, path string, body any, out any) error {
@@ -30,6 +31,14 @@ func (f *fakeSharesAgent) PostJSON(_ context.Context, path string, body any, out
 		return f.err
 	}
 	return json.Unmarshal([]byte(`{"ok":true,"warnings":[]}`), out)
+}
+
+func (f *fakeSharesAgent) GetJSON(_ context.Context, path string, out any) error {
+	f.gets = append(f.gets, path)
+	if u, ok := out.(*shareUsage); ok {
+		*u = shareUsage{Quota: true, Used: 50 << 20, Limit: 64 << 20}
+	}
+	return nil
 }
 
 func (f *fakeSharesAgent) last() agentSharesRequest { return f.calls[len(f.calls)-1] }
@@ -252,5 +261,31 @@ func TestShareOpenedToApp(t *testing.T) {
 	}
 	if res := call(t, env.groups, http.MethodPost, "/", `{"name":"app-nai"}`); res.Code == http.StatusCreated {
 		t.Fatal("a people group may not take an app group's name")
+	}
+}
+
+// A quota goes to nos-agent with the share; usage comes back from it.
+func TestShareQuota(t *testing.T) {
+	env := newSharesEnv(t)
+	if res := call(t, env.shares, http.MethodPost, "/", `{"name":"family","owners":["user:alice"],"quota_bytes":67108864}`); res.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", res.Code, res.Body.String())
+	}
+	if sent := env.agent.last(); sent.Shares[0].QuotaBytes != 64<<20 {
+		t.Fatalf("agent got quota %d", sent.Shares[0].QuotaBytes)
+	}
+	res := call(t, env.shares, http.MethodGet, "/family/usage", nil)
+	var u shareUsage
+	if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &u) != nil || u.Limit != 64<<20 || u.Used != 50<<20 {
+		t.Fatalf("usage: %d %s", res.Code, res.Body.String())
+	}
+	if path := env.agent.gets[len(env.agent.gets)-1]; path != "/v1/shares/usage?path=%2Fsrv%2Fshares%2Ffamily" {
+		t.Fatalf("asked %s", path)
+	}
+	// 0 lifts it; under 1 MiB is refused.
+	if res := call(t, env.shares, http.MethodPatch, "/family", `{"quota_bytes":0}`); res.Code != http.StatusOK || env.agent.last().Shares[0].QuotaBytes != 0 {
+		t.Fatalf("lift: %d", res.Code)
+	}
+	if res := call(t, env.shares, http.MethodPatch, "/family", `{"quota_bytes":1000}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("1000 bytes: %d %s", res.Code, res.Body.String())
 	}
 }

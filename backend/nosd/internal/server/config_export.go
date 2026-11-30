@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -146,8 +148,38 @@ func (d *routeDeps) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 	if len(problems) > 0 {
 		w.Header().Set("X-Nos-Export-Incomplete", fmt.Sprint(len(problems)))
 	}
+	sortByName(&f)
 	w.Header().Set("Content-Disposition", `attachment; filename="nos-config-`+time.Now().UTC().Format("20060102-150405")+`.json"`)
 	writeJSON(w, f)
+}
+
+// sortByName puts each list in name order, so two exports of the same
+// settings are the same file whatever order the APIs list them in.
+func sortByName(f *configFile) {
+	sort.SliceStable(f.Users, func(i, j int) bool { return f.Users[i].Username < f.Users[j].Username })
+	sort.SliceStable(f.Apps, func(i, j int) bool { return f.Apps[i].ID < f.Apps[j].ID })
+	f.Groups = byName(f.Groups)
+	f.Shares = byName(f.Shares)
+}
+
+// byName returns the records in order of their "name" field.
+func byName(list []json.RawMessage) []json.RawMessage {
+	type named struct {
+		name string
+		raw  json.RawMessage
+	}
+	records := make([]named, 0, len(list))
+	for _, raw := range list {
+		var n struct{ Name string }
+		_ = json.Unmarshal(raw, &n) // a record without a name sorts first
+		records = append(records, named{n.Name, raw})
+	}
+	sort.SliceStable(records, func(i, j int) bool { return records[i].name < records[j].name })
+	sorted := make([]json.RawMessage, 0, len(records))
+	for _, rec := range records {
+		sorted = append(sorted, rec.raw)
+	}
+	return sorted
 }
 
 // importItem is what happened to one thing in the file.
@@ -309,7 +341,29 @@ func (d *routeDeps) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 			failed++
 		}
 	}
+	// The audit entry says what the import did; each call it replayed has
+	// its own entry too.
+	auditNoteOf(r).Detail = importSummary(items, dry)
 	writeJSON(w, map[string]any{"dry_run": dry, "items": items, "failed": failed})
+}
+
+// importSummary counts an import's items by result, for its audit entry:
+// "created 3, updated 1, unchanged 2, failed 0", after "dry run: " for a
+// preview.
+func importSummary(items []importItem, dry bool) string {
+	counts := map[string]int{}
+	for _, it := range items {
+		counts[it.Result]++
+	}
+	parts := make([]string, 0, 4)
+	for _, result := range []string{"created", "updated", "unchanged", "failed"} {
+		parts = append(parts, fmt.Sprintf("%s %d", result, counts[result]))
+	}
+	summary := strings.Join(parts, ", ")
+	if dry {
+		return "dry run: " + summary
+	}
+	return summary
 }
 
 // registerConfig serves export and import to administrators with a session.

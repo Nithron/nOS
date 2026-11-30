@@ -77,6 +77,20 @@ curl -X POST http://localhost:9000/api/v1/shares \
 │   └── files...       # User data
 ```
 
+## Quotas
+
+A share's **Quota** (General tab, in GiB; empty for no limit) is the most it
+may hold. Writing past it fails with "Disk quota exceeded", over SMB, NFS,
+sync and on the machine itself. Editing the share shows how much is used.
+
+It is a Btrfs quota group on the share's subvolume (each share on Btrfs is
+one). The first quota on a pool turns quotas on for that pool: simple
+quotas where the kernel has them, which cost little; full quota groups
+otherwise, which can slow large pools with many snapshots (turn them off
+with `btrfs quota disable <pool mount>` if that matters more than limits).
+A share whose folder isn't a Btrfs subvolume (a folder from an older nOS
+outside a pool) can't have a quota. Saving says so.
+
 ## SMB/CIFS Configuration
 
 ### Guest Access
@@ -114,11 +128,7 @@ When `time_machine: true` is enabled:
 **Limitations:**
 - One Time Machine share per Mac recommended
 - Requires sufficient storage (2-3x Mac disk size)
-- Set quota to prevent filling disk:
-  ```bash
-  # Set 1TB quota for Time Machine share
-  btrfs qgroup limit 1T /srv/shares/timemachine
-  ```
+- Give it a quota so it can't fill the disk (the share's **Quota**, below).
 
 **macOS Client Setup:**
 1. Open System Preferences → Time Machine

@@ -202,4 +202,24 @@ code="$(api_status POST /api/v1/pools/import "$(jq -nc --arg u "$import_uuid" '{
 in_box "umount $IMPORT_MOUNT && sed -i '\\| $IMPORT_MOUNT |d' /etc/fstab && wipefs -qa ${LOOPS[0]}" || fail "cleaning up the import"
 log "ok: imported: $line"
 
+# Quotas (F-8): a share's limit is a Btrfs qgroup on its subvolume. On an
+# install /srv/shares is on the Btrfs root; here (overlayfs) a Btrfs disk is
+# mounted there for the check, and taken away after.
+log "a share with a 32 MiB quota"
+qdev="$(in_box "truncate -s 512M /var/lib/e2e-q.img && d=\$(losetup -f | cut -d' ' -f1) && { [ -e \$d ] || mknod \$d b 7 \${d#/dev/loop}; } && losetup \$d /var/lib/e2e-q.img && echo \$d")" || fail "losetup for the quota check"
+LOOPS+=("$qdev")
+in_box "echo $qdev >> /run/live-ui-loop"
+in_box "mkfs.btrfs -q -f $qdev && mkdir -p /srv/shares && mount $qdev /srv/shares" || fail "a Btrfs /srv/shares"
+code="$(api_status POST /api/v1/shares '{"name":"quotacheck","owners":["user:'"$USER_NAME"'"],"quota_bytes":33554432}')"
+[ "$code" = 201 ] || fail "share with a quota: $code $(cat "$API_BODY_FILE")"
+in_box "btrfs qgroup show -reF --raw /srv/shares/quotacheck" | grep -q 33554432 || fail "no 32 MiB limit on the subvolume: $(in_box 'btrfs qgroup show -reF /srv/shares/quotacheck' 2>&1)"
+if in_box "dd if=/dev/zero of=/srv/shares/quotacheck/big bs=1M count=48 conv=fsync status=none" 2>/dev/null; then
+	fail "48 MiB went into a share limited to 32 MiB"
+fi
+usage="$(api GET /api/v1/shares/quotacheck/usage)" || fail "usage"
+jq -e '.quota and .limit == 33554432 and .used > 0 and .used <= 33554432' <<<"$usage" >/dev/null || fail "usage: $usage"
+api DELETE /api/v1/shares/quotacheck >/dev/null || fail "delete the quota share"
+in_box "umount /srv/shares" || fail "unmount the Btrfs /srv/shares"
+log "ok: writing past the quota failed; usage $(jq -c . <<<"$usage")"
+
 log "passed"

@@ -358,6 +358,69 @@
         ]
       }
     },
+    "/api/v1/audit": {
+      "get": {
+        "operationId": "getAudit",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/api/v1/audit/export": {
+      "get": {
+        "operationId": "getAuditExport",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/api/v1/audit/settings": {
+      "get": {
+        "operationId": "getAuditSettings",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "audit"
+        ]
+      },
+      "put": {
+        "operationId": "putAuditSettings",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "audit"
+        ]
+      }
+    },
+    "/api/v1/audit/verify": {
+      "get": {
+        "operationId": "getAuditVerify",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/v1/auth/2fa/backup-codes": {
       "post": {
         "operationId": "postAuth2faBackupCodes",
@@ -2725,6 +2788,29 @@
     "/api/v1/shares/{name}/test": {
       "post": {
         "operationId": "postSharesNameTest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "shares"
+        ]
+      }
+    },
+    "/api/v1/shares/{name}/usage": {
+      "get": {
+        "operationId": "getSharesNameUsage",
         "parameters": [
           {
             "in": "path",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +87,22 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 	if !sameJSON(t, first.Groups, second.Groups, "created_at", "updated_at") || !sameJSON(t, first.Shares, second.Shares) {
 		t.Errorf("groups or shares differ:\n%s\n%s", first.Shares, second.Shares)
+	}
+
+	// The audit log says what each import did, and which was the dry run.
+	var dryDetail, importDetail string
+	for _, entry := range auditEntries(t, e) {
+		if entry.Action != "POST /api/v1/system/import" {
+			continue
+		}
+		if strings.HasPrefix(entry.Detail, "dry run: ") {
+			dryDetail = entry.Detail
+		} else {
+			importDetail = entry.Detail
+		}
+	}
+	if !strings.Contains(dryDetail, "created ") || !strings.HasPrefix(importDetail, "created ") || !strings.HasSuffix(importDetail, ", failed 0") {
+		t.Errorf("the import's audit entries: %q, %q", dryDetail, importDetail)
 	}
 
 	// Not a settings file; not for a user.

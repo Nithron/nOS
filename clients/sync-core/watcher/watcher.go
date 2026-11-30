@@ -62,6 +62,9 @@ type Watcher struct {
 	debounceTime time.Duration
 	pending      map[string]*pendingEvent
 	pendingMu    sync.Mutex
+	// closed: Stop closed the channels; a debounce timer that fires late
+	// drops its event (it used to send on the closed channel and panic).
+	closed bool
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -150,8 +153,15 @@ func (w *Watcher) Stop() error {
 	w.cancel()
 	w.wg.Wait()
 
+	w.pendingMu.Lock()
+	for key, pe := range w.pending {
+		pe.timer.Stop()
+		delete(w.pending, key)
+	}
+	w.closed = true
 	close(w.events)
 	close(w.errors)
+	w.pendingMu.Unlock()
 
 	return w.watcher.Close()
 }
@@ -342,6 +352,9 @@ func (w *Watcher) announceContents(dir string) {
 func (w *Watcher) debounce(event Event) {
 	w.pendingMu.Lock()
 	defer w.pendingMu.Unlock()
+	if w.closed {
+		return
+	}
 
 	key := event.Path
 
@@ -360,10 +373,12 @@ func (w *Watcher) debounce(event Event) {
 	}
 	pe.timer = time.AfterFunc(w.debounceTime, func() {
 		w.pendingMu.Lock()
+		defer w.pendingMu.Unlock()
 		delete(w.pending, key)
-		w.pendingMu.Unlock()
-
-		select {
+		if w.closed {
+			return
+		}
+		select { // never blocks, so it may hold the lock
 		case w.events <- event:
 		default:
 			w.logger.Warn().Str("path", event.Path).Msg("Event channel full, dropping event")
