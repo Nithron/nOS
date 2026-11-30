@@ -15,7 +15,14 @@ What it does today:
 - Shows this device's **activity** and **conflicts** as nOS records them,
   renames the device, and **unpairs** (removes the device in nOS).
 
-It doesn't sync files to the phone yet. User guide:
+- **Keeps files on the phone**: a pinned file or folder is downloaded and
+  kept up to date both ways by a WorkManager job (`android/.../offline`),
+  with the same decisions as the desktop sync (`Decide`, tested with
+  sync-core's `decisions.json`).
+- **Camera upload**: new photos and videos to `<folder>/YYYY/MM` on a share,
+  Wi-Fi only by default.
+
+User guide:
 [docs/sync/client-setup.md](../../docs/sync/client-setup.md#android-app).
 
 ## Build
@@ -27,6 +34,7 @@ build tools 35, NDK 26.1.10909125, CMake 3.22.1).
 npm ci
 npm run typecheck && npm run lint && npm test
 cd android && ./gradlew assembleDebug testDebugUnitTest
+./gradlew :app:connectedDebugAndroidTest   # on a running emulator
 # app/build/outputs/apk/debug/app-debug.apk
 ```
 

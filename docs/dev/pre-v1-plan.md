@@ -760,7 +760,48 @@ what "read and change" allows for pools (destroy, import), shares (SMB
 passwords) and health (service restarts, alert webhooks).
 
 ### 19. Mobile file sync and the iOS app
-Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
+Mobile · high · **in progress**: F-4 built (branch `revision/issue-19-mobile-sync`, screens wait for Thiago's look); F-5 (iOS) next.
+**Before (2026-11-30):** the Android app browsed shares only; its README and
+the guides said it didn't sync files. The sync decisions lived inside
+sync-core's engine, so nothing could share them.
+**Fix, F-4 (per D-9):**
+- **One decision:** `engine.Decide` in sync-core, tested with
+  `testdata/decisions.json`, with the engine now using it; a Kotlin port
+  checked against the same file.
+- **Native pieces** (`android/.../offline`):
+  - a credential store sealed with a Keystore key, the one copy of the
+    pairing, with one guarded refresh for the app and the jobs (the app's
+    pairing moves there from the keychain);
+  - the pin store;
+  - the sync pass: download, upload, conflict copy named as sync-core names
+    it, delete only what is unchanged here, pinned folders including new
+    files;
+  - `NosApi`, through the pinned-key client (metadata hashes, PROPFIND,
+    streamed transfers, folders made on 409);
+  - WorkManager jobs every 15 minutes and on Sync now;
+  - camera upload by month, from what is taken after it is turned on, Wi-Fi
+    only by default, never deleting;
+  - a file provider for opening a copy in another app.
+- **Screens, per the nithron-site direction:** the Files two-way switch,
+  Keep on this phone, On this phone, and Camera upload.
+- **Docs and CI:** the guides; an emulator step in CI.
+**After:**
+- JVM tests:
+  - the shared vectors;
+  - the pass, with a fake nOS: follows the NAS, uploads, conflict,
+    deleted-on-NAS both ways, pinned folder and whole share, a missing copy
+    downloaded again, nOS down;
+  - the credential store: sealed, one refresh, refused refresh;
+  - the dav paths and PROPFIND parsing.
+- JS tests: the pairing moved to the native store, refresh through it, end
+  of session.
+- Emulator, the done-when (`:app:connectedDebugAndroidTest`, API 34):
+  - a pinned folder downloaded with its subfolder, a NAS change followed, a
+    phone change uploaded;
+  - a new photo in MediaStore uploaded to `Camera/YYYY/MM`, not sent twice.
+- sync-core tests with the race detector.
+**Still to do:** captures of the screens on the status page for Thiago (D-6);
+F-5 (iOS).
 
 ### 20. Signed builds and signed release files
 CI + clients · high · **open** · feature F-6.
