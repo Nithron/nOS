@@ -66,6 +66,10 @@ type Engine struct {
 	// changing on disk, until when; the watcher's events for them (or for
 	// anything inside them) are the engine's own, not the user's.
 	ownChanges sync.Map
+	// remoteTries: per share, the page the cursor stays on and how many
+	// rounds it has (see pullRemoteChanges).
+	remoteTriesMu sync.Mutex
+	remoteTries   map[string]remoteTry
 
 	state     atomic.Int32
 	lastError atomic.Value
@@ -468,32 +472,18 @@ func (e *Engine) syncShare(shareID, shareName string) {
 
 	// Remote changes, page by page while the server has more (it sends at
 	// most 1000 at a time; one page per poll left the rest for later polls).
-	cursor, _ := e.database.GetCursor(shareID)
-	for page := 0; page < maxChangePages; page++ {
-		changes, err := e.apiClient.GetChanges(e.ctx, shareID, cursor, 1000)
-		if err != nil {
-			e.logger.Error().Err(err).Str("share", shareName).Msg("Failed to fetch changes")
-			return
-		}
-		for _, change := range changes.Changes {
-			if err := e.processRemoteChange(shareID, shareName, change); err != nil {
-				e.logger.Error().Err(err).
-					Str("share", shareName).
-					Str("path", change.Path).
-					Msg("Failed to process remote change")
-			}
-		}
-		if changes.Cursor != "" {
-			cursor = changes.Cursor
-			e.dbErr("SetCursor", e.database.SetCursor(shareID, cursor))
-		}
-		if !changes.HasMore {
-			break
-		}
+	held, ok := e.pullRemoteChanges(shareID,
+		func(cursor string) (*api.ChangesResponse, error) {
+			return e.apiClient.GetChanges(e.ctx, shareID, cursor, 1000)
+		},
+		func(change api.FileChange) error { return e.processRemoteChange(shareID, shareName, change) })
+	if !ok {
+		return
 	}
 
-	// Process pending local operations
-	e.processLocalOperations(shareID, shareName)
+	// Local changes; those to a path whose server change didn't apply wait
+	// for it (pre-v1 #69).
+	e.processLocalOperations(shareID, shareName, held)
 
 	e.logger.Debug().Str("share", shareName).Msg("Share sync completed")
 }
@@ -830,7 +820,15 @@ func (e *Engine) deltaDownload(shareID, shareName, remotePath, localPath string)
 // wait for the next.
 const maxOpsPerSync = 2000
 
-func (e *Engine) processLocalOperations(shareID, shareName string) {
+func (e *Engine) processLocalOperations(shareID, shareName string, held map[string]bool) {
+	// Operations on a held path go back in the queue at the end, so this
+	// round doesn't take them again.
+	var waiting []db.QueueOperation
+	defer func() {
+		for _, op := range waiting {
+			e.dbErr("EnqueueOperation", e.database.EnqueueOperation(op.ShareID, op.Path, op.Operation, op.Priority))
+		}
+	}()
 	// Batches of MaxConcurrent until the queue is empty. (Only one batch ran
 	// per poll, so a thousand new files took hours, and the first failure
 	// in a batch cancelled the others.)
@@ -846,6 +844,10 @@ func (e *Engine) processLocalOperations(shareID, shareName string) {
 		}
 		var wg sync.WaitGroup
 		for _, op := range ops {
+			if held[op.Path] {
+				waiting = append(waiting, op)
+				continue
+			}
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
