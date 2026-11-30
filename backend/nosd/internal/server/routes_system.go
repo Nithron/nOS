@@ -10,7 +10,6 @@ import (
 
 	"nos/backend/nosd/pkg/agentclient"
 
-	// "nos/backend/nosd/pkg/firewall"
 	"nos/backend/nosd/pkg/httpx"
 )
 
@@ -80,17 +79,11 @@ func (d *routeDeps) registerSystem(r chi.Router) {
 		// NTP
 		sr.Get("/ntp", systemConfigHandler.GetNTP)
 		sr.Post("/ntp", systemConfigHandler.SetNTP)
-		// Network (system-scoped)
-		sr.Get("/network/interfaces", systemConfigHandler.ListInterfaces)
-		sr.Get("/network/interfaces/{iface}", systemConfigHandler.GetInterface)
-		sr.Post("/network/interfaces/{iface}", systemConfigHandler.ConfigureInterface)
-		// Telemetry
-		sr.Get("/telemetry/consent", systemConfigHandler.GetTelemetryConsent)
-		sr.Post("/telemetry/consent", systemConfigHandler.SetTelemetryConsent)
 		// System metrics endpoint expected by FE; reuse system health
 		sr.Get("/metrics", handleSystemHealth(cfg))
-		// Mount system config endpoints
-		sr.Mount("/", systemConfigHandler.Routes())
+		// (Network interfaces and telemetry consent are /api/v1/network and
+		// /api/v1/telemetry below; they were also served here, and every
+		// route here a second time under /system/*/, which nothing called.)
 	})
 
 	// Network endpoints to match FE contract: /api/v1/network/interfaces

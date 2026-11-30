@@ -5,7 +5,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // registerApps serves the app catalog and installed apps.

@@ -261,7 +261,6 @@ export const http = {
     logout: () => httpCore.post('/v1/auth/logout'),
     refresh: () => httpCore.post('/v1/auth/refresh', {}),
     me: () => httpCore.get('/v1/auth/me'),
-    verifyTotp: (code: string) => httpCore.post('/v1/auth/verify-totp', { code }),
     getSession: () => httpCore.get('/v1/auth/session'),
     session: () => httpCore.get('/v1/auth/session'),
     totp: {
@@ -293,15 +292,6 @@ export const http = {
     setConsent: (data: any) => httpCore.post('/v1/telemetry/consent', data),
   },
   
-  // Health endpoints
-  health: {
-    system: () => httpCore.get('/v1/health/system'),
-    disks: () => httpCore.get('/v1/health/disks'),
-    disksSummary: () => httpCore.get('/v1/health/disks/summary'),
-    smart: (device?: string) => device 
-      ? httpCore.get(`/v1/health/smart/${device}`)
-      : httpCore.get('/v1/health/smart'),
-  },
   
   // Storage endpoints
   storage: {
@@ -385,14 +375,6 @@ export const http = {
     bundle: () => httpCore.getBlob('/support/bundle'),
   },
   
-  // Monitoring endpoints
-  monitoring: {
-    system: () => httpCore.get('/v1/monitoring/system'),
-    logs: () => httpCore.get('/v1/monitoring/logs'),
-    events: () => httpCore.get('/v1/monitoring/events'),
-    alerts: () => httpCore.get('/v1/monitoring/alerts'),
-    services: () => httpCore.get('/v1/monitoring/services'),
-  },
   
   // Additional helper groups for specific features
   scrub: {
@@ -412,9 +394,6 @@ export const http = {
     recent: (limit: number) => httpCore.get(`/v1/jobs/recent?limit=${limit}`),
   },
   
-  devices: {
-    list: () => httpCore.get('/v1/devices'),
-  },
   
   smart: {
     summary: () => httpCore.get('/v1/smart/summary'),
@@ -447,7 +426,7 @@ export const NOS_ENDPOINTS: Array<{ method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE',
   { method: 'GET', path: '/api/v1/system/info' },
   { method: 'GET', path: '/api/v1/health/system' },
   { method: 'GET', path: '/api/v1/health/disks' },
-  { method: 'GET', path: '/api/v1/health/smart' },
+  { method: 'GET', path: '/api/v1/smart/summary' },
   // Storage/pools (subset used)
   { method: 'GET', path: '/api/v1/storage/summary' },
   { method: 'GET', path: '/api/v1/pools' },

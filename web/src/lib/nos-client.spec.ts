@@ -133,7 +133,6 @@ describe('nos-client', () => {
 				'system',
 				'network',
 				'telemetry',
-				'health',
 				'storage',
 				'pools',
 				'disks',
@@ -142,11 +141,9 @@ describe('nos-client', () => {
 				'smb',
 				'apps',
 				'support',
-				'monitoring',
 				'scrub',
 				'balance',
 				'jobs',
-				'devices',
 				'smart',
 			];
 			for (const group of requiredGroups) {

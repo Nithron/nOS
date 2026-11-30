@@ -61,14 +61,11 @@ bash packaging/build-all.sh
 sudo bash packaging/iso/build.sh packaging/iso/local-debs
 ```
 
-### Device integration tests (optional, local-only)
-- A gated test exists behind the `devdevice` build tag. It creates a sparse loopback device and formats/mounts it.
-- Requirements: Linux, run as root, `losetup` and `mkfs.btrfs` installed, and environment `NOS_DEVICE_TESTS=1`.
-- Example invocation:
-```bash
-cd backend/nosd
-sudo env NOS_DEVICE_TESTS=1 go test -tags devdevice ./internal/storage -run LoopDeviceCreateSingle -v
-```
+### Tests on real devices
+Pools, snapshots and restores are tested on real Btrfs loop devices by the
+live tests (`scripts/live-ui/run.sh`, `ONLY=storage`) and by the install test
+in CI. (The `devdevice` test that only formatted a loop device, without any
+nOS code, is removed.)
 
 ## System user and permissions
 - `nosd` runs as `nos` system user

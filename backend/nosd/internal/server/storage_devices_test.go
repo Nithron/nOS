@@ -11,7 +11,7 @@ import (
 
 func TestStorageDevicesEndpoint(t *testing.T) {
 	r := NewRouter(config.FromEnv())
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/storage/devices", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/devices", nil)
 	res := httptest.NewRecorder()
 
 	r.ServeHTTP(res, req)

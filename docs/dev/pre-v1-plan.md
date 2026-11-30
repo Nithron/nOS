@@ -629,7 +629,7 @@ tests; lint and type check clean; OpenAPI regenerated; the UI path check
 passes. F-1 builds the real feature and brings the page back.
 
 ### 16. About 5,000 lines of dead or duplicate code in nosd
-Backend · medium · reported · **open**
+Backend · medium · reported · **in progress**: part 1 fixed (branch `revision/issue-16-dead-code`)
 Unused: `pkg/webhooks` (~855 lines), `pkg/firewall` (tests only; 16 files keep
 a commented import), `internal/storage/` (one integration test),
 `pkg/sync/realtime` (~1,400, see 25), agent registration (41).
@@ -639,6 +639,23 @@ aliases (`/system/*` registered twice, `/network`, `/telemetry`,
 `/devices` vs `/storage/devices`), unused `/auth/verify-totp`.
 **Fix:** delete what nothing uses; one implementation each, the others
 redirected or removed (with the UI moved first).
+**Before (2026-11-30):** each checked with the imports and the web client's
+callers: `pkg/webhooks` imported nowhere; `pkg/firewall` only by its own test
+(15 commented imports); the `devdevice` test ran no nOS code; every
+`/system` route also served under `/system/*/` (the handler's own router
+mounted at `/`), and `/system/network/*` and `/system/telemetry/*` beside the
+`/network` and `/telemetry` the UI calls; `/auth/verify-totp`,
+`/monitoring/{logs,events,alerts,services}`, `/health/smart`,
+`/health/smart/{summary,{device}}` and `/storage/devices` with no caller (the
+web client's `verifyTotp`, `health`, `monitoring` and `devices` groups were
+never used).
+**Fix, part 1:** all of the above removed, with the handlers they left unused
+(about 1,800 lines). The route walk and the client's group test follow.
+**After, part 1:** all nosd and web tests; lint (no unused code) and the type
+check clean; OpenAPI regenerated; the UI path check passes.
+**Still to do (part 2):** one lsblk reader; `/monitoring/system` (the health
+page) onto `/health/system`; the `/monitor/*` and `/smart/*` pairs looked at
+against `/health/*`; `pkg/sync/realtime` with 25; `pkg/sync/crypto` with F-1.
 
 ### 17. Docs that claim what isn't there
 Docs · high · verified (by the docs review) · **fixed** (branch `revision/issue-17-docs`), except the release checklist (24)

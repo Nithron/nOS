@@ -1,11 +1,6 @@
 package server
 
 import (
-	"net/http"
-	"nos/backend/nosd/pkg/httpx"
-	"strings"
-	"time"
-
 	"github.com/go-chi/chi/v5"
 )
 
@@ -55,62 +50,4 @@ func (h *HealthHandler) Register(pr chi.Router) {
 	// Registered one by one: mounted as a router at /api/v1/health, it
 	// took over the public GET /api/v1/health, which then needed a session
 	// (sync clients and monitoring got 401).
-	pr.Get("/api/v1/health/smart/summary", h.GetSmartSummary)
-	pr.Get("/api/v1/health/smart/{device}", h.GetSmartDevice)
-}
-
-// smartStatus maps the agent's health values to this API's statuses.
-func smartStatus(health string) string {
-	switch health {
-	case "good", "healthy", "passed", "PASSED", "OK":
-		return "healthy"
-	case "warning", "critical":
-		return health
-	}
-	return "unknown"
-}
-
-// GetSmartSummary returns a summary of SMART health across all devices
-// GET /api/v1/health/smart/summary
-// (This used to return a fixed "4 disks, 3 healthy, 1 warning" whatever the
-// hardware said.)
-func (h *HealthHandler) GetSmartSummary(w http.ResponseWriter, r *http.Request) {
-	devices := collectSMARTDevices(r.Context())
-	lastScan := time.Now().Format(time.RFC3339)
-	summary := SmartSummary{TotalDevices: len(devices), LastScan: &lastScan}
-	for _, d := range devices {
-		switch smartStatus(d.Health) {
-		case "healthy":
-			summary.HealthyDevices++
-		case "warning":
-			summary.WarningDevices++
-		case "critical":
-			summary.CriticalDevices++
-		}
-	}
-	writeJSON(w, summary)
-}
-
-// GetSmartDevice returns SMART data for a specific device
-// GET /api/v1/health/smart/{device}
-// (This used to return a made-up healthy disk for any device name.)
-func (h *HealthHandler) GetSmartDevice(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(chi.URLParam(r, "device"), "/dev/")
-	for _, d := range collectSMARTDevices(r.Context()) {
-		if strings.TrimPrefix(d.Device, "/dev/") != name {
-			continue
-		}
-		out := SmartData{Device: d.Device, Status: smartStatus(d.Health)}
-		if d.Temperature > 0 {
-			t := d.Temperature
-			out.Temperature = &t
-		}
-		if d.PowerOnHours > 0 {
-			p := d.PowerOnHours
-			out.PowerOnHours = &p
-		}
-		writeJSON(w, out)
-		return
-	}
-	httpx.WriteTypedError(w, http.StatusNotFound, "smart.device_not_found", "No such disk", 0)
 }

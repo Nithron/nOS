@@ -19,7 +19,6 @@ import (
 
 	"nos/backend/nosd/internal/config"
 	"nos/backend/nosd/pkg/agentclient"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // AgentClient interface for nos-agent interactions

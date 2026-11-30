@@ -5,7 +5,6 @@ import (
 
 	"nos/backend/nosd/internal/api"
 	"nos/backend/nosd/pkg/agentclient"
-	// "nos/backend/nosd/pkg/firewall"
 )
 
 // registerServices serves dashboard status, health, storage, schedules, shares and backup.
@@ -18,10 +17,8 @@ func (d *routeDeps) registerServices(pr chi.Router) {
 	pr.Get("/api/v1/metrics/stream", handleMetricsStream)
 	pr.Get("/api/v1/health/disks", handleDiskHealth(cfg))
 	pr.Get("/api/v1/health/disks/summary", api.DisksSummaryHandler(d.dashboardSources()))
-	pr.Get("/api/v1/health/smart", handleSmartProxy)
 	pr.Get("/api/v1/dashboard", api.Dashboard(d.dashboardSources()))
 	pr.Get("/api/v1/storage/summary", api.HandleStorageSummary)
-	pr.Get("/api/v1/storage/devices", handleListDevices)
 	pr.Get("/api/v1/events/recent", api.HandleRecentEvents)
 	pr.Get("/api/v1/maintenance/status", api.HandleMaintenanceStatus)
 

@@ -11,8 +11,6 @@ import (
 	"nos/backend/nosd/internal/disks"
 	"nos/backend/nosd/pkg/httpx"
 
-	// "nos/backend/nosd/pkg/firewall"
-
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/host"

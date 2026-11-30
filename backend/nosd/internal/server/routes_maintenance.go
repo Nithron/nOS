@@ -11,7 +11,6 @@ import (
 	"nos/backend/nosd/internal/pools"
 	"nos/backend/nosd/pkg/agentclient"
 
-	// "nos/backend/nosd/pkg/firewall"
 	"nos/backend/nosd/pkg/httpx"
 )
 
@@ -29,14 +28,6 @@ func (d *routeDeps) registerMaintenance(pr chi.Router) {
 		id := chi.URLParam(r, "id")
 		list, _ := pools.ListSnapshots(r.Context(), id)
 		writeJSON(w, list)
-	})
-
-	// Back-compat: verify-totp path expected by FE
-	pr.Post("/api/v1/auth/verify-totp", func(w http.ResponseWriter, r *http.Request) {
-		// Delegate to /api/v1/auth/totp/verify handler
-		r2 := r.Clone(r.Context())
-		r2.URL.Path = "/api/v1/auth/totp/verify"
-		pr.ServeHTTP(w, r2)
 	})
 
 	// A read-only snapshot of a subvolume of this pool (the pool's data

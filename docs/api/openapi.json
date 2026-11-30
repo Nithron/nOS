@@ -564,19 +564,6 @@
         ]
       }
     },
-    "/api/v1/auth/verify-totp": {
-      "post": {
-        "operationId": "postAuthVerifyTotp",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "auth"
-        ]
-      }
-    },
     "/api/v1/backup/destinations": {
       "get": {
         "operationId": "getBackupDestinations",
@@ -1309,55 +1296,6 @@
         ]
       }
     },
-    "/api/v1/health/smart": {
-      "get": {
-        "operationId": "getHealthSmart",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "health"
-        ]
-      }
-    },
-    "/api/v1/health/smart/summary": {
-      "get": {
-        "operationId": "getHealthSmartSummary",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "health"
-        ]
-      }
-    },
-    "/api/v1/health/smart/{device}": {
-      "get": {
-        "operationId": "getHealthSmartDevice",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "device",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "health"
-        ]
-      }
-    },
     "/api/v1/health/system": {
       "get": {
         "operationId": "getHealthSystem",
@@ -1709,58 +1647,6 @@
         },
         "tags": [
           "monitor"
-        ]
-      }
-    },
-    "/api/v1/monitoring/alerts": {
-      "get": {
-        "operationId": "getMonitoringAlerts",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "monitoring"
-        ]
-      }
-    },
-    "/api/v1/monitoring/events": {
-      "get": {
-        "operationId": "getMonitoringEvents",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "monitoring"
-        ]
-      }
-    },
-    "/api/v1/monitoring/logs": {
-      "get": {
-        "operationId": "getMonitoringLogs",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "monitoring"
-        ]
-      }
-    },
-    "/api/v1/monitoring/services": {
-      "get": {
-        "operationId": "getMonitoringServices",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "monitoring"
         ]
       }
     },
@@ -3051,19 +2937,6 @@
         ]
       }
     },
-    "/api/v1/storage/devices": {
-      "get": {
-        "operationId": "getStorageDevices",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "storage"
-        ]
-      }
-    },
     "/api/v1/storage/pools": {
       "get": {
         "operationId": "getStoragePools",
@@ -3876,63 +3749,6 @@
         ]
       }
     },
-    "/api/v1/system/network/interfaces": {
-      "get": {
-        "operationId": "getSystemNetworkInterfaces",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/v1/system/network/interfaces/{iface}": {
-      "get": {
-        "operationId": "getSystemNetworkInterfacesIface",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "iface",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "system"
-        ]
-      },
-      "post": {
-        "operationId": "postSystemNetworkInterfacesIface",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "iface",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "system"
-        ]
-      }
-    },
     "/api/v1/system/ntp": {
       "get": {
         "operationId": "getSystemNtp",
@@ -3960,30 +3776,6 @@
     "/api/v1/system/services": {
       "get": {
         "operationId": "getSystemServices",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "system"
-        ]
-      }
-    },
-    "/api/v1/system/telemetry/consent": {
-      "get": {
-        "operationId": "getSystemTelemetryConsent",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "system"
-        ]
-      },
-      "post": {
-        "operationId": "postSystemTelemetryConsent",
         "responses": {
           "default": {
             "description": "See docs/api/versioning-and-errors.md for the error format."
