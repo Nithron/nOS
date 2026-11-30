@@ -33,6 +33,8 @@ if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
 fi
 # sshd: the backup pass replicates over SSH to this machine (root, key only).
 mkdir -p /run/sshd /root/.ssh && chmod 700 /root/.ssh && ssh-keygen -A >/dev/null 2>&1 && /usr/sbin/sshd -o PasswordAuthentication=no -o PermitRootLogin=prohibit-password
+# Samba, for the SMB pass (nos-agent writes its share configuration).
+smbd --daemon --no-process-group 2>/var/log/smbd.log || true
 dockerd >/var/log/dockerd.log 2>&1 &
 for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 0.5; done
 if docker info >/dev/null 2>&1; then

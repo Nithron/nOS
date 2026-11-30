@@ -822,7 +822,7 @@ Backend + web · high · **in progress**: F-7 (audit log) built (branch `revisio
   path check passes.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
-CI · high · **in progress**: the app lifecycle and backups done (branch `revision/issue-22-e2e`); WireGuard, ACME, alerts, SMB/NFS from a client and uninstall next
+CI · high · **in progress**: the app lifecycle, backups and SMB done (branch `revision/issue-22-e2e`); NFS, WireGuard, ACME, alerts and uninstall next
 The ISO and live tests cover install, first boot, storage create/scrub,
 shares (agent level), apps install, sync, update and rollback, and every page.
 Missing: backup schedules, retention, replication over SSH and restore;
@@ -853,6 +853,14 @@ step passes (`ONLY=apps scripts/live-ui/run.sh`).
   schedule, then exit 255 on the send. After: the pass passes, twice in a
   row. (Restoring from a remote point is F-10's; the local restore is in
   the storage pass.)
+**Part 3, SMB from a client (2026-11-30):** a new live pass (`ONLY=smb`).
+Three users get SMB passwords through `/api/v1/smb/users`, and a share has
+an owner and a reader. With smbclient (SMB3) against the container's Samba:
+- the owner writes a file, which is theirs on disk;
+- the reader lists and reads it, but writing is `NT_STATUS_ACCESS_DENIED`;
+- a user with no access and a wrong password are refused.
+The live image now runs smbd; the `systemctl` stand-in reports its state and
+reloads it as nos-agent asks.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**

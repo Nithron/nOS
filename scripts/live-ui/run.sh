@@ -16,6 +16,7 @@
 #   ONLY=storage scripts/live-ui/run.sh only the storage pass
 #   ONLY=apps scripts/live-ui/run.sh    only the apps pass
 #   ONLY=backup scripts/live-ui/run.sh  only the backups pass
+#   ONLY=smb scripts/live-ui/run.sh     only the SMB pass
 #   ONLY=tokens scripts/live-ui/run.sh  only the API tokens pass
 #
 # Needs docker (privileged containers, for the loop-device Btrfs pool and the
@@ -90,6 +91,10 @@ fi
 if [ -z "$ONLY" ] || [ "$ONLY" = storage ]; then
 	log "storage end to end"
 	bash "$ROOT/scripts/live-ui/storage-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
+fi
+if [ -z "$ONLY" ] || [ "$ONLY" = smb ]; then
+	log "SMB from a client"
+	bash "$ROOT/scripts/live-ui/smb-e2e.sh" "http://127.0.0.1:$API_PORT" "$NAME" "$ADMIN_USER" "$ADMIN_PASS" || status=$?
 fi
 if [ -z "$ONLY" ] || [ "$ONLY" = backup ]; then
 	log "backups end to end"

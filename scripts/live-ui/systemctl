@@ -8,8 +8,22 @@ set -eu
 op="${1:-}"
 [ "$op" = "--no-block" ] && { shift; op="${1:-}"; }
 shift || true
+[ "${1:-}" = "--quiet" ] && shift
 [ "${1:-}" = "--now" ] && { now=1; shift; } || now=0
 unit="${1:-}"
+
+# Samba runs in the container (entrypoint.sh): its state and reload.
+case "$unit" in
+smbd | smbd.service)
+	case "$op" in
+	is-active) pgrep -x smbd >/dev/null && { echo active; exit 0; } || { echo inactive; exit 3; } ;;
+	reload | reload-or-restart | restart) smbcontrol smbd reload-config ;;
+	start) pgrep -x smbd >/dev/null || smbd --daemon --no-process-group ;;
+	*) ;;
+	esac
+	exit 0
+	;;
+esac
 
 # Transient units from the systemd-run stand-in (nos-backup-*, nos-update):
 # their state as `systemctl show` gives it.
