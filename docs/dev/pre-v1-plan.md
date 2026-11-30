@@ -1209,6 +1209,13 @@ described above.
      (seconds optional) for validation, the next run and the scheduler.
      Before: the new test (every frequency type) fails. After: it passes, and
      a schedule every 10 s runs live with its retention pruning.
+122. **The sync watcher could panic when stopped** (`watcher.go`: a
+     debounce timer firing after `Stop` sent on the closed events channel;
+     "panic: send on closed channel" in CI, on unrelated PRs). **Fixed**:
+     `Stop` stops the pending timers and marks the watcher closed under the
+     timers' lock; a late timer or event is dropped. Before: the new test
+     (50 stops with pending events) panics. After: it passes, with the race
+     detector.
 121. **App status and health never saw a container, so every app upgrade
      rolled back** (`nos-app-helper.sh compose_ps`: it named the Compose
      project after the folder it got, `/srv/apps/<id>/config`, so it asked
