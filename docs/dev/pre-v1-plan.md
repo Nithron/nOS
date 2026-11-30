@@ -1863,6 +1863,23 @@ described above.
 65. **Delete then quick restore** deletes the file on the server (queue unique
     per path+op, upload priority above delete, concurrent batch). One pending
     op per path, last one wins. Reported, high.
+    **Fixed** (branch `revision/issue-65-last-op-wins`).
+    - **Before:** confirmed. A new test queued a delete and then an upload
+      for one path: both stayed, and the dequeue returned the upload first
+      (priority 1), then the delete, which removed the restored file from
+      the server. The engine sent a delete without looking whether the file
+      was back (the test, with no WebDAV client, panicked on the send).
+    - **Fix:** the queue is keyed by path: a new operation replaces the
+      pending one (last wins; the same operation keeps the higher
+      priority). A retried operation is put back only if nothing else was
+      queued for its path meanwhile. Databases from before are rebuilt
+      with the newest pending operation of each path. A delete whose file
+      exists again is not sent.
+    - **After:** queue tests: delete-then-upload leaves the upload, the
+      reverse the delete; a retried delete doesn't replace a newer upload;
+      an old database migrates to one operation per path and then keeps the
+      last. Engine test: a delete of a file that is back isn't sent.
+      sync-core tests pass, lint clean.
 66. **Local renames** never delete the old remote path. Handle fsnotify
     `Rename` as a remote move (or delete + upload). Reported, high.
 67. **No local scan at start**: changes while the app was closed or paused never

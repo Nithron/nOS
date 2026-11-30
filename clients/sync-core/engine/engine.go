@@ -870,6 +870,13 @@ func (e *Engine) processOperation(ctx context.Context, shareID, shareName string
 		return e.uploadFile(ctx, shareID, shareName, op.Path, localPath, op.RetryCount)
 
 	case "delete_remote":
+		// The file is back (restored, or recreated) since the delete was
+		// queued: its upload is queued too, and the server keeps it
+		// (pre-v1 #65).
+		if _, err := os.Lstat(localPath); err == nil {
+			e.logger.Info().Str("path", op.Path).Msg("Not deleting on the server: the file is back")
+			return nil
+		}
 		if err := e.webdav.Delete(ctx, shareID, op.Path); err != nil {
 			e.logger.Error().Err(err).Str("path", op.Path).Msg("Failed to delete remote file")
 			// Requeue if not permanent failure

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -121,7 +122,7 @@ func (d *Database) migrate() error {
 		last_error TEXT,
 		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		scheduled_at DATETIME,
-		UNIQUE(share_id, path, operation)
+		UNIQUE(share_id, path)
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_queue_priority ON sync_queue(priority DESC, created_at ASC);
@@ -154,8 +155,53 @@ func (d *Database) migrate() error {
 	CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_log(created_at DESC);
 	`
 
-	_, err := d.db.Exec(schema)
-	return err
+	if _, err := d.db.Exec(schema); err != nil {
+		return err
+	}
+	return d.migrateQueueToOnePerPath()
+}
+
+// migrateQueueToOnePerPath rebuilds a queue from before pre-v1 #65, keyed
+// by path and operation, to one operation per path: the newest pending one.
+func (d *Database) migrateQueueToOnePerPath() error {
+	var def string
+	if err := d.db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_queue'`).Scan(&def); err != nil {
+		return err
+	}
+	if !strings.Contains(def, "UNIQUE(share_id, path, operation)") {
+		return nil
+	}
+	tx, err := d.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, q := range []string{
+		`CREATE TABLE sync_queue_one (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			share_id TEXT NOT NULL,
+			path TEXT NOT NULL,
+			operation TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			retry_count INTEGER NOT NULL DEFAULT 0,
+			last_error TEXT,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			scheduled_at DATETIME,
+			UNIQUE(share_id, path)
+		)`,
+		`INSERT INTO sync_queue_one SELECT * FROM sync_queue q
+			WHERE q.id = (SELECT id FROM sync_queue n WHERE n.share_id = q.share_id AND n.path = q.path
+				ORDER BY n.scheduled_at DESC, n.id DESC LIMIT 1)`,
+		`DROP TABLE sync_queue`,
+		`ALTER TABLE sync_queue_one RENAME TO sync_queue`,
+		`CREATE INDEX IF NOT EXISTS idx_queue_priority ON sync_queue(priority DESC, created_at ASC)`,
+		`CREATE INDEX IF NOT EXISTS idx_queue_scheduled ON sync_queue(scheduled_at)`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return fmt.Errorf("migrate the sync queue: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 // GetFile retrieves a file entry by share and path.
@@ -360,12 +406,21 @@ type QueueOperation struct {
 	ScheduledAt time.Time
 }
 
-// EnqueueOperation adds an operation to the sync queue.
+// EnqueueOperation queues an operation for a path. A path has one pending
+// operation, the last one queued: it replaces an earlier one of another
+// kind (pre-v1 #65: a delete and then an upload of a restored file were
+// both kept, the upload ran first, and the delete removed the file from
+// the server).
 func (d *Database) EnqueueOperation(shareID, path, operation string, priority int) error {
 	query := `INSERT INTO sync_queue (share_id, path, operation, priority, scheduled_at)
 			  VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-			  ON CONFLICT(share_id, path, operation) DO UPDATE SET
-			  priority = MAX(excluded.priority, sync_queue.priority),
+			  ON CONFLICT(share_id, path) DO UPDATE SET
+			  priority = CASE WHEN sync_queue.operation = excluded.operation
+			                  THEN MAX(excluded.priority, sync_queue.priority)
+			                  ELSE excluded.priority END,
+			  retry_count = CASE WHEN sync_queue.operation = excluded.operation THEN sync_queue.retry_count ELSE 0 END,
+			  last_error = CASE WHEN sync_queue.operation = excluded.operation THEN sync_queue.last_error ELSE NULL END,
+			  operation = excluded.operation,
 			  scheduled_at = CURRENT_TIMESTAMP`
 	_, err := d.db.Exec(query, shareID, path, operation, priority)
 	return err
@@ -418,14 +473,17 @@ func (d *Database) DequeueOperations(shareID string, limit int) ([]QueueOperatio
 	return ops, rows.Err()
 }
 
-// RequeueOperation puts an operation back in the queue with a delay.
+// RequeueOperation puts a failed operation back in the queue with a delay,
+// unless another operation was queued for the path while it ran: that one
+// is newer and wins.
 func (d *Database) RequeueOperation(shareID, path, operation, lastError string, retryCount int, delay time.Duration) error {
 	query := `INSERT INTO sync_queue (share_id, path, operation, priority, retry_count, last_error, scheduled_at)
 			  VALUES (?, ?, ?, 0, ?, ?, datetime('now', '+' || ? || ' seconds'))
-			  ON CONFLICT(share_id, path, operation) DO UPDATE SET
+			  ON CONFLICT(share_id, path) DO UPDATE SET
 			  retry_count = excluded.retry_count,
 			  last_error = excluded.last_error,
-			  scheduled_at = excluded.scheduled_at`
+			  scheduled_at = excluded.scheduled_at
+			  WHERE sync_queue.operation = excluded.operation`
 	_, err := d.db.Exec(query, shareID, path, operation, retryCount, lastError, int(delay.Seconds()))
 	return err
 }
