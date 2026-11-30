@@ -84,6 +84,10 @@ type Share struct {
 	// used to be here that no API could set; the share form's sync tab
 	// was ignored.)
 	SyncDisabled bool `json:"sync_disabled,omitempty"`
+
+	// QuotaBytes limits how much the share holds (a Btrfs qgroup on its
+	// subvolume, decision D-11); 0: no limit.
+	QuotaBytes int64 `json:"quota_bytes,omitempty"`
 }
 
 // SMBEnabled reports whether the share is exported over SMB.

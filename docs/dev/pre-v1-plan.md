@@ -38,6 +38,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-6 | 2026-11-29 | **UI direction:** every addition to the web UI, desktop and mobile apps follows the nithron-site session's direction; ask that session when unsure. Also in `CLAUDE.md`. | Thiago | — |
 | D-7 | 2026-11-29 | **Docs that describe a feature not built yet** are corrected to say it isn't available yet as soon as the feature's issue is opened for work, and rewritten when it ships. | Claude | Users read the docs today; a feature planned for v1 is still not there. |
 | D-8 | 2026-11-30 | **API tokens (F-3):** `nos_at_` + 32 random bytes, shown once, stored as SHA-256 in `/etc/nos/api-tokens.json` (0600). Admins create them, with a name, scopes and an optional expiry (`30d`, `1y`). A token acts as the admin who made it, but only on the routes its scopes allow: `<area>:read` for GET and `<area>:write` for changes, in the areas `shares`, `pools`, `snapshots`, `backups`, `apps`, `system` (health, metrics, info). Everything else, such as sign-in, users, tokens, setup, network, updates, recovery and support, is never open to a token. A route table (`tokenScopeFor`) maps each route to its scope, and the route-walk test checks every route against it. A bearer token needs no CSRF token (no cookie is involved). The API is `GET/POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`, the shapes `nosctl` already sends. | Claude, on Thiago's "use your best judgment" | nAI needs read-only access first (pool usage, snapshots, backups), then chosen actions. A token derived from an admin keeps one permission model; scopes per area are few enough to show as checkboxes. Hashing is enough for 256-bit random tokens (no slow hash needed). Areas that can lock you out or take over the box stay session-only. |
+| D-11 | 2026-11-30 | **Quotas (F-8):** a share's quota is a Btrfs qgroup limit on its subvolume, set by nos-agent when shares are applied. The first quota on a pool turns quotas on for it: simple quotas (`--simple`, kernel 6.7 and later; Debian 13 has 6.12) where possible, full qgroups otherwise. Shares on Btrfs are subvolumes already, and on an install `/srv/shares` is on the Btrfs root. A share in a plain folder gets a warning, not a quota; its data isn't moved into a subvolume. | Claude, on Thiago's "use your best judgment" | Simple quotas enforce limits with almost none of full qgroups' cost on snapshot-heavy pools. Quotas are only on where someone asked for one. Moving data to convert a folder is a separate, risky operation, not a side effect of saving a share. |
 
 ---
 
@@ -765,7 +766,26 @@ Mobile · high · **open** · features F-4 (file sync on Android) and F-5 (iOS).
 CI + clients · high · **open** · feature F-6.
 
 ### 21. Audit log, quotas and data export
-Backend + web · high · **open** · features F-7, F-8, F-9.
+Backend + web · high · **in progress**: F-8 (quotas, branch `revision/issue-21-quotas`, D-11) built; F-7 in #51; F-9 next · features F-7, F-8, F-9.
+**Fix, F-8:**
+- **The share:** `quota_bytes` (0 is no limit; 1 MiB to 1 EiB).
+- **nos-agent:** sets or lifts the subvolume's qgroup limit when shares are
+  applied, turning quotas on for the pool the first time (simple, else full).
+  A plain folder gets a warning. `GET /v1/shares/usage?path=` reads `btrfs
+  qgroup show -reF --raw`.
+- **nosd:** `GET /api/v1/shares/{name}/usage`.
+- **The share form:** a Quota field in GiB, and the usage when editing.
+- **Docs:** `docs/admin/shares.md`.
+**After, F-8:**
+- The done-when, live: the storage pass (`ONLY=storage`) mounts a Btrfs disk
+  on `/srv/shares`, makes a share with a 32 MiB quota through the API, finds
+  the limit on its subvolume, and a 48 MiB write fails. Usage reports
+  `{"quota":true,"used":33308672,"limit":33554432}`.
+- Agent tests: quotas turned on, then the limit, the limit lifted, a plain
+  folder warned, validation, and parsing `qgroup show`.
+- nosd test: the quota reaches the agent, usage comes back, 0 lifts the
+  limit, and 1000 bytes is refused.
+- All nosd, agent and web tests pass, and lint and the path check are clean.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
 CI · high · **open**
@@ -1205,7 +1225,7 @@ and the agent; UI page (filter, export) per D-6; retention setting; exported in
 the support bundle (redacted). **Done when:** the route-table test checks that
 every mutating admin route writes an audit entry.
 
-### F-8. Quotas
+### F-8. Quotas (built: issue 21)
 **Plan:** Btrfs qgroups per share subvolume (shares become subvolumes where
 they aren't), set and shown in the share dialog; usage reported; enforcement
 tested in the storage E2E (write past the limit fails). Note qgroup performance

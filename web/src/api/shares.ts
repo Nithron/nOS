@@ -33,6 +33,8 @@ export interface Share {
   apps?: string[]
   /** whether NithronSync clients (sync API, WebDAV) may sync it */
   sync: { enabled: boolean }
+  /** the most the share may hold, in bytes (a Btrfs quota); absent: no limit */
+  quota_bytes?: number
   created_at: string
   updated_at: string
 }
@@ -46,6 +48,17 @@ export interface ShareInput {
   readers?: string[]
   apps?: string[]
   sync?: { enabled: boolean }
+  /** 0 lifts the limit */
+  quota_bytes?: number
+}
+
+/** A share's space against its quota (GET /api/v1/shares/{name}/usage). */
+export interface ShareUsage {
+  /** quotas are on for its pool and it has a qgroup */
+  quota: boolean
+  used: number
+  /** 0: no limit */
+  limit: number
 }
 
 export type CreateShareRequest = ShareInput & { name: string }
@@ -67,6 +80,7 @@ export interface Policy {
 }
 
 export const sharesApi = {
+  usage: (name: string) => http.get<ShareUsage>(`/v1/shares/${encodeURIComponent(name)}/usage`),
   list: () => http.get<Share[]>('/v1/shares'),
   create: (data: CreateShareRequest) => http.post<Share>('/v1/shares', data),
   update: (name: string, data: UpdateShareRequest) =>

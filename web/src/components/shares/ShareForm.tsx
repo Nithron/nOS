@@ -14,7 +14,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Chip } from '@/components/ui/chip'
 import { Separator } from '@/components/ui/separator'
 import { PermissionsEditor } from '@/components/shares/PermissionsEditor'
-import { usePolicy, type Share, type CreateShareRequest, type UpdateShareRequest } from '@/api/shares'
+import { sharesApi, usePolicy, type Share, type CreateShareRequest, type UpdateShareRequest } from '@/api/shares'
+import { useQuery } from '@tanstack/react-query'
+import { formatBytes } from '@/lib/utils'
 import { AppAccess } from '@/components/shares/AppAccess'
 
 const shareNameSchema = z.string()
@@ -45,6 +47,10 @@ const shareFormSchema = z.object({
 	owners: z.array(z.string()),
 	readers: z.array(z.string()),
 	apps: z.array(z.string()),
+	/** GiB; '' = no limit */
+	quota_gib: z
+		.string()
+		.refine((v) => v === '' || (/^\d+(\.\d+)?$/.test(v) && Number(v) >= 0.001), 'A number of GiB, or empty for no limit'),
 })
 
 type ShareFormData = z.infer<typeof shareFormSchema>
@@ -54,6 +60,28 @@ interface ShareFormProps {
 	onSubmit: (data: CreateShareRequest | UpdateShareRequest) => Promise<void>
 	onCancel: () => void
 	mode: 'create' | 'edit'
+}
+
+const GIB = 1024 ** 3
+
+/** Used against the quota, from nos-agent. */
+function ShareUsageLine({ name }: { name: string }) {
+	const { data } = useQuery({ queryKey: ['shares', name, 'usage'], queryFn: () => sharesApi.usage(name) })
+	if (!data) return null
+	if (!data.quota) {
+		return <p className="text-sm text-muted-foreground">No quota is set on this share's folder.</p>
+	}
+	return (
+		<p className="text-sm">
+			<span className="font-mono">{formatBytes(data.used)}</span> used
+			{data.limit > 0 ? (
+				<>
+					{' '}
+					of <span className="font-mono">{formatBytes(data.limit)}</span>
+				</>
+			) : null}
+		</p>
+	)
 }
 
 export function ShareForm({ share, onSubmit, onCancel, mode }: ShareFormProps) {
@@ -98,6 +126,7 @@ export function ShareForm({ share, onSubmit, onCancel, mode }: ShareFormProps) {
 			owners: share?.owners || [],
 			readers: share?.readers || [],
 			apps: share?.apps || [],
+			quota_gib: share?.quota_bytes ? String(+(share.quota_bytes / GIB).toFixed(3)) : '',
 		},
 	})
 
@@ -113,9 +142,11 @@ export function ShareForm({ share, onSubmit, onCancel, mode }: ShareFormProps) {
 
 	const pathPreview = watchName ? `/srv/shares/${watchName}` : '/srv/shares/<name>'
 
-	const handleFormSubmit = async (data: ShareFormData) => {
+	const handleFormSubmit = async (form: ShareFormData) => {
 		setIsSubmitting(true)
 		try {
+			const { quota_gib, ...rest } = form
+			const data = { ...rest, quota_bytes: quota_gib === '' ? 0 : Math.round(Number(quota_gib) * GIB) }
 			if (mode === 'create') {
 				await onSubmit(data as CreateShareRequest)
 			} else {
@@ -167,6 +198,22 @@ export function ShareForm({ share, onSubmit, onCancel, mode }: ShareFormProps) {
 									{...register('description')}
 									placeholder="Shared documents and files"
 								/>
+							</div>
+
+							<div className="space-y-2">
+								<Label htmlFor="quota">Quota (GiB)</Label>
+								<Input
+									id="quota"
+									inputMode="decimal"
+									className={`w-40 font-mono ${errors.quota_gib ? 'border-destructive' : ''}`}
+									placeholder="No limit"
+									{...register('quota_gib')}
+								/>
+								{errors.quota_gib && <p className="text-sm text-destructive">{errors.quota_gib.message}</p>}
+								<p className="text-sm text-muted-foreground">
+									The most this share may hold. Empty: no limit. Writing past it fails.
+								</p>
+								{mode === 'edit' && share ? <ShareUsageLine name={share.name} /> : null}
 							</div>
 						</div>
 					</Card>
