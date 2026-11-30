@@ -2050,6 +2050,21 @@ described above.
       `-race`, lint clean; the desktop app builds.
 72. **Delta upload reads the whole file into RAM** (`hash.go:219`, byte-wise
     append). Stream it. Reported, high.
+    **Fixed** (branch `revision/issue-72-delta-streaming`).
+    - **Before:** confirmed: `ComputeDeltaPlanFromReader` began with
+      `io.ReadAll`; measured, it allocated 573 MiB to plan a 256 MiB file.
+      New data also gathered with no limit: the engine checked its 40 MiB
+      cap only after the whole plan was made.
+    - **Fix:** the plan streams the file through a window of one block (in
+      a buffer of two, compacted every block) and makes the same decisions
+      as before. With a cap it stops at `ErrTooMuchNewData` as soon as the
+      new data passes it; the engine passes its 40 MiB.
+    - **After:** a test compares the streaming plan with the old one
+      (kept in the test) on 400 generated edits (insertions, deletions,
+      changed bytes, repeated blocks, short last blocks, empty files): the
+      same operations each time, and each plan rebuilds the file. The same
+      256 MiB file now allocates 1 MiB (the test allows 64); the cap stops
+      planning early. sync-core tests pass with `-race`, lint clean.
 73. **Case-insensitive filesystems collide** (`Readme.md`/`README.md` on Windows
     and macOS). Detect and keep both (rename locally, report). Reported, high.
 74. **Engine start failure is terminal** (offline at login: daemon exits, desktop

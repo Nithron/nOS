@@ -2,8 +2,10 @@
 package hash
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"hash/adler32"
@@ -184,7 +186,9 @@ type DeltaOp struct {
 }
 
 // ComputeDeltaPlan computes the delta between local and remote block hashes.
-func ComputeDeltaPlan(localPath string, remoteBlocks *BlockHashes, blockSize int) (*DeltaPlan, error) {
+// With maxNewData > 0 it stops with ErrTooMuchNewData once the new data
+// passes that.
+func ComputeDeltaPlan(localPath string, remoteBlocks *BlockHashes, blockSize int, maxNewData int64) (*DeltaPlan, error) {
 	f, err := os.Open(localPath)
 	if err != nil {
 		return nil, err
@@ -196,11 +200,31 @@ func ComputeDeltaPlan(localPath string, remoteBlocks *BlockHashes, blockSize int
 		return nil, err
 	}
 
-	return ComputeDeltaPlanFromReader(f, stat.Size(), remoteBlocks, blockSize)
+	return ComputeDeltaPlanLimited(f, stat.Size(), remoteBlocks, blockSize, maxNewData)
 }
+
+// ErrTooMuchNewData: the file has more new data than the plan's limit; a
+// delta wouldn't be worth it.
+var ErrTooMuchNewData = errors.New("too much new data for a delta")
 
 // ComputeDeltaPlanFromReader computes delta from a reader.
 func ComputeDeltaPlanFromReader(r io.Reader, localSize int64, remoteBlocks *BlockHashes, blockSize int) (*DeltaPlan, error) {
+	return ComputeDeltaPlanLimited(r, localSize, remoteBlocks, blockSize, 0)
+}
+
+// ComputeDeltaPlanLimited computes the delta from a reader, streaming: it
+// holds one block (in a buffer of two) and the new data, not the file
+// (pre-v1 #72: it read the whole file into memory first). With
+// maxNewData > 0 it stops with ErrTooMuchNewData once the new data passes
+// that, instead of gathering all of it.
+//
+// The weak hash rolls one byte at a time (Adler-32, the same value
+// adler32.Checksum gives the server); the strong hash is computed only when
+// the weak one matches, and any remote block can be used any number of
+// times. The window always holds min(blockSize, bytes left) bytes: a full
+// window is a whole block ahead, a short one means the end of the file,
+// where the remote file's short last block can match.
+func ComputeDeltaPlanLimited(r io.Reader, localSize int64, remoteBlocks *BlockHashes, blockSize int, maxNewData int64) (*DeltaPlan, error) {
 	if blockSize <= 0 {
 		blockSize = DefaultBlockSize
 	}
@@ -215,51 +239,53 @@ func ComputeDeltaPlanFromReader(r io.Reader, localSize int64, remoteBlocks *Bloc
 		TotalBytes: localSize,
 	}
 
-	// Read the entire file (for simplicity - production would stream)
-	data, err := io.ReadAll(r)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(data) == 0 {
-		return plan, nil
-	}
-
-	// Find matching blocks. The weak hash rolls one byte at a time (Adler-32,
-	// the same value adler32.Checksum gives the server); the strong hash is
-	// computed only when the weak one matches. (It was recomputed from
-	// scratch at every offset, and each remote block could be reused only
-	// once, so repeated content was sent again.)
-	var pendingData []byte
-	pos := 0
-	var win adlerWindow
-	haveWin := false
-	if len(data) >= blockSize {
-		win = newAdlerWindow(data[:blockSize])
-		haveWin = true
-	}
-
-	// The remote file's last block is usually shorter than blockSize and
-	// can only match at one place: where it would end the new file.
 	var tail *BlockHash
 	if n := len(remoteBlocks.Blocks); n > 0 && remoteBlocks.Blocks[n-1].Size < blockSize {
 		tail = &remoteBlocks.Blocks[n-1]
 	}
 
-	for pos < len(data) {
-		if tail != nil && len(data)-pos == tail.Size && BytesHash(data[pos:]) == tail.StrongHash {
-			if len(pendingData) > 0 {
-				plan.Operations = append(plan.Operations, DeltaOp{Type: "data", Size: len(pendingData), Data: pendingData})
-				pendingData = nil
-			}
+	in := bufio.NewReaderSize(r, 64<<10)
+	buf := make([]byte, 2*blockSize)
+	s, e := 0, 0 // the window is buf[s:e]
+	eof := false
+	fill := func() error { // after a block is used: the next one
+		s, e = 0, 0
+		n, err := io.ReadFull(in, buf[:blockSize])
+		e = n
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			eof = true
+			return nil
+		}
+		return err
+	}
+	if err := fill(); err != nil {
+		return nil, err
+	}
+
+	var pendingData []byte
+	var newData int64
+	flush := func() {
+		if len(pendingData) > 0 {
+			plan.Operations = append(plan.Operations, DeltaOp{Type: "data", Size: len(pendingData), Data: pendingData})
+			pendingData = nil
+		}
+	}
+	var win adlerWindow
+	haveWin := e-s == blockSize
+	if haveWin {
+		win = newAdlerWindow(buf[s:e])
+	}
+
+	for e > s {
+		if tail != nil && eof && e-s == tail.Size && BytesHash(buf[s:e]) == tail.StrongHash {
+			flush()
 			plan.Operations = append(plan.Operations, DeltaOp{Type: "copy", Offset: tail.Offset, Size: tail.Size, BlockIndex: tail.Index})
 			plan.SavedBytes += int64(tail.Size)
-			break
+			return plan, nil
 		}
 		if haveWin {
 			if indices, ok := weakMap[win.sum()]; ok {
-				blockData := data[pos : pos+blockSize]
-				strongHash := BytesHash(blockData)
+				strongHash := BytesHash(buf[s:e])
 				matched := -1
 				for _, idx := range indices {
 					if remoteBlocks.Blocks[idx].StrongHash == strongHash {
@@ -268,10 +294,7 @@ func ComputeDeltaPlanFromReader(r io.Reader, localSize int64, remoteBlocks *Bloc
 					}
 				}
 				if matched >= 0 {
-					if len(pendingData) > 0 {
-						plan.Operations = append(plan.Operations, DeltaOp{Type: "data", Size: len(pendingData), Data: pendingData})
-						pendingData = nil
-					}
+					flush()
 					plan.Operations = append(plan.Operations, DeltaOp{
 						Type:       "copy",
 						Offset:     remoteBlocks.Blocks[matched].Offset,
@@ -279,10 +302,12 @@ func ComputeDeltaPlanFromReader(r io.Reader, localSize int64, remoteBlocks *Bloc
 						BlockIndex: matched,
 					})
 					plan.SavedBytes += int64(blockSize)
-					pos += blockSize
-					haveWin = pos+blockSize <= len(data)
+					if err := fill(); err != nil {
+						return nil, err
+					}
+					haveWin = e-s == blockSize
 					if haveWin {
-						win = newAdlerWindow(data[pos : pos+blockSize])
+						win = newAdlerWindow(buf[s:e])
 					}
 					continue
 				}
@@ -290,24 +315,37 @@ func ComputeDeltaPlanFromReader(r io.Reader, localSize int64, remoteBlocks *Bloc
 		}
 
 		// No match here: this byte is new data; the window moves one byte.
-		pendingData = append(pendingData, data[pos])
-		if haveWin && pos+blockSize < len(data) {
-			win.roll(data[pos], data[pos+blockSize])
+		out := buf[s]
+		pendingData = append(pendingData, out)
+		newData++
+		if maxNewData > 0 && newData > maxNewData {
+			return nil, ErrTooMuchNewData
+		}
+		s++
+		if !eof {
+			c, err := in.ReadByte()
+			switch {
+			case err == io.EOF:
+				eof = true
+			case err != nil:
+				return nil, err
+			default:
+				if e == len(buf) { // keep the window at the buffer's start
+					e = copy(buf, buf[s:e])
+					s = 0
+				}
+				buf[e] = c
+				e++
+			}
+		}
+		if haveWin && !eof && e-s == blockSize {
+			win.roll(out, buf[e-1])
 		} else {
 			haveWin = false
 		}
-		pos++
 	}
 
-	// Emit any remaining pending data
-	if len(pendingData) > 0 {
-		plan.Operations = append(plan.Operations, DeltaOp{
-			Type: "data",
-			Size: len(pendingData),
-			Data: pendingData,
-		})
-	}
-
+	flush()
 	return plan, nil
 }
 

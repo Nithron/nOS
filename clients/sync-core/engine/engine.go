@@ -1033,12 +1033,17 @@ func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath
 	}
 
 	// Compute delta plan
-	// The plan uses the server's block size (it picks its own).
+	// The plan uses the server's block size (it picks its own), streams the
+	// file, and stops once the new data passes what one request can carry
+	// (pre-v1 #72: it read the whole file into memory first).
 	plan, err := hash.ComputeDeltaPlan(localPath, &hash.BlockHashes{
 		BlockSize: int(remoteHashes.BlockSize),
 		FileSize:  remoteHashes.Size,
 		Blocks:    convertAPIBlockHashes(remoteHashes.Blocks),
-	}, int(remoteHashes.BlockSize))
+	}, int(remoteHashes.BlockSize), maxDeltaNewData)
+	if errors.Is(err, hash.ErrTooMuchNewData) {
+		return errDeltaNotWorthIt
+	}
 	if err != nil {
 		return err
 	}
@@ -1059,7 +1064,7 @@ func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath
 	}
 	// The server takes at most 64 MiB per request (base64 grows data by a
 	// third); more new data goes as a whole-file upload.
-	if newBytes > 40<<20 {
+	if newBytes > maxDeltaNewData {
 		return errDeltaNotWorthIt
 	}
 	// The server rebuilds the file and checks it against the hash; if the
@@ -1072,6 +1077,10 @@ func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath
 }
 
 var errDeltaNotWorthIt = errors.New("a delta upload wouldn't save enough")
+
+// maxDeltaNewData is the most new data a delta upload carries: the server
+// takes at most 64 MiB per request, and base64 grows data by a third.
+const maxDeltaNewData = 40 << 20
 
 func (e *Engine) handleConflict(shareID, path string, localModTime time.Time, localHash string, remote api.FileChange) {
 	e.logger.Warn().
