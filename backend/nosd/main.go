@@ -39,7 +39,7 @@ func main() {
 	})
 
 	// stores to flush on shutdown
-	rl := ratelimit.New(cfg.RateLimitPath)
+	rl := ratelimit.Open(cfg.RateLimitPath) // the router's store: flushed at shutdown
 
 	srv := &http.Server{
 		Addr:              cfg.Bind,

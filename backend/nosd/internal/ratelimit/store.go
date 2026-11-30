@@ -29,6 +29,26 @@ type Store struct {
 	ops         int
 }
 
+var (
+	openMu sync.Mutex
+	opened = map[string]*Store{}
+)
+
+// Open returns the process's one store for path: the router counts with it
+// and main flushes it at shutdown (pre-v1 #32: they had a store each on the
+// same file, and main's, loaded at startup, was saved over the live counts).
+func Open(path string) *Store {
+	openMu.Lock()
+	defer openMu.Unlock()
+	if s, ok := opened[path]; ok {
+		return s
+	}
+	s := New(path)
+	opened[path] = s
+	return s
+}
+
+// New loads a store of its own from path (tests; nosd uses Open).
 func New(path string) *Store {
 	s := &Store{path: path, st: State{Version: 1, Buckets: map[string]Bucket{}}}
 	_ = s.load()

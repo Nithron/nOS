@@ -136,7 +136,7 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 		appsManager = nil
 	}
 	// Disk-backed session and ratelimit stores
-	rlStore := ratelimit.New(cfg.RateLimitPath)
+	rlStore := ratelimit.Open(cfg.RateLimitPath) // the one main flushes at shutdown
 	mgr := session.New(cfg.SessionsPath)
 
 	// The first-boot setup code is owned by one manager per state file; main
