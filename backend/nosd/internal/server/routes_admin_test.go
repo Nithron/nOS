@@ -62,7 +62,6 @@ var userMayCall = map[string]string{
 // openIssues are changing routes a user can still call, each an open issue
 // of docs/dev/pre-v1-plan.md; the fix for that issue removes the line.
 var openIssues = map[string]string{
-	"POST /api/v1/health/smart/scan": "#13, a SMART scan that does nothing",
 
 	"POST /api/v1/sync/encryption/initialize":                     "#15, the encryption placeholder",
 	"POST /api/v1/sync/encryption/unlock":                         "#15, the encryption placeholder",

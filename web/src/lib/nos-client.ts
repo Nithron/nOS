@@ -421,7 +421,7 @@ export const http = {
     scan: () => httpCore.post('/v1/smart/scan'),
     devices: () => httpCore.get('/v1/smart/devices'),
     test: (device: string) => httpCore.get(`/v1/smart/test/${device}`),
-    runTest: (device: string, type: string) => httpCore.post(`/v1/smart/test/${device}`, { type }),
+    runTest: (device: string, type: string) => httpCore.post(`/v1/smart/test/${device}`, { test_type: type }),
   },
 };
 

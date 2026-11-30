@@ -3,11 +3,11 @@ package disks
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
+	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
+	"nos/backend/nosd/pkg/agentclient"
 	"nos/backend/nosd/pkg/shell"
 )
 
@@ -87,72 +87,25 @@ func Collect(ctx context.Context) ([]Disk, error) {
 	return out, nil
 }
 
-func SmartSummaryFor(ctx context.Context, devicePath string) *SmartSummary {
-	if _, err := exec.LookPath("smartctl"); err != nil {
+// SmartSummaryFor reads a disk's SMART health through nos-agent (smartctl
+// needs root; run as the nos user it always failed and every disk showed no
+// SMART data). nil when there is none (no SMART support, agent down).
+func SmartSummaryFor(ctx context.Context, agentSocket, devicePath string) *SmartSummary {
+	var out struct {
+		Passed       *bool `json:"passed"`
+		TemperatureC *int  `json:"temperature_c"`
+		PowerOnHours *int  `json:"power_on_hours"`
+		Reallocated  *int  `json:"reallocated"`
+		MediaErrors  *int  `json:"media_errors"`
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := agentclient.New(agentSocket).GetJSON(ctx, "/v1/smart?device="+url.QueryEscape(devicePath), &out); err != nil {
 		return nil
 	}
-	res, err := shell.Run(ctx, 3*time.Second, "smartctl", "-H", "-A", devicePath, "-j")
-	if err != nil {
+	if out.Passed == nil && out.TemperatureC == nil && out.PowerOnHours == nil {
 		return nil
 	}
-	var parsed map[string]any
-	if err := json.Unmarshal(res.Stdout, &parsed); err != nil {
-		return nil
-	}
-	var healthy *bool
-	if s, ok := parsed["smart_status"].(map[string]any); ok {
-		if p, ok := s["passed"].(bool); ok {
-			healthy = &p
-		}
-	}
-	var temp *int
-	if t, ok := parsed["temperature"].(map[string]any); ok {
-		if c, ok := t["current"].(float64); ok {
-			v := int(c)
-			temp = &v
-		}
-	}
-	var poh *int
-	var reallocated *int
-	var mediaErr *int
-	if a, ok := parsed["power_on_time"].(map[string]any); ok {
-		if h, ok := a["hours"].(float64); ok {
-			v := int(h)
-			poh = &v
-		}
-	}
-	// try vendor tables for extended info
-	if table, ok := parsed["ata_smart_attributes"].(map[string]any); ok {
-		if jv, ok2 := table["table"].([]any); ok2 {
-			for _, row := range jv {
-				if m, ok3 := row.(map[string]any); ok3 {
-					if name, ok4 := m["name"].(string); ok4 {
-						ln := strings.ToLower(name)
-						if strings.Contains(ln, "reallocated") {
-							if raw, ok5 := m["raw"].(map[string]any); ok5 {
-								if val, ok6 := raw["value"].(float64); ok6 {
-									x := int(val)
-									reallocated = &x
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-	if nvme, ok := parsed["nvme_smart_health_information_log"].(map[string]any); ok {
-		if me, ok2 := nvme["media_errors"].(float64); ok2 {
-			v := int(me)
-			mediaErr = &v
-		}
-		if t, ok2 := nvme["temperature"].(float64); ok2 && temp == nil {
-			vv := int(t)
-			temp = &vv
-		}
-	}
-	if healthy == nil && temp == nil && poh == nil {
-		return nil
-	}
-	return &SmartSummary{Healthy: healthy, TempCelsius: temp, PowerOnHours: poh, Reallocated: reallocated, MediaErrors: mediaErr}
+	return &SmartSummary{Healthy: out.Passed, TempCelsius: out.TemperatureC, PowerOnHours: out.PowerOnHours,
+		Reallocated: out.Reallocated, MediaErrors: out.MediaErrors}
 }
