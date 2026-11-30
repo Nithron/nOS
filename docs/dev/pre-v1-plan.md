@@ -1685,10 +1685,37 @@ described above.
     runs the ISO build and install test.
 59. **CI: "Unit tests: Shares ACL"** runs `go test` in a container without Go,
     failure swallowed. Make it run or remove it. Reported, medium.
+    **Fixed** with 24 (found 128): the step, which tested a package removed
+    in phase 3 and passed on failure, is removed with the two other steps
+    that tested nothing; the live passes and the ISO install test cover the
+    same ground for real.
 60. **CI: promoting a pre-release** fires `released`, not `published`: never
     reaches stable or `/docs`. Handle `released` too (publish job idempotent).
     SBOMs not attached; no top-level `permissions:`; the iso job has
     `contents: write` while running a privileged container. Reported, low.
+    **Fixed** (branch `revision/issue-60-release-flow`).
+    - **Before:** confirmed, and one more: the release upload set
+      `prerelease: false`, so publishing a pre-release turned it into a
+      release on GitHub while its packages went to beta only. Promoting it
+      fires `released`, which no job handled, so stable and `/docs` never
+      got it; and a rebuild there would have failed anyway, as `publish.sh`
+      refuses a version beta already has with other bytes. Both release
+      events would also have shared one concurrency group, the second
+      cancelling the first. No top-level `permissions:`; the ISO job had
+      `contents: write` in its privileged container though it uploads
+      only workflow artifacts. The SBOMs were already attached (since 20).
+    - **Fix:** the workflow runs on `published` and `released`, each in its
+      own concurrency group. The upload keeps the release's own pre-release
+      flag. A new job, on `released`, downloads the packages and docs the
+      pre-release attached and publishes those same files to stable (beta
+      skips them as identical); a release published as stable has nothing
+      attached yet then, and its `published` run publishes it. The key and
+      deploy-key setup is one script, `packaging/apt-repo/ci-publish.sh`,
+      for both. `permissions: contents: read` at the top; the ISO job no
+      longer asks for more.
+    - **After:** the workflow parses and actionlint finds nothing new (two
+      notes on older steps); shellcheck on the new script. It runs for real
+      at the first release and its promotion (release checklist).
 61. **Maintainer scripts**: nos-shares postinst tests `-f` on a directory (never
     starts services); its `inet filter` accept rules can't override nOS's drop
     policy; nos-web's Caddy override flip-flops with nos's and points at a
