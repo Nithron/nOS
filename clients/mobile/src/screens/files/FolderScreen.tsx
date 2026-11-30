@@ -18,7 +18,7 @@ import {FolderEntry} from '../../api/types';
 import {FilesStackParamList} from '../../navigation/RootNavigator';
 import {errorMessage} from '../../stores/authStore';
 import {Button} from '../../components/Button';
-import {ChevronRightIcon, FileIcon, FolderIcon} from '../../components/icons';
+import {ChevronRightIcon} from '../../components/icons';
 import {EmptyState} from '../../components/layout';
 import {StatusMark, Working} from '../../components/pixel';
 import {RefreshButton, Toolbar, useRefresh} from '../../components/Refresh';
@@ -31,6 +31,7 @@ import {
   usePalette,
   useThemedStyles,
 } from '../../theme/theme';
+import {KeepOnPhone} from '../../components/KeepOnPhone';
 
 type FolderNavigationProp = NativeStackNavigationProp<
   FilesStackParamList,
@@ -83,14 +84,12 @@ export function FolderScreen(): React.JSX.Element {
   };
 
   const renderEntry = ({item}: {item: FolderEntry}) => {
-    const Icon = item.isDir ? FolderIcon : FileIcon;
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${item.name}, ${describeEntry(item)}`}
         style={({pressed}) => [styles.row, pressed && styles.rowPressed]}
         onPress={() => openEntry(item)}>
-        <Icon color={p.ink} />
         <View style={styles.rowText}>
           <Text style={styles.name} numberOfLines={1}>
             {item.name}
@@ -128,7 +127,8 @@ export function FolderScreen(): React.JSX.Element {
     );
   };
 
-  const fact = loading || error ? undefined : countOf(files.length, 'item', 'items');
+  const fact =
+    loading || error ? undefined : countOf(files.length, 'item', 'items');
 
   return (
     <View style={styles.screen}>
@@ -140,6 +140,7 @@ export function FolderScreen(): React.JSX.Element {
       <Toolbar fact={fact}>
         <RefreshButton refreshing={refreshing} onPress={refresh} />
       </Toolbar>
+      <KeepOnPhone shareId={shareId} path={path} isDir />
       {error && files.length > 0 ? (
         <View style={[styles.inset, styles.banner]}>
           <StatusMark state="failed">

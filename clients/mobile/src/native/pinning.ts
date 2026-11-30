@@ -16,7 +16,7 @@ interface NosPinningModule {
 
 const nativePinning: NosPinningModule | undefined = NativeModules.NosPinning;
 
-/** Whether this build can trust a pinned key (Android only, for now). */
+/** Whether this build can trust a pinned key (Android and iOS). */
 export function pinningAvailable(): boolean {
   return nativePinning !== undefined;
 }

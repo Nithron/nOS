@@ -16,6 +16,7 @@ import {Button} from '../../components/Button';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {DeleteIcon} from '../../components/icons';
 import {Group, InfoRow} from '../../components/layout';
+import {KeepOnPhone} from '../../components/KeepOnPhone';
 import {StatusMark, Working} from '../../components/pixel';
 import {showToast} from '../../components/Toast';
 import {formatDateTime} from '../../utils/datetime';
@@ -104,7 +105,8 @@ export function FileDetailScreen(): React.JSX.Element {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.kind}>{fileKind(name)}</Text>
 
-      <Group label="File">
+      {/* No heading: the screen is one file, and its title says which. */}
+      <Group>
         <InfoRow label="Size" value={formatBytes(file.size)} />
         <InfoRow label="Modified" value={formatDateTime(file.mtime)} />
         <InfoRow label="Location" value={file.path} />
@@ -120,10 +122,15 @@ export function FileDetailScreen(): React.JSX.Element {
         ) : null}
       </Group>
 
+      <KeepOnPhone shareId={shareId} path={path} isDir={false} />
+
       <View style={styles.actions}>
+        {/* Deleting is from the NAS, apart from the switch above: last, below
+            its hairline, a line button (never filled), confirmed first. */}
         <Button
+          kind="line"
           icon={DeleteIcon}
-          label={isDeleting ? 'Deleting' : 'Delete file'}
+          label={isDeleting ? 'Deleting' : 'Delete from the NAS'}
           onPress={openConfirm}
           disabled={isDeleting}
         />
@@ -158,6 +165,12 @@ export function fileKind(name: string): string {
       return 'PNG image';
     case 'gif':
       return 'GIF image';
+    case 'heic':
+      return 'HEIC image';
+    case 'txt':
+      return 'Text file';
+    case 'md':
+      return 'Markdown text';
     case 'mp4':
       return 'MP4 video';
     case 'mov':
@@ -190,7 +203,8 @@ const detailStyles = (p: Palette) => ({
     paddingHorizontal: metrics.gutter,
     paddingTop: metrics.space4,
   },
-  actions: {paddingHorizontal: metrics.gutter, marginTop: metrics.space5},
+  // Below the last row's hairline: the delete stands apart, last.
+  actions: {paddingHorizontal: metrics.gutter, paddingTop: metrics.space5},
 });
 
 export default FileDetailScreen;

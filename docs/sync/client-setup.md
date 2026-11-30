@@ -9,7 +9,8 @@ What exists today:
 |--------|-------|
 | Sync daemon (`nithron-sync-daemon`, Linux, Windows, macOS) | Works; tested end to end in CI against a real nOS |
 | Desktop app (Wails), Linux, Windows and macOS | Builds in CI (download the binary from a CI run's artifacts); no installer, macOS unsigned |
-| Android app | A debug build from CI (download the APK from a CI run's artifacts): pairs by QR code or pasted link and browses shares; it doesn't sync files yet, and there is no store release |
+| iOS app | Builds in CI for the simulator; not signed yet, so it can't be installed on a phone until the signed release (planned) |
+| Android app | A debug build from CI (download the APK from a CI run's artifacts): pairs by QR code or pasted link, browses shares, keeps chosen files on the phone and uploads new photos; there is no store release |
 | iOS app | Not available yet |
 | File managers over WebDAV | Work with a device token as the password |
 
@@ -73,8 +74,9 @@ there yet; use the daemon for background sync).
 
 The Android app pairs with nOS and browses its shares: the folders and
 files of every share you may read, a file's details, deleting a file on a
-share you may change, and the device's sync activity. It doesn't sync files
-to the phone yet.
+share you may change, and the device's sync activity. It keeps the files
+you choose on the phone, and uploads new photos and videos (see below). It
+doesn't mirror whole folders both ways, as the desktop app does.
 
 1. Get the APK: on GitHub, open a CI run of the branch you want (**Actions →
    CI**), and download the `nithronsync-android-debug-…` artifact (kept 14
@@ -89,10 +91,37 @@ to the phone yet.
    Pairing Link**. (The **Scan QR Code** button on the Devices page shows a
    different code that only names the server; it can't pair a device.)
 
-The app keeps the tokens in Android's keystore-backed storage and trusts
-the server's key from the link instead of a certificate authority, as the
-desktop clients do. **Unpair This Phone** (Settings) removes the device in
-nOS and forgets the pairing.
+The app keeps the tokens in a file sealed with a key in Android's keystore,
+and trusts the server's key from the link instead of a certificate
+authority, as the desktop clients do. **Unpair This Phone** (Settings)
+removes the device in nOS, forgets the pairing, and deletes the files kept
+on the phone.
+
+### Keeping files on the phone
+
+Open a file or a folder and turn on **Keep on this phone**. The app
+downloads it, then checks it about every 15 minutes in the background, and
+at once when you tap **Sync now** (**Files → On this phone**):
+
+- **Changed on the NAS:** the new version is downloaded.
+- **Changed on the phone** (you opened it in another app and saved it): the
+  change is uploaded.
+- **Changed on both:** the NAS copy keeps the name, and the phone's copy is
+  uploaded beside it as `name (Conflict date time).ext`, as the desktop app
+  does.
+- **Deleted on the NAS:** the phone's copy is deleted too, unless it changed
+  on the phone; then it is uploaded again.
+
+A folder kept on the phone includes the files added to it later. **Remove
+from this phone** deletes only the phone's copy; the files stay on the NAS.
+
+### Camera upload
+
+**Settings → Camera upload:** new photos and videos go to a folder of a
+share, by month (`Camera/2026/11/`). It starts with what you take from now
+on; the photos already on the phone stay where they are. With **Wi-Fi only**
+on (the default), uploads wait for Wi-Fi. Nothing is ever deleted from the
+phone. The app asks to read photos and videos when you turn it on.
 
 Build it yourself: `cd clients/mobile && npm ci && cd android && ./gradlew
 assembleDebug` (Node, JDK 17 and the Android SDK; the APK is in

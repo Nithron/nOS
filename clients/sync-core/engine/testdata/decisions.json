@@ -1,0 +1,20 @@
+{
+  "about": "Sync decisions shared by sync-core (engine.Decide) and the phone app (src/sync/decide.ts). Hashes: \"\" = absent; base_* = at the last sync.",
+  "cases": [
+    {"name": "in step", "base_local": "a", "base_remote": "a", "local": "a", "remote": "a", "want": "none"},
+    {"name": "edited here", "base_local": "a", "base_remote": "a", "local": "b", "remote": "a", "want": "upload"},
+    {"name": "edited on the server", "base_local": "a", "base_remote": "a", "local": "a", "remote": "b", "want": "download"},
+    {"name": "both edited, differently", "base_local": "a", "base_remote": "a", "local": "b", "remote": "c", "want": "conflict"},
+    {"name": "both edited, the same way", "base_local": "a", "base_remote": "a", "local": "b", "remote": "b", "want": "record"},
+    {"name": "own upload coming back, edited again here", "base_local": "a", "base_remote": "b", "local": "c", "remote": "b", "want": "upload"},
+    {"name": "new here", "base_local": "", "base_remote": "", "local": "a", "remote": "", "want": "upload"},
+    {"name": "new on the server", "base_local": "", "base_remote": "", "local": "", "remote": "a", "want": "download"},
+    {"name": "new on both, same content", "base_local": "", "base_remote": "", "local": "a", "remote": "a", "want": "record"},
+    {"name": "new on both, different content", "base_local": "", "base_remote": "", "local": "a", "remote": "b", "want": "conflict"},
+    {"name": "deleted on the server, unchanged here", "base_local": "a", "base_remote": "a", "local": "a", "remote": "", "want": "delete_here"},
+    {"name": "deleted on the server, edited here", "base_local": "a", "base_remote": "a", "local": "b", "remote": "", "want": "keep_upload"},
+    {"name": "deleted here, unchanged on the server", "base_local": "a", "base_remote": "a", "local": "", "remote": "a", "want": "none"},
+    {"name": "deleted here, edited on the server", "base_local": "a", "base_remote": "a", "local": "", "remote": "b", "want": "download"},
+    {"name": "deleted on both", "base_local": "a", "base_remote": "a", "local": "", "remote": "", "want": "forget"}
+  ]
+}

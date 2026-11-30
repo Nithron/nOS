@@ -38,6 +38,7 @@ android {
         applicationId "com.nithron.sync"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         versionCode 1
         versionName "1.0.0"
     }
@@ -86,7 +87,18 @@ dependencies {
         implementation jscFlavor
     }
 
+    // Pinned files and camera upload run as WorkManager jobs (offline/).
+    implementation("androidx.work:work-runtime:2.9.1")
+
     testImplementation("junit:junit:4.13.2")
+
+    // On the emulator (connectedDebugAndroidTest): pinned files and camera
+    // upload against a fake nOS.
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.work:work-testing:2.9.1")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.9.2")
 }
 
 // The type faces are plain assets: assets/fonts, copied into
