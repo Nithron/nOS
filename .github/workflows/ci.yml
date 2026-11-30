@@ -211,6 +211,15 @@ jobs:
           go mod tidy -diff
           golangci-lint run --build-tags "${{ matrix.tags }}" ./...
           go build -tags "${{ matrix.tags }}" -ldflags "${{ matrix.ldflags }}" -o "build/bin/${{ matrix.out }}" .
+      # sync-core's tests on Windows and macOS too, which handle paths and
+      # file names differently (pre-v1 #64: on Windows a synced file's path
+      # kept its backslashes). Linux runs them in the Go modules job.
+      - name: sync-core tests
+        if: runner.os != 'Linux'
+        working-directory: clients/sync-core
+        env:
+          CGO_ENABLED: "1"
+        run: go test -count=1 ./...
       - uses: actions/upload-artifact@v4
         with:
           name: nithronsync-desktop-${{ runner.os }}-${{ github.sha }}

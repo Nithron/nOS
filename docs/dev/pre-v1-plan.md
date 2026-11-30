@@ -1886,6 +1886,19 @@ described above.
 64. **Windows paths**: `filepath.Rel` backslashes go into the queue, DB and URL
     (`Docs\a.txt` in the share root). `ToSlash`/`FromSlash` at the boundary.
     Reported, high.
+    **Fixed** (branch `revision/issue-64-windows-paths`).
+    - **Before:** confirmed on Windows: a new test built for Windows and
+      run there (wine) got `GetRelativePath` = `Docs\Reports\a.txt`. The
+      engine queues that path (`engine.go:380`) and sends it to the
+      database and the server's URLs. Paths from the server were fine:
+      `filepath.Join` turns their `/` into `\` on Windows. CI never ran
+      sync-core's tests on Windows or macOS.
+    - **Fix:** the watcher, the one place a local path becomes a sync path,
+      returns it with `/` (`filepath.ToSlash`), and turns a sync path back
+      with `filepath.FromSlash`. The desktop job runs sync-core's tests on
+      Windows and macOS (with cgo, for SQLite).
+    - **After:** the test passes on Windows (wine) and Linux; the desktop
+      job runs it on Windows and macOS in CI.
 65. **Delete then quick restore** deletes the file on the server (queue unique
     per path+op, upload priority above delete, concurrent batch). One pending
     op per path, last one wins. Reported, high.
