@@ -939,7 +939,14 @@ in the ISO install test.
     runner's root is squashed and can't get in. As the user's ID from the
     API, the SMB file reads back, and a file written over NFS arrives over
     SMB.
-- **After:** pending: the ISO jobs' run.
+- **After (CI, BIOS and UEFI):**
+  - SMB: the file goes in and comes back, and a wrong password is refused.
+  - NFS: the share mounts over NFSv4 from the runner, and its root is
+    squashed. As the admin's ID from the API (1001 on that system), the
+    SMB file reads back, and a file written over NFS arrives over SMB.
+  - Two fixes to the tests on the way: the client test's port arguments
+    (an apostrophe in a usage message swallowed the NFS port), and the
+    update test now counts only its own shares.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
