@@ -1474,6 +1474,16 @@ described above.
       up to the limit applies. The `setfacl` check keeps
       `user:nobody:rw-`. Every nosd test passes, shuffled too.
 37. **`/metrics/all`** skips the `MetricsAllowlist`. Reported, medium.
+    **Fixed** (branch `revision/issue-37-metrics`).
+    - **Before:** confirmed. With metrics on and an allowlist set, the new
+      test's `/metrics/all` from 203.0.113.7 (not listed) answered 200,
+      with nosd's and the agent's metrics; `/metrics` answered 403.
+    - **Fix:** the allowlist is one middleware on both endpoints (exact IP,
+      or a prefix ending in "."; an empty list allows all, as before).
+      pprof keeps its own rule, localhost only.
+    - **After:** the test: both endpoints refuse an unlisted address and
+      answer listed ones (exact and prefix); pprof from localhost is not
+      refused by the metrics list. Server tests pass, shuffled too.
 38. **`/auth/sessions/revoke`** lacks CSRF. Reported, low.
 39. **CSRF failure answers 401** (clients treat it as an expired session);
     wrong current password answers 401. 403 and 400. Reported, low.

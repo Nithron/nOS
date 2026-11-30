@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	prom "github.com/prometheus/client_golang/prometheus"
 
+	"nos/backend/nosd/internal/config"
 	"nos/backend/nosd/internal/pools"
 	"nos/backend/nosd/pkg/agentclient"
 )
@@ -19,22 +20,10 @@ func (d *routeDeps) registerObservability(r chi.Router) {
 	cfg := d.cfg
 	// Observability endpoints: metrics and pprof
 	if cfg.MetricsEnabled {
-		r.Get("/metrics", func(w http.ResponseWriter, r *http.Request) {
-			// very simple allowlist by exact ip match or prefix
-			if len(cfg.MetricsAllowlist) > 0 {
-				ip := clientIP(r, cfg)
-				allowed := false
-				for _, a := range cfg.MetricsAllowlist {
-					if a == ip || (strings.HasSuffix(a, ".") && strings.HasPrefix(ip, a)) {
-						allowed = true
-						break
-					}
-				}
-				if !allowed {
-					w.WriteHeader(http.StatusForbidden)
-					return
-				}
-			}
+		// Both endpoints answer only the allowlist (pre-v1 #37: /metrics/all
+		// skipped it).
+		mr := r.With(metricsAllowlist(cfg))
+		mr.Get("/metrics", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 			var b strings.Builder
 			b.WriteString("nosd_up 1\n")
@@ -78,7 +67,7 @@ func (d *routeDeps) registerObservability(r chi.Router) {
 			_, _ = w.Write([]byte(b.String()))
 		})
 		// Combined metrics endpoint: nosd + agent
-		r.Get("/metrics/all", func(w http.ResponseWriter, r *http.Request) {
+		mr.Get("/metrics/all", func(w http.ResponseWriter, r *http.Request) {
 			NewCombinedMetricsHandler(prom.DefaultGatherer, agentMetricsClient{socket: cfg.AgentSocket()}).ServeHTTP(w, r)
 		})
 	}
@@ -94,4 +83,28 @@ func (d *routeDeps) registerObservability(r chi.Router) {
 		}))
 	}
 
+}
+
+// metricsAllowlist lets through the addresses in cfg.MetricsAllowlist: an
+// exact IP, or a prefix ending in "." (as "192.168.1."). An empty list
+// allows every address.
+func metricsAllowlist(cfg config.Config) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if len(cfg.MetricsAllowlist) > 0 && !metricsAllowed(cfg.MetricsAllowlist, clientIP(r, cfg)) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func metricsAllowed(allowlist []string, ip string) bool {
+	for _, a := range allowlist {
+		if a == ip || (strings.HasSuffix(a, ".") && strings.HasPrefix(ip, a)) {
+			return true
+		}
+	}
+	return false
 }
