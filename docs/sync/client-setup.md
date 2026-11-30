@@ -35,9 +35,15 @@ on the same page.
 The daemon syncs every share you may read into `<folder>/<share name>`.
 
 ```bash
-# Pair once (saves the configuration), then keep running
-nithron-sync-daemon --pair 'nos://sync?server=…' --folder ~/NithronSync
+# Pair once (saves the configuration), then keep running.
+# Paste the pairing link when it waits, and press Enter.
+nithron-sync-daemon --pair - --folder ~/NithronSync
 ```
+
+`--pair -` reads the link from standard input, and `--pair @file` from a
+file, so the link and its tokens stay out of the shell's history and the
+process list. (The link itself, `--pair 'nos://sync?…'`, still works, with
+a warning.)
 
 Later starts need no arguments. Options: `--config <file>` (another
 configuration file), `--debug`. The poll interval (`poll_interval_secs`,

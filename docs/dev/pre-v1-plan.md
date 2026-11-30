@@ -2165,6 +2165,33 @@ described above.
     refresh loses the rotated token; desktop silently falls back to defaults;
     tokens on command lines; log file 0644. OS keychain on desktop; atomic
     writes; tokens from stdin/file; 0600 logs. Reported, medium.
+    **Part 1 fixed** (branch `revision/issue-78-config-tokens`); the OS
+    keychain on desktop is part 2, still open.
+    - **Before:** confirmed: `Save` wrote the file in place
+      (`os.WriteFile`); a parse error made the desktop app use defaults,
+      and its next save wrote over the file with the tokens; nosd dropped
+      the old refresh token at once, so a client that crashed between the
+      refresh and its save had to be paired again; the daemon took
+      `--pair <link>` and `--token <token>` on the command line, which
+      every user sees in the process list; both log files were made 0644.
+    - **Fix:** the configuration is written to a new file (0600), synced,
+      and renamed over the old one. One that can't be read is moved aside
+      (`config.json.unreadable-<time>`), the error says where, and the
+      defaults then save to the usual place without touching it; the
+      daemon goes on only when pairing again. nosd keeps the refresh token
+      a refresh replaced for 10 minutes: a client that lost the new tokens
+      refreshes again with it (a stolen one works only that long, and only
+      until the next refresh). `--pair` and `--token` take `-` (standard
+      input) or `@file`; a literal value still works, with a warning; the
+      guide and CI's sync test use `--pair -`. The logs are made 0600, and
+      an existing one is set so.
+    - **After:** tests: a save leaves a 0600 file and no temporary one and
+      reloads; an unreadable file is kept with its tokens and a save
+      doesn't reach it; `--pair -`, `@file` and a warned literal; nosd: the
+      previous refresh token works a minute later, not two rotations old,
+      not after the window, the current one does. nosd and sync-core tests
+      pass, sync-core with `-race`; lint clean; the desktop app builds and
+      lints.
 79. **Desktop shows no errors or conflicts**; `ListConflicts`/`ResolveConflict`
     unused. Add both views (UI direction D-6). Reported, medium.
 80. **Desktop settings that do nothing**: the Sync toggle, metered connections,

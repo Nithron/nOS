@@ -32,9 +32,9 @@ func main() {
 		debugMode   = flag.Bool("debug", false, "Enable debug logging")
 		configPath  = flag.String("config", "", "Path to configuration file")
 		serverURL   = flag.String("server", "", "Server URL (for initial setup)")
-		deviceToken = flag.String("token", "", "Device token (for initial setup)")
+		deviceToken = flag.String("token", "", "Device token (for initial setup): - reads it from standard input, @file from a file")
 		syncFolder  = flag.String("folder", "", "Sync folder path (for initial setup)")
-		pairLink    = flag.String("pair", "", "Pairing link from the nOS web interface (nos://sync?...), instead of --server, --token and --server-key")
+		pairLink    = flag.String("pair", "", "Pairing link from the nOS web interface (nos://sync?...), instead of --server, --token and --server-key: - reads it from standard input, @file from a file")
 		serverKey   = flag.String("server-key", "", "The server's TLS key, SHA-256 in hex, as the pairing page shows it (for initial setup; not needed for a public domain)")
 	)
 	flag.Parse()
@@ -56,12 +56,14 @@ func main() {
 	// Set up log output
 	logDir, err := config.GetLogDir()
 	if err == nil {
+		// 0600: the log names files and servers (pre-v1 #78: it was 0644).
 		logFile, err := os.OpenFile(
 			logDir+"/nithron-sync-daemon.log",
 			os.O_CREATE|os.O_APPEND|os.O_WRONLY,
-			0644,
+			0o600,
 		)
 		if err == nil {
+			_ = logFile.Chmod(0o600) // one made before
 			multi := zerolog.MultiLevelWriter(os.Stderr, logFile)
 			log.Logger = zerolog.New(multi).With().Timestamp().Logger()
 		}
@@ -75,7 +77,23 @@ func main() {
 		cfg, err = config.Load()
 	}
 	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to load configuration")
+		// An unreadable file was kept aside: pairing again goes on with the
+		// defaults; without it the engine says it isn't configured.
+		var unreadable *config.UnreadableError
+		if !errors.As(err, &unreadable) || cfg == nil {
+			log.Fatal().Err(err).Msg("Failed to load configuration")
+		}
+		log.Error().Err(err).Msg("Configuration")
+	}
+
+	// A link or token from standard input or a file, not the command line
+	// (pre-v1 #78).
+	warnArg := func(s string) { log.Warn().Msg(s) }
+	if *pairLink, err = secretArg("pair", *pairLink, os.Stdin, warnArg); err != nil {
+		log.Fatal().Err(err).Msg("--pair")
+	}
+	if *deviceToken, err = secretArg("token", *deviceToken, os.Stdin, warnArg); err != nil {
+		log.Fatal().Err(err).Msg("--token")
 	}
 
 	// Handle initial setup via command line

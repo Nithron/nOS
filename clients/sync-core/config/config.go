@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 )
 
 // Config represents the sync client configuration.
@@ -216,11 +217,34 @@ func LoadFrom(path string) (*Config, error) {
 	}
 
 	if err := json.Unmarshal(data, cfg); err != nil {
-		return nil, fmt.Errorf("failed to parse config file: %w", err)
+		// Kept aside, not written over by the next save of the defaults
+		// (pre-v1 #78: that lost the device's tokens for good).
+		fresh := DefaultConfig()
+		fresh.configPath = path
+		fresh.SyncFolder, _ = GetDefaultSyncFolder()
+		kept := fmt.Sprintf("%s.unreadable-%s", path, time.Now().Format("20060102-150405"))
+		if rerr := os.Rename(path, kept); rerr != nil {
+			return nil, fmt.Errorf("failed to parse config file: %w", err)
+		}
+		return fresh, &UnreadableError{Path: path, KeptAt: kept, Err: err}
 	}
 
 	return cfg, nil
 }
+
+// UnreadableError: the configuration file couldn't be parsed; it was moved
+// to KeptAt and the defaults are in use (the device must be paired again,
+// or the file mended).
+type UnreadableError struct {
+	Path, KeptAt string
+	Err          error
+}
+
+func (e *UnreadableError) Error() string {
+	return fmt.Sprintf("the configuration %s couldn't be read (%v); it was kept at %s", e.Path, e.Err, e.KeptAt)
+}
+
+func (e *UnreadableError) Unwrap() error { return e.Err }
 
 // Save saves the configuration to disk.
 func (c *Config) Save() error {
@@ -240,11 +264,41 @@ func (c *Config) Save() error {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
-	if err := os.WriteFile(c.configPath, data, 0600); err != nil {
+	if err := writeAtomic(c.configPath, data); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 
 	return nil
+}
+
+// writeAtomic writes data to path whole or not at all: a new file in the
+// same folder (0600), synced, then renamed over path (pre-v1 #78: the file
+// with the device's tokens was written in place).
+func writeAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // nothing once renamed
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // Update updates config values and saves.

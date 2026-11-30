@@ -30,6 +30,10 @@ type DeviceToken struct {
 	// Token hashes (never exposed)
 	TokenHash   string `json:"-"`
 	RefreshHash string `json:"-"`
+	// PrevRefreshHash is the refresh token replaced by the last refresh,
+	// still taken until PrevRefreshUntil (see refreshReuseWindow).
+	PrevRefreshHash  string     `json:"-"`
+	PrevRefreshUntil *time.Time `json:"-"`
 	// TokenLookup is sha256(device token): finds the device without trying
 	// every bcrypt hash. Tokens are 32 random bytes, so it reveals nothing.
 	TokenLookup string `json:"-"`

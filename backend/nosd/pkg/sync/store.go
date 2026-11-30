@@ -36,15 +36,18 @@ type devicesFile struct {
 // nosd restarted.)
 type storedDevice struct {
 	DeviceToken
-	TokenHash   string `json:"token_hash"`
-	RefreshHash string `json:"refresh_hash"`
-	TokenLookup string `json:"token_lookup,omitempty"`
+	TokenHash        string     `json:"token_hash"`
+	RefreshHash      string     `json:"refresh_hash"`
+	TokenLookup      string     `json:"token_lookup,omitempty"`
+	PrevRefreshHash  string     `json:"prev_refresh_hash,omitempty"`
+	PrevRefreshUntil *time.Time `json:"prev_refresh_until,omitempty"`
 }
 
 func toStored(devices map[string]*DeviceToken) map[string]*storedDevice {
 	out := make(map[string]*storedDevice, len(devices))
 	for k, d := range devices {
-		out[k] = &storedDevice{DeviceToken: *d, TokenHash: d.TokenHash, RefreshHash: d.RefreshHash, TokenLookup: d.TokenLookup}
+		out[k] = &storedDevice{DeviceToken: *d, TokenHash: d.TokenHash, RefreshHash: d.RefreshHash, TokenLookup: d.TokenLookup,
+			PrevRefreshHash: d.PrevRefreshHash, PrevRefreshUntil: d.PrevRefreshUntil}
 	}
 	return out
 }
@@ -104,6 +107,7 @@ func (s *Store) loadDevices() error {
 	for k, sd := range df.Devices {
 		d := sd.DeviceToken
 		d.TokenHash, d.RefreshHash, d.TokenLookup = sd.TokenHash, sd.RefreshHash, sd.TokenLookup
+		d.PrevRefreshHash, d.PrevRefreshUntil = sd.PrevRefreshHash, sd.PrevRefreshUntil
 		s.devices[k] = &d
 	}
 	return nil
