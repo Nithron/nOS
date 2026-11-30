@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 
+	"nos/backend/nosd/internal/api"
 	"nos/backend/nosd/internal/apitokens"
 	"nos/backend/nosd/internal/apps"
 	"nos/backend/nosd/internal/audit"
@@ -122,7 +123,10 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 		TemplatesPath: "/usr/share/nos/apps",
 		AgentPath:     cfg.AgentSocket(),
 		CaddyPath:     "/etc/caddy/Caddyfile.d",
+		EventsPath:    cfg.EventsPath,
 	}
+	// One event log: the apps manager writes it, the dashboard reads it.
+	api.EventsPath = cfg.EventsPath
 	if v := os.Getenv("NOS_APPS_STATE"); v != "" {
 		appManagerConfig.StateFile = v
 	}

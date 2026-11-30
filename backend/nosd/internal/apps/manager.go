@@ -43,6 +43,9 @@ type Config struct {
 	TemplatesPath string
 	AgentPath     string
 	CaddyPath     string
+	// EventsPath is the event log (the dashboard reads it); empty keeps it
+	// beside StateFile.
+	EventsPath string
 }
 
 // EventLogger implements the apps.EventLogger interface
@@ -129,7 +132,10 @@ func (el *EventLogger) Close() error {
 // NewManager creates a new app manager
 func NewManager(config *Config) (*Manager, error) {
 	// Create event logger
-	logPath := filepath.Join(filepath.Dir(config.StateFile), "events.jsonl")
+	logPath := config.EventsPath
+	if logPath == "" {
+		logPath = filepath.Join(filepath.Dir(config.StateFile), "events.jsonl")
+	}
 	if strings.EqualFold(os.Getenv("NOS_DISABLE_APP_EVENTS"), "1") || runtime.GOOS == "windows" {
 		logPath = ""
 	}
