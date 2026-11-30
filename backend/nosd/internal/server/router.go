@@ -83,6 +83,7 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	// routes used to be registered before withSession, so enabling metrics
 	// made nosd panic at startup.)
 	r := chi.NewRouter()
+	d.mux = r
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
 	// No RealIP middleware: it replaced RemoteAddr with the client-supplied
