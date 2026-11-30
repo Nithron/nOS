@@ -41,3 +41,25 @@ func TestNewFolderContentsAreSeen(t *testing.T) {
 		}
 	}
 }
+
+// A debounce timer that fires after Stop drops its event (it sent on the
+// closed channel and the program panicked: seen in CI).
+func TestStopWithPendingEvents(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		cfg := DefaultConfig(t.TempDir())
+		cfg.DebounceTime = time.Millisecond
+		w, err := New(cfg, zerolog.Nop())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Start(); err != nil {
+			t.Fatal(err)
+		}
+		for j := 0; j < 20; j++ {
+			w.debounce(Event{Path: filepath.Join(cfg.RootPath, "f", string(rune('a'+j))), Op: OpWrite, Timestamp: time.Now()})
+		}
+		_ = w.Stop()
+		w.debounce(Event{Path: "late", Op: OpWrite}) // after Stop: ignored
+		time.Sleep(3 * time.Millisecond)             // any timer left fires now
+	}
+}
