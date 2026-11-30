@@ -3,9 +3,9 @@ package watcher
 
 import (
 	"context"
+	"nos/clients/sync-core/exclude"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -88,23 +88,11 @@ type Config struct {
 func DefaultConfig(rootPath string) Config {
 	return Config{
 		RootPath: rootPath,
-		ExcludePatterns: []string{
-			"*.tmp",
-			"*.temp",
-			"~$*",
-			".DS_Store",
-			"Thumbs.db",
-			"desktop.ini",
-			".git/**",
-			".svn/**",
-			"node_modules/**",
-			"__pycache__/**",
-			"*.pyc",
-			".sync_*",
-			"*.nstmp",
-		},
-		DebounceTime: 500 * time.Millisecond,
-		BufferSize:   1000,
+		// The defaults with the client's working files; the engine gives
+		// each share's watcher the share's list (pre-v1 #81).
+		ExcludePatterns: exclude.ForShare(nil, nil),
+		DebounceTime:    500 * time.Millisecond,
+		BufferSize:      1000,
 	}
 }
 
@@ -207,39 +195,15 @@ func (w *Watcher) addRecursive(path string) error {
 	})
 }
 
-// shouldExclude checks if a path should be excluded.
+// shouldExclude reports whether path is left alone: the shared rule
+// (exclude.Match) on its path from the watched folder (pre-v1 #81: only
+// names and "**" patterns were matched, unlike the server).
 func (w *Watcher) shouldExclude(path string) bool {
-	relPath, err := filepath.Rel(w.rootPath, path)
+	rel, err := w.GetRelativePath(path)
 	if err != nil {
 		return false
 	}
-
-	name := filepath.Base(path)
-
-	for _, pattern := range w.excludePatterns {
-		// Check against filename
-		if matched, _ := filepath.Match(pattern, name); matched {
-			return true
-		}
-
-		// Check against relative path for patterns with /**
-		if strings.Contains(pattern, "**") {
-			simplePattern := strings.ReplaceAll(pattern, "**", "*")
-			if matched, _ := filepath.Match(simplePattern, relPath); matched {
-				return true
-			}
-			// Also check if any path component matches
-			parts := strings.Split(relPath, string(filepath.Separator))
-			basePattern := strings.TrimSuffix(strings.TrimPrefix(pattern, "**/"), "/**")
-			for _, part := range parts {
-				if part == basePattern {
-					return true
-				}
-			}
-		}
-	}
-
-	return false
+	return exclude.Match(rel, w.excludePatterns)
 }
 
 // processEvents processes raw fsnotify events.

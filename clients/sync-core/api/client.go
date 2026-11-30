@@ -251,6 +251,10 @@ type SyncShare struct {
 	SyncEnabled bool   `json:"sync_enabled"`
 	TotalSize   int64  `json:"total_size"`
 	FileCount   int64  `json:"file_count"`
+	// ExcludePatterns is what the server leaves alone in this share, and
+	// MaxSyncSize the largest file that syncs (0: no limit); pre-v1 #81.
+	ExcludePatterns []string `json:"exclude_patterns,omitempty"`
+	MaxSyncSize     int64    `json:"max_sync_size,omitempty"`
 }
 
 // Change types nosd reports.

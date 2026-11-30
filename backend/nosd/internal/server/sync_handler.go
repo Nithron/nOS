@@ -427,6 +427,10 @@ func (h *SyncHandler) ListSyncShares(w http.ResponseWriter, r *http.Request) {
 			SyncEnabled: true, // disabled shares aren't listed
 			TotalSize:   totalSize,
 			FileCount:   totalFiles,
+			// What the clients leave alone, and the largest file that syncs
+			// (pre-v1 #81: they never got either and kept their own list).
+			ExcludePatterns: h.changeTracker.GetExcludePatterns(),
+			MaxSyncSize:     h.changeTracker.MaxFileSize(),
 		})
 	}
 

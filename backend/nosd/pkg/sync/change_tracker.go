@@ -47,19 +47,14 @@ type ChangeTrackerConfig struct {
 // DefaultChangeTrackerConfig returns the default configuration
 func DefaultChangeTrackerConfig() ChangeTrackerConfig {
 	return ChangeTrackerConfig{
+		// The one list (pre-v1 #81): sent with each share, the clients'
+		// copy (clients/sync-core/exclude) is tested to be the same.
+		// ".env" was a special case for hidden files.
 		ExcludePatterns: []string{
-			"*.tmp",
-			"*.temp",
-			"~*",
-			".DS_Store",
-			"Thumbs.db",
-			".git",
-			".svn",
-			"*.swp",
-			"*.bak",
-			".sync",
-			".nos",
+			"*.tmp", "*.temp", "~*", ".DS_Store", "Thumbs.db", "desktop.ini",
+			".git", ".svn", "*.swp", "*.bak", ".sync", ".nos",
 			".nos-delta-*", // delta uploads being rebuilt (sync_delta.go)
+			".env",
 		},
 		MaxFileSize: MaxFileSize,
 	}
@@ -225,7 +220,7 @@ func (ct *ChangeTracker) scanDirectory(basePath, relativePath string, files map[
 		}
 
 		// Check exclusions
-		if ct.shouldExclude(name, relPath) {
+		if ct.shouldExclude(relPath) {
 			held[relPath] = true
 			continue
 		}
@@ -345,43 +340,8 @@ func (ct *ChangeTracker) computeFileHash(path string) (string, error) {
 }
 
 // shouldExclude checks if a path should be excluded from sync
-func (ct *ChangeTracker) shouldExclude(name, relPath string) bool {
-	// Check each exclude pattern
-	for _, pattern := range ct.excludePatterns {
-		// Handle directory patterns
-		if strings.HasSuffix(pattern, "/") {
-			if strings.HasPrefix(relPath+"/", pattern) {
-				return true
-			}
-			continue
-		}
-
-		// Handle glob patterns
-		matched, _ := filepath.Match(pattern, name)
-		if matched {
-			return true
-		}
-
-		// Also check the full relative path
-		matched, _ = filepath.Match(pattern, relPath)
-		if matched {
-			return true
-		}
-	}
-
-	// Check for hidden files (Unix convention)
-	if strings.HasPrefix(name, ".") && name != "." && name != ".." {
-		// Allow some hidden files
-		allowedHidden := map[string]bool{
-			".htaccess": true,
-			".env":      false, // Exclude .env files
-		}
-		if exclude, found := allowedHidden[name]; found {
-			return exclude
-		}
-	}
-
-	return false
+func (ct *ChangeTracker) shouldExclude(relPath string) bool {
+	return matchExclude(filepath.ToSlash(relPath), ct.excludePatterns)
 }
 
 // GetFileMetadata returns metadata for a specific file
@@ -450,7 +410,7 @@ func (ct *ChangeTracker) WalkShare(sharePath string) ([]FileMetadata, error) {
 			return nil
 		}
 
-		if ct.shouldExclude(d.Name(), relPath) {
+		if ct.shouldExclude(relPath) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -502,7 +462,7 @@ func (ct *ChangeTracker) ShareStats(sharePath string) (totalFiles int64, totalSi
 			return nil
 		}
 
-		if ct.shouldExclude(d.Name(), relPath) {
+		if ct.shouldExclude(relPath) {
 			return nil
 		}
 
@@ -525,6 +485,10 @@ func (ct *ChangeTracker) SetExcludePatterns(patterns []string) {
 	defer ct.mu.Unlock()
 	ct.excludePatterns = patterns
 }
+
+// MaxFileSize is the largest file the change tracker reports (larger ones
+// don't sync).
+func (ct *ChangeTracker) MaxFileSize() int64 { return ct.maxFileSize }
 
 // GetExcludePatterns returns the current exclude patterns
 func (ct *ChangeTracker) GetExcludePatterns() []string {

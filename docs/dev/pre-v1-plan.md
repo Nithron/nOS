@@ -2285,6 +2285,36 @@ described above.
 81. **Exclude patterns ignored or out of step**: `cfg.ExcludePatterns` unused;
     the share's `exclude_patterns` and `max_sync_size` not decoded; client and
     server default lists differ. One list from the server. Reported, medium.
+    **Fixed** (branch `revision/issue-81-excludes`).
+    - **Before:** confirmed: nosd never filled `exclude_patterns` or
+      `max_sync_size` in the share list (its test got neither); the client
+      didn't decode them, never read `cfg.ExcludePatterns`, and kept two
+      more default lists (the watcher's and the configuration's), matched
+      by name and "**" only while the server matched name or path and had a
+      special case for `.env`; a server change to a path the client left
+      out was downloaded anyway. The docs described per-share exclude and
+      size settings in the web UI, and a "Rescan local files" setting:
+      neither exists.
+    - **Fix:** one rule, written in both modules (`exclude.Match`,
+      `matchExclude`) and tested with one vectors file
+      (`clients/sync-core/exclude/testdata/vectors.json`): a pattern without
+      "/" matches a name anywhere, one with "/" matches from the share's
+      root, a left-out folder's contents are left out. One list: the
+      server's, plus `desktop.ini` and `.env` (its special case made
+      plain); the vectors pin it on both sides. nosd sends it and its size
+      limit (50 GiB) with each share. The client matches each share with
+      that list (the defaults from an older server), the user's own
+      `exclude_patterns` on top (empty for a new configuration; an existing
+      one keeps the old list there, so nothing changes for it) and its own
+      `*.nstmp`; the watcher, the start-up scan and server changes all use
+      it; a file over the limit isn't sent and fails with "The file is
+      larger than nOS syncs." The docs say what is true.
+    - **After:** tests: 27 vectors on both sides and the same default list;
+      the share list carries the patterns and the limit; the client
+      decodes them; a user-excluded path isn't downloaded and its delete
+      isn't applied; the share's defaults apply; an upload over the limit
+      isn't sent. nosd and sync-core tests pass (sync-core with `-race`),
+      lint clean, the desktop app builds.
 82. **The server never records conflicts** (`CreateConflict` has no callers):
     the mobile Conflicts screen is always empty. Reported, medium.
 83. **Pause/Resume** swaps channels without synchronisation: a race that can stop

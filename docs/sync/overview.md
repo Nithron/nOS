@@ -61,8 +61,7 @@ NithronSync is nOS's built-in file synchronization system, providing OneDrive-li
 2. Create or edit a share
 3. Navigate to the **Sync** tab
 4. Toggle **Enable NithronSync**
-5. Configure optional settings (max size, exclude patterns)
-6. Save
+5. Save
 
 ### 2. Register a Device
 

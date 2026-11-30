@@ -22,6 +22,7 @@ var reasons = []struct {
 	{regexp.MustCompile(`status 5\d\d`), fixed("nOS ran into a problem with this file.")},
 	{regexp.MustCompile(`tls key doesn't match`), fixed("nOS's key is not the one this device was paired with. Pair it again.")},
 	{regexp.MustCompile(`unsafe path from the server`), fixed("nOS sent a name this computer cannot use safely.")},
+	{regexp.MustCompile(`larger than nos syncs`), fixed("The file is larger than nOS syncs.")},
 	{regexp.MustCompile(`no space left on device|not enough space on the disk`), fixed("This computer has no space left for the file.")},
 	{regexp.MustCompile(`being used by another process|sharing violation`), fixed("Another program has the file open.")},
 	{regexp.MustCompile(`permission denied|access is denied`), func(op string) string {

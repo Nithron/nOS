@@ -1,0 +1,33 @@
+{
+  "comment": "What a sync leaves alone (pre-v1 #81). nosd (backend/nosd/pkg/sync) and the clients (clients/sync-core/exclude) are tested with these, so both sides match a path the same way and keep the same default list.",
+  "defaults": ["*.tmp", "*.temp", "~*", ".DS_Store", "Thumbs.db", "desktop.ini", ".git", ".svn", "*.swp", "*.bak", ".sync", ".nos", ".nos-delta-*", ".env"],
+  "cases": [
+    {"path": "report.docx", "patterns": ["*.tmp"], "want": false},
+    {"path": "draft.tmp", "patterns": ["*.tmp"], "want": true},
+    {"path": "Docs/notes/draft.tmp", "patterns": ["*.tmp"], "want": true},
+    {"path": ".git", "patterns": [".git"], "want": true},
+    {"path": "code/.git/config", "patterns": [".git"], "want": true},
+    {"path": "code/.github/workflows/ci.yml", "patterns": [".git"], "want": false},
+    {"path": "code/node_modules/react/index.js", "patterns": ["node_modules/**"], "want": true},
+    {"path": "code/node_modules", "patterns": ["node_modules/"], "want": true},
+    {"path": "code/node_modules", "patterns": ["**/node_modules"], "want": true},
+    {"path": "build/out/a.o", "patterns": ["build/*"], "want": true},
+    {"path": "src/build/a.o", "patterns": ["build/*"], "want": false},
+    {"path": "src/build/a.o", "patterns": ["/src/build"], "want": true},
+    {"path": "Photos/2026/IMG_1.jpg", "patterns": ["Photos/*/IMG_*.jpg"], "want": true},
+    {"path": "~$Budget.xlsx", "patterns": ["~*"], "want": true},
+    {"path": "notes~", "patterns": ["~*"], "want": false},
+    {"path": "a/b/Thumbs.db", "patterns": ["Thumbs.db"], "want": true},
+    {"path": "thumbs.db", "patterns": ["Thumbs.db"], "want": false},
+    {"path": ".env", "patterns": [".env"], "want": true},
+    {"path": "app/.env", "patterns": [".env"], "want": true},
+    {"path": "app/.envrc", "patterns": [".env"], "want": false},
+    {"path": ".htaccess", "patterns": [".env"], "want": false},
+    {"path": "a/.nos-delta-123", "patterns": [".nos-delta-*"], "want": true},
+    {"path": "draft.tmp", "patterns": ["", "# a comment", "  "], "want": false},
+    {"path": "", "patterns": ["*"], "want": false},
+    {"path": "File[1].txt", "patterns": ["File[1].txt"], "want": false},
+    {"path": "File1.txt", "patterns": ["File[1].txt"], "want": true},
+    {"path": "a.txt", "patterns": ["[broken"], "want": false}
+  ]
+}

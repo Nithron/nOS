@@ -70,20 +70,9 @@ func DefaultConfig() *Config {
 		ConflictPolicy:     "keep_both",
 		RetryAttempts:      3,
 		RetryDelaySecs:     5,
-		ExcludePatterns: []string{
-			"*.tmp",
-			"*.temp",
-			"~$*",
-			".DS_Store",
-			"Thumbs.db",
-			"desktop.ini",
-			".git/**",
-			".svn/**",
-			"node_modules/**",
-			"__pycache__/**",
-			"*.pyc",
-			".sync_*",
-		},
+		// The user's own, on top of each share's list from the server
+		// (pre-v1 #81: this was a third default list, never read).
+		ExcludePatterns: []string{},
 	}
 }
 
@@ -469,4 +458,11 @@ func (c *Config) GetBandwidthLimitKBps() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.BandwidthLimitKBps
+}
+
+// GetExcludePatterns returns the user's own exclude patterns (a copy).
+func (c *Config) GetExcludePatterns() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return append([]string(nil), c.ExcludePatterns...)
 }
