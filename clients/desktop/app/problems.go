@@ -46,51 +46,56 @@ var errNotRunning = errors.New("the sync isn't running: connect to nOS first")
 // GetProblems lists the files that didn't sync and the open conflicts
 // (pre-v1 #79).
 func (a *App) GetProblems() (engine.Problems, error) {
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return engine.Problems{Failed: []engine.FailedFile{}, Conflicts: []engine.OpenConflict{}}, nil
 	}
-	return a.engine.Problems()
+	return eng.Problems()
 }
 
 // RetryFailed tries a file that didn't sync again, now.
 func (a *App) RetryFailed(id int64) error {
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return errNotRunning
 	}
-	if err := a.engine.RetryFailed(id); err != nil {
+	if err := eng.RetryFailed(id); err != nil {
 		return err
 	}
-	a.engine.SyncNow()
+	eng.SyncNow()
 	return nil
 }
 
 // RetryAllFailed tries every file that didn't sync again, now.
 func (a *App) RetryAllFailed() error {
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return errNotRunning
 	}
-	if err := a.engine.RetryAllFailed(); err != nil {
+	if err := eng.RetryAllFailed(); err != nil {
 		return err
 	}
-	a.engine.SyncNow()
+	eng.SyncNow()
 	return nil
 }
 
 // DismissConflict takes a conflict off the list; its files stay.
 func (a *App) DismissConflict(id int64) error {
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return errNotRunning
 	}
-	return a.engine.DismissConflict(id)
+	return eng.DismissConflict(id)
 }
 
 // ShowInFolder opens the folder that holds a share's file (selecting it on
 // macOS).
 func (a *App) ShowInFolder(shareID, path string) error {
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return errNotRunning
 	}
-	local, err := a.engine.LocalPath(shareID, path)
+	local, err := eng.LocalPath(shareID, path)
 	if err != nil {
 		return err
 	}

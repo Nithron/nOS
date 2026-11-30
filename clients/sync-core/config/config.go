@@ -474,3 +474,10 @@ func (c *Config) GetSyncOnMetered() bool {
 	defer c.mu.RUnlock()
 	return c.SyncOnMetered
 }
+
+// GetSyncEnabled returns whether syncing is turned on.
+func (c *Config) GetSyncEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.SyncEnabled
+}

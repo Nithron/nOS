@@ -2260,9 +2260,9 @@ described above.
     bandwidth limit (advertised in its README), poll interval until restart.
     Build them (D-4). Reported, medium.
     **Part 1 fixed** (branch `revision/issue-80-settings`): the bandwidth
-    limit, the poll interval, the daemon and `sync_enabled`. Part 2, the
-    Sync switch starting and stopping the engine, waits for 79's changes to
-    the app's engine handling; part 3 is metered connections (F-14).
+    limit, the poll interval, the daemon and `sync_enabled`. **Parts 2 and
+    3 fixed** (branch `revision/issue-80-metered`): the Sync switch, and
+    metered connections (F-14); below part 1's notes.
     - **Before:** confirmed: nothing read `bandwidth_limit_kbps`; the sync
       loop read the poll interval once, at start; the daemon synced with
       `sync_enabled` false (run with such a configuration: it logged
@@ -2284,6 +2284,37 @@ described above.
       never blocks. The new daemon with sync off: the message, exit 0.
       sync-core tests pass with `-race`, lint clean, both modules tidy, the
       desktop app builds and lints.
+    - **Before (2, 3):** confirmed in the source: `UpdateSettings` saved the
+      Sync switch and nothing else, so syncing went on until a restart (and
+      off at start, it stayed off until one); pairing again made a second
+      engine on the same database without stopping the first; nothing read
+      `sync_on_metered`, and nothing could tell a metered connection.
+    - **Fix (2):** the app holds its engine behind a mutex; making one stops
+      the current one first; the switch makes a new one, started when Sync
+      is on, and off it only answers the lists. The window says "Sync is
+      off" with Sync now and Pause disabled. Events go to the window only
+      once it exists (Wails stops the process otherwise).
+    - **Fix (3):** a `metered` package asks the system: NetworkManager's
+      `Metered` over D-Bus on Linux (godbus, already in the desktop app's
+      modules), `GetNetworkConnectivityHint` on Windows 10 2004 and later,
+      Network.framework's path monitor on macOS (expensive or Low Data
+      Mode); Unknown where the system doesn't say. The loop's own syncs wait
+      while the connection is metered and the setting is off; Sync now and
+      Retry still run; a system that doesn't say, or a failed check, holds
+      nothing. The status carries the wait; the window says "Waiting for a
+      connection that is not metered", and Settings explains the switch and
+      that the limit covers uploads and downloads together.
+    - **After (2, 3):** tests: the switch stops the running engine, the new
+      one stays stopped and the status says off while the lists still read,
+      on again starts one; the NetworkManager and Windows mappings; the
+      check on this system (Linux: NetworkManager says not metered; Windows
+      under Wine: unknown, no connectivity hint there; CI runs it on
+      Windows and macOS); the hold for each setting and answer. sync-core
+      and desktop tests pass with `-race`, lint clean on Linux and Windows,
+      the frontend builds and passes `check:ui`. Captures with sample data
+      (off, waiting, Settings; light and dark at 1024, light at 480): no
+      overflow, Sync now disabled when off, the metered switch described
+      by its help. UI review by the nithron-site session (D-6).
 81. **Exclude patterns ignored or out of step**: `cfg.ExcludePatterns` unused;
     the share's `exclude_patterns` and `max_sync_size` not decoded; client and
     server default lists differ. One list from the server. Reported, medium.
@@ -2619,6 +2650,15 @@ described above.
      untouched. nosd tests pass, lint clean. Left as they are: WebDAV's
      mkdir, delete and rename still act on the checked path (a narrower
      window, on names, not contents).
+     review of 82, confirmed in the source. Open.
+135. **CI never ran the desktop app's own tests.** The desktop job built
+     and linted `clients/desktop`, but no step ran `go test` there, so the
+     keychain (78), problems (79) and Sync switch (80) tests ran only on a
+     developer's machine. Found while adding the switch's test. **Fixed**
+     with 80 parts 2 and 3: a "Desktop app tests" step on Linux, Windows
+     and macOS, with each system's build tags. Before: no `go test` in the
+     job (confirmed in `ci.yml`). After: actionlint finds nothing new; the
+     tests pass locally with the Linux tags; CI runs them on all three.
 134. **A sync-core test failed on Windows, so main's Windows job did.**
      `TestSaveIsAtomic` (78) wanted the configuration file at mode 0600;
      Windows has no Unix permission bits and reports 0666. The file is
