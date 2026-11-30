@@ -21,5 +21,6 @@ type Disk struct {
 	Serial     string        `json:"serial,omitempty"`
 	Mountpoint *string       `json:"mountpoint,omitempty"`
 	FSType     string        `json:"fstype,omitempty"`
+	Removable  *bool         `json:"removable,omitempty"`
 	Smart      *SmartSummary `json:"smart,omitempty"`
 }

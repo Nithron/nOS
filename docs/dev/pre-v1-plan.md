@@ -630,7 +630,7 @@ tests; lint and type check clean; OpenAPI regenerated; the UI path check
 passes. F-1 builds the real feature and brings the page back.
 
 ### 16. About 5,000 lines of dead or duplicate code in nosd
-Backend · medium · reported · **in progress**: part 1 fixed (branch `revision/issue-16-dead-code`)
+Backend · medium · reported · **fixed** (branches `revision/issue-16-dead-code` and `-2`); realtime goes with 25, crypto with F-1
 Unused: `pkg/webhooks` (~855 lines), `pkg/firewall` (tests only; 16 files keep
 a commented import), `internal/storage/` (one integration test),
 `pkg/sync/realtime` (~1,400, see 25), agent registration (41).
@@ -654,9 +654,24 @@ never used).
 (about 1,800 lines). The route walk and the client's group test follow.
 **After, part 1:** all nosd and web tests; lint (no unused code) and the type
 check clean; OpenAPI regenerated; the UI path check passes.
-**Still to do (part 2):** one lsblk reader; `/monitoring/system` (the health
-page) onto `/health/system`; the `/monitor/*` and `/smart/*` pairs looked at
-against `/health/*`; `pkg/sync/realtime` with 25; `pkg/sync/crypto` with F-1.
+**Part 2, before:** `/api/v1/devices` (the pool wizard's disk list) read
+lsblk through its own parser (`internal/storage/blk`): through the agent's
+`/v1/storage/lsblk`, else with `-O` and `-o` together, which lsblk refuses,
+and it checked btrfs membership with `btrfs filesystem show`, which needs
+root. `/monitoring/system` copied `/health/system` for the Monitoring page.
+**Part 2, fix:** the disk list comes from `disks.Collect` (now with the
+removable flag), filtered by `candidateDevices` (whole fixed disks of 8 GiB
+or more; btrfs and LUKS from lsblk's filesystem type); `internal/storage/blk`
+and the agent's lsblk endpoint are removed. The Monitoring page reads
+`/health/system`; `/monitoring/system` and the rest of its file are removed
+(the systemd helpers left are `systemd_helpers.go`).
+**Decision:** `/monitor/*` stays: its alert rules, channels and events are the
+backend of F-11 (the bell reads its events today), and its time series feed
+the monitoring charts; F-11 gives them their UI. SMART has one path left
+(`/smart/*` per device, `/health/disks` for the list).
+**Part 2, after:** the candidate test (types, sizes, removable, filesystems);
+all nosd, agent and web tests; lint clean in both Go modules; type check;
+OpenAPI regenerated; the UI path check passes.
 
 ### 17. Docs that claim what isn't there
 Docs · high · verified (by the docs review) · **fixed** (branch `revision/issue-17-docs`), except the release checklist (24)

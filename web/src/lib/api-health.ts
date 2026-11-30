@@ -75,9 +75,4 @@ export const healthApi = {
     const response = await http.get<DiskHealth[]>('/v1/health/disks')
     return Array.isArray(response) ? response : []
   },
-
-  // Get monitoring data (reuses system health)
-  getMonitoringData: async (): Promise<SystemHealth> => {
-    return await http.get<SystemHealth>('/v1/monitoring/system')
-  }
 }
