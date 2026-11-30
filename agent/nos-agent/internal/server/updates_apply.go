@@ -39,7 +39,18 @@ func updateCommand(pkgs []string) []string {
 	if len(pkgs) > 0 {
 		return append(append(args, "install", "--only-upgrade"), pkgs...)
 	}
-	return append(args, "--with-new-pkgs", "upgrade")
+	return append(args, upgradeArgs...)
+}
+
+// upgradeArgs is how a full update upgrades; the check simulates the same
+// (pre-v1 #51).
+var upgradeArgs = []string{"--with-new-pkgs", "upgrade"}
+
+// simulateUpgradeArgs is apt-get's simulation of a full update: a package
+// whose new version needs a new dependency is offered (a plain `upgrade`
+// keeps it back, so the check never offered it).
+func simulateUpgradeArgs() []string {
+	return append([]string{"-s"}, upgradeArgs...)
 }
 
 func handleUpdatesApply(w http.ResponseWriter, r *http.Request) {

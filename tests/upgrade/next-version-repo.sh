@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes a signed APT repository, laid out like nos.nithron.com/apt, for the
-# upgrade test: the nosd and nos-apps-runtime packages from <debs dir>
+# upgrade test: the nosd, nos-apps-runtime and nos-agent packages from <debs dir>
 # repacked as version <version>+upgradetest1 (same files) in the beta suite,
 # and an empty stable
 # suite, built by packaging/apt-repo/build-repo.sh and signed with a
@@ -19,6 +19,8 @@ deb="$(find "$DEBS" -name 'nosd_*_amd64.deb' | head -n 1)"
 [ -n "$deb" ] || { echo "no nosd_*_amd64.deb in $DEBS" >&2; exit 1; }
 apps="$(find "$DEBS" -name 'nos-apps-runtime_*.deb' | head -n 1)"
 [ -n "$apps" ] || { echo "no nos-apps-runtime .deb in $DEBS" >&2; exit 1; }
+agent="$(find "$DEBS" -name 'nos-agent_*_amd64.deb' | head -n 1)"
+[ -n "$agent" ] || { echo "no nos-agent_*_amd64.deb in $DEBS" >&2; exit 1; }
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -40,6 +42,9 @@ repack() {
 # scripts with apps installed (they used to stop and disable every app).
 next="$(repack "$deb")"
 repack "$apps" >/dev/null
+# nos-agent runs the update itself: it is upgraded and rolled back too
+# (pre-v1 #50).
+repack "$agent" >/dev/null
 
 export GNUPGHOME="$work/gnupg"
 install -d -m 700 "$GNUPGHOME"

@@ -66,11 +66,11 @@ func handleUpdatesPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// simulate upgrade
-	sim := exec.CommandContext(ctx, "apt-get", "-s", "upgrade")
+	// Simulate what an update runs (pre-v1 #51).
+	sim := exec.CommandContext(ctx, "apt-get", simulateUpgradeArgs()...)
 	rawOut, err := sim.CombinedOutput()
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("apt-get -s upgrade failed: %s", string(rawOut)))
+		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("apt-get %s failed: %s", strings.Join(simulateUpgradeArgs(), " "), string(rawOut)))
 		return
 	}
 

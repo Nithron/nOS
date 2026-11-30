@@ -44,6 +44,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 | D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
 | D-14 | 2026-11-30 | **NFS access by user ID:** NFS clients send a user ID, and shares decide by the owner and reader IDs of nOS's Unix accounts. nOS now shows each user's ID (Users, "User ID (NFS)"; the API's `unix_uid`), and the guide says to give the client's user the same ID. Root on a client stays squashed. No squash-everyone-to-one-user option for now. | Claude, on Thiago's "use your best judgment" | With no ID shown, a client reached a share only when its user happened to have the same ID (often 1000 at home). Showing the ID is the smallest fix that makes NFS usable as documented; a squash option can come when someone needs it. |
+| D-16 | 2026-11-30 | **nOS runs systemd-networkd** for its network settings (131), set up by the installer, with systemd-resolved for DNS. A change of address is confirmed from the new address or reverted after 90 seconds. | Claude | ifupdown, what the installer sets up today, has no way to apply a change to one interface and check it; systemd-networkd is part of systemd, reconfigures one interface at a time, and is what the agent's settings and the first-boot guide already target. Thiago can overrule it on the status page. |
 
 ---
 
@@ -1500,6 +1501,23 @@ described above.
       gone.
 39. **CSRF failure answers 401** (clients treat it as an expired session);
     wrong current password answers 401. 403 and 400. Reported, low.
+    **Fixed** (branch `revision/issue-39-status-codes`, on 38's).
+    - **Before:** confirmed. A missing or wrong CSRF token answered 401
+      (`auth.csrf.*`), and so did a signed-in user's wrong current
+      password (`/auth/password`), and, the same mistake, a wrong password
+      or code while turning on two-factor sign-in (`/auth/2fa/enroll`,
+      `/auth/2fa/verify`, the wizard's `/auth/totp/verify`). The web takes
+      401 as an expired session: it refreshed the session and replayed the
+      request, which failed the same way.
+    - **Fix:** a CSRF failure answers 403, and a wrong password or code from
+      a signed-in user 400, with the same error codes. Sign-in keeps 401
+      for a wrong password or code: there it is the answer, and the web
+      doesn't refresh for it. The web shows these errors by message only;
+      nothing in it keyed on the 401.
+    - **After:** the tests that pinned 401 now expect 403 with `auth.csrf`
+      in the body (so it can't pass as "not an admin"), or 400; new checks
+      for a wrong two-factor code in settings and in the wizard. All fail
+      on the old code. Every nosd test passes, shuffled too.
 40. **Username timing leak**: unknown users get 401 without hashing. Hash a
     dummy password. Reported, low.
 41. **Agent registration** on by default, unauthenticated, writes a file nothing
@@ -1549,6 +1567,18 @@ described above.
       the five files); a test that `smartQuery` escapes `&` and `=`. Every
       nosd test passes.
 44. **SIGHUP reload races** with shutdown reading `cfg`. Reported, low.
+    **Fixed** (branch `revision/issue-44-sighup`).
+    - **Before:** confirmed. nosd built with `-race`, given its own state
+      in a temporary folder, sent SIGHUP then SIGTERM: the race detector
+      reported the reload's write of `cfg` (`main.go:63`) against
+      shutdown's read (`main.go:79`), and nosd exited 66.
+    - **Fix:** `reloadOnHUP` keeps the reloaded configuration in its own
+      variable and diffs each reload against the previous one; main's
+      `cfg`, read at shutdown, is never written. `applyRuntimeConfig`
+      applies the run-time fields at startup and on each reload.
+    - **After:** the same run, three times: no race, exit 0. A unit test
+      (with `-race`): each SIGHUP loads and applies, the last
+      configuration is returned, the caller's is untouched.
 45. **Telemetry consent** runs `systemctl enable` as `nos` and ignores the
     error. Through the agent. Reported, low.
 46. **`POST /pools/{id}/snapshots`** ignores `{id}` and the body decode error.
@@ -1585,9 +1615,44 @@ described above.
     leaves it stopped and nosd can't roll back. Use `dh_installsystemd
     --no-stop-on-upgrade`/restart after upgrade; the update test also upgrades
     nos-agent (repack both). Reported, medium.
+    **Fixed** (branch `revision/issue-50-agent-upgrade`).
+    - **Before:** confirmed from the packages CI built (main, run
+      46483028935): nos-agent's prerm ran `systemctl stop nos-agent` for
+      every argument, upgrade included, and its postinst has no
+      `#DEBHELPER#` and handled only `configure`. After a failed unpack dpkg
+      runs the old postinst with `abort-upgrade`, which did nothing: the
+      agent stayed stopped. nosd's prerm stopped nosd on every upgrade too
+      (its debhelper snippet does start it again on `abort-upgrade`). A
+      new stand-in test of the scripts failed four checks. The upgrade test
+      updated nosd and nos-apps-runtime only.
+    - **Fix:** both prerms stop their units only on `remove` (the debhelper
+      snippets do the same). An update runs as its own unit (`nos-update`),
+      so nothing needs them stopped; `configure` restarts them on the new
+      binary, and nosd already keeps polling while the agent restarts. The
+      agent's postinst starts it again on `abort-upgrade`, `abort-remove`
+      and `abort-deconfigure`. The upgrade test repacks nos-agent too,
+      checks it is offered, updated (three packages kept), and offered
+      again after the rollback.
+    - **After:** `tests/packaging/agent-nosd-scripts-test.sh` (stand-in
+      systemctl, in CI): an update stops neither, removing stops both, a
+      failed unpack or removal starts the agent; all seven pass. The ISO
+      jobs run the extended upgrade test.
 51. **Update check** simulates `upgrade`, apply uses `--with-new-pkgs`: a
     package that gains a dependency is never offered. Simulate with the same
     options. Reported, medium.
+    **Fixed** (branch `revision/issue-51-update-check`).
+    - **Before:** confirmed with apt itself, in a Debian 13 container
+      (no network, no systemd): `demo` 1.0 installed, a local repository
+      with `demo` 2.0 that depends on a new `demodep`. `apt-get -s upgrade`
+      said "kept back: demo" and listed nothing, so the check offered
+      nothing; `apt-get -s --with-new-pkgs upgrade`, what an update runs,
+      installs `demodep` and upgrades `demo`.
+    - **Fix:** one list of options, `upgradeArgs` (`--with-new-pkgs
+      upgrade`), used by the update and, after `-s`, by the check.
+    - **After:** a test that the check simulates exactly the update's
+      options; a parse test of that output: the new dependency (an `Inst`
+      without a current version) is not offered, the upgrade is. Agent
+      tests pass.
 52. **Pool import** sends `btrfs subvolume create`, not allowed by the agent;
     errors discarded; fstab written before the mount succeeds. Reported, medium.
     **Fixed** with 7 part 2. Before: confirmed in `pools_import.go` (mkdir,
@@ -1642,6 +1707,22 @@ described above.
     part 3: removed, with its unpackaged units; F-10 builds retention anew.
 55. **Network and NTP settings report success when they fail** (agent
     `system.go:177-300`); nmcli connection name = interface name. Reported, medium.
+    **Fixed** (branch `revision/issue-55-network-ntp`).
+    - **Before:** confirmed. Every step of the NTP and network settings
+      ran as `_ = exec.CommandContext(...).Run()` or `_ = os.WriteFile`, and
+      the answer was always `{"result":"success"}`. NetworkManager
+      connections were changed by the interface's name, which isn't how it
+      names them ("Wired connection 1").
+    - **Fix:** each step's failure is the answer (500, naming the step and
+      its output), and the steps stop at the first failure. The
+      NetworkManager path looks up the connection on the interface (`nmcli
+      -g GENERAL.CONNECTION device show`), changes it in one `con mod` and
+      brings it up; no connection is an error. The plain `ip` path replaces
+      the default route instead of failing when one exists.
+    - **After:** new tests (none existed): a failed timesyncd or networkd
+      restart is reported; NetworkManager is driven through the
+      interface's connection, never its name, and a missing connection is
+      reported. Agent tests pass. Found doing it: 131, the bigger problem.
 56. **Tar rollback** doesn't remove files created after the snapshot; the
     pre-rollback archive is written inside the restored folder
     (`/etc/nos/.rollback`) and grows into every later snapshot. Reported, medium.
@@ -1825,6 +1906,30 @@ described above.
 
 ### Found while fixing
 
+131. **The network settings target a stack nOS doesn't run.** The
+     installer (debian-installer's `netcfg`) sets up ifupdown:
+     `/etc/network/interfaces` with DHCP on the first interface. Nothing
+     installs NetworkManager or enables systemd-networkd (the late command
+     and the package lists don't touch the network). The agent's settings
+     therefore take the systemd-networkd path: they write
+     `/etc/systemd/network/10-<iface>.network` and restart
+     systemd-networkd, which then runs beside ifupdown's DHCP client until
+     the next boot, when it stays disabled and the setting is gone. The
+     first-boot guide names `/etc/systemd/network/*.network` as the network
+     configuration. Found doing 55. **Open**, planned (D-16):
+     - The installer's late command writes the DHCP `.network` file for the
+       installed interface, enables systemd-networkd and systemd-resolved
+       (added to the ISO), and takes the interface out of
+       `/etc/network/interfaces`.
+     - The agent writes the interface's file, keeps the previous one, and
+       runs `networkctl reload` and `networkctl reconfigure <iface>`.
+     - A change of address is confirmed or reverted, like the firewall:
+       unless nosd confirms from the new address within 90 seconds, the
+       agent puts the previous file back and reconfigures.
+     - nosd and the Settings page follow the confirm step (drawn with the
+       nithron-site session).
+     - The ISO test sets the address it got by DHCP as static, confirms,
+       restarts the machine, and finds the address static.
 130. **An unused agent route ran `btrfs check --repair`** on any absolute
      path, given `advanced` and `confirm=REPAIR`. Nothing in nOS called
      `/v1/btrfs/check-repair`, btrfs's own documentation warns against

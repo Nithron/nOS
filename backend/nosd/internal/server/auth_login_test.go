@@ -221,7 +221,9 @@ func TestSettings2FAUsesUserStore(t *testing.T) {
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		return e.call(method, path, body, cookies, csrf)
 	}
-	if res := call(http.MethodPost, "/api/v1/auth/2fa/enroll", `{"password":"wrong"}`); res.Code != http.StatusUnauthorized {
+	// A wrong password from a signed-in user is a bad request, not a lost
+	// session (pre-v1 #39: 401 made the web refresh and retry).
+	if res := call(http.MethodPost, "/api/v1/auth/2fa/enroll", `{"password":"wrong"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("enroll with a wrong password: %d", res.Code)
 	}
 	res := call(http.MethodPost, "/api/v1/auth/2fa/enroll", `{"password":"Correct-Horse-9"}`)
@@ -235,6 +237,9 @@ func TestSettings2FAUsesUserStore(t *testing.T) {
 	}
 	if code, _ := e.login("Correct-Horse-9", ""); code != http.StatusOK {
 		t.Fatalf("pending enrollment must not change login yet: %d", code)
+	}
+	if res := call(http.MethodPost, "/api/v1/auth/2fa/verify", `{"code":"000000"}`); res.Code != http.StatusBadRequest {
+		t.Fatalf("verify with a wrong code: %d", res.Code)
 	}
 	valid, _ := totp.GenerateCode(enr.Secret, time.Now())
 	if res := call(http.MethodPost, "/api/v1/auth/2fa/verify", `{"code":"`+valid+`"}`); res.Code != http.StatusOK {
