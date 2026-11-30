@@ -19,25 +19,22 @@ What isn't built or proven yet is in `docs/dev/pre-v1-plan.md`.
 | [ ] Packages build | Build Debian packages | every package from this commit |
 | [ ] Uninstall is clean (D-13) | Packages install, remove and purge | install on Debian with systemd, make a share, remove (nothing serves, settings kept), purge (settings gone); the data in `/srv` is always kept |
 | [ ] The ISO builds | Build ISO (amd64) | the ISO, the app catalog's files checked, the GRUB theme |
-| [ ] The ISO installs and works | ISO install test (bios), (uefi) | unattended install in QEMU; the setup code on the console and the API; nos-agent applies shares; WebDAV; no unit fails at boot; a share from another machine over SMB and NFS; update to the next version and roll back |
+| [ ] The ISO installs and works | ISO install test (bios), (uefi), (uefi-sb) | unattended install in QEMU; the installed system booted with BIOS, UEFI, and UEFI with Secure Boot on (Microsoft's keys), and nOS reports which; the setup code on the console and the API; nos-agent applies shares; WebDAV; no unit fails at boot; a share from another machine over SMB and NFS; update to the next version and roll back |
 | [ ] Desktop sync client builds | Desktop client (ubuntu-latest, windows-latest, macos-latest) | lint and build on each system |
-| [ ] Android app builds | Mobile (Android) | type check, lint, tests, the APK, the JVM tests |
+| [ ] Android app builds and syncs | Mobile (Android) | type check, lint, tests, the APK, the JVM tests; on an emulator, files kept on the phone and camera upload |
+| [ ] iOS app builds | Mobile (iOS) | the shared sync logic's tests on an iOS simulator; the app built for the simulator, unsigned |
 | [ ] Docs build | Build Documentation | `mkdocs build --strict`: a broken link or a missing page fails |
 | [ ] Release files are signed | SBOMs and checksums | an SBOM per package and for the ISO; `SHA256SUMS` signed with the archive key and verified |
-
-Not on main yet, in open pull requests:
-- WireGuard, alert delivery and the ACME certificate in the E2E job (#57);
-- SMB and NFS from another machine in the ISO install test (#58);
-- the Android emulator tests and the iOS app build (issue 19, #48 and #49).
 
 ## 2. Not proven yet
 
 Each is open in the pre-v1 plan and must be done or decided before 1.0.
 
-- [ ] **Secure Boot.** The ISO hasn't been installed or booted with Secure
-  Boot on (issue 23).
-- [ ] **Real hardware.** nOS has only been installed in QEMU (issue 23; the
-  manual list below).
+- [ ] **Booting the ISO itself with Secure Boot.** CI boots the installed
+  system with Secure Boot on, but starts the installer with it off. Booting
+  the USB stick with Secure Boot on is in the hardware list (issue 23).
+- [ ] **Real hardware.** nOS has only been installed in QEMU: the list in
+  `docs/dev/hardware-test.md` (issue 23).
 - [ ] **The features still to build.** Section E of the plan (F-1 to F-16),
   each with its own done-when.
 - [ ] **Performance.** Nothing measures boot time, memory, API latency or
@@ -55,12 +52,9 @@ Each is open in the pre-v1 plan and must be done or decided before 1.0.
 Done by the project lead on the release candidate, with a note of what was
 used.
 
-- [ ] **Hardware** (issue 23): at least two machines, one booting with BIOS
-  and one with UEFI and Secure Boot, one with a real disk array. On each:
-  - install from the ISO and finish setup;
-  - make a pool and a share;
-  - reach the share from Windows or macOS over SMB, and from Linux over NFS;
-  - update, then roll back.
+- [ ] **Hardware** (issue 23): `docs/dev/hardware-test.md`, on at least two
+  machines (one with BIOS, one with UEFI and Secure Boot, one of them with a
+  real disk array), its results table filled in.
 - [ ] **Browsers and a screen reader:** the web interface in Firefox, Safari
   and Chrome, and with a screen reader.
 - [ ] **Phones:** the signed Android app and the iOS app on real phones:

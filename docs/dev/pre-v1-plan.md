@@ -1230,7 +1230,14 @@ couldn't say how it had booted.
   results table, at least one BIOS, one UEFI with Secure Boot, and one
   with a disk array.
 
-**After:** pending: the three ISO jobs in CI.
+**After (CI, 2026-11-30):** all three ISO jobs pass.
+- `uefi-sb`: booted through shim from the removable path with Secure Boot
+  on. nOS reports "uefi firmware, Secure Boot true", and setup, the agent,
+  SMB and NFS from a client, update and rollback all pass.
+- `bios` and `uefi` report their own firmware, with Secure Boot false.
+
+The release checklist names the new mode. Still open: the hardware list,
+for Thiago.
 
 ### 24. The release checklist states things that aren't true
 Docs · medium · **fixed** (branch `revision/issue-24-checklist`) · see 17.
