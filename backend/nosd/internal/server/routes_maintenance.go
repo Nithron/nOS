@@ -18,8 +18,9 @@ import (
 func (d *routeDeps) registerMaintenance(pr chi.Router) {
 	cfg := d.cfg
 	adminRequired := d.adminRequired
-	// Support bundle
-	pr.Get("/api/v1/support/bundle", handleSupportBundle(cfg))
+	// Support bundle: settings and the audit log, for administrators only
+	// (pre-v1 #26).
+	pr.With(adminRequired).Get("/api/v1/support/bundle", handleSupportBundle(cfg))
 
 	// Firewall legacy routes removed; use /api/v1/net/firewall/*
 

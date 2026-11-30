@@ -16,19 +16,25 @@ import (
 	"nos/backend/nosd/internal/config"
 )
 
-var redactionPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(password\s*[:=]\s*)([^\s"']+)`),
-	regexp.MustCompile(`(?i)(secret\s*[:=]\s*)([^\s"']+)`),
-	regexp.MustCompile(`(?i)(token\s*[:=]\s*)([^\s"']+)`),
-	regexp.MustCompile(`(?i)(key\s*=\s*)([^\s"']+)`),
-}
+// secretKey names a field holding a secret: a password, a secret, a token,
+// a private or preshared key, a PSK, an API key (pre-v1 #26).
+const secretKey = `[A-Za-z0-9_.-]*(?:password|passwd|secret|token|private_?key|preshared_?key|psk|api_?key)[A-Za-z0-9_.-]*`
 
+var (
+	// JSON: "name": "value" (or a bare value).
+	redactJSON = regexp.MustCompile(`(?i)("` + secretKey + `"\s*:\s*)("(?:[^"\\]|\\.)*"|[^\s,}\]]+)`)
+	// YAML and key=value: name: value, name = value, quoted or not.
+	redactPair = regexp.MustCompile(`(?i)(^|[\s{,;])(` + secretKey + `\s*[:=]\s*)('[^']*'|"[^"]*"|[^\s,;]+)`)
+	// A bare key=value.
+	redactKey = regexp.MustCompile(`(?i)(^|[\s{,;])(key\s*=\s*)(\S+)`)
+)
+
+// redactLine hides the values of secret fields in a line of a config file or
+// a command's output, by the field's name.
 func redactLine(line string) string {
-	s := line
-	for _, re := range redactionPatterns {
-		s = re.ReplaceAllString(s, `$1REDACTED`)
-	}
-	return s
+	s := redactJSON.ReplaceAllString(line, `$1"REDACTED"`)
+	s = redactPair.ReplaceAllString(s, `$1${2}REDACTED`)
+	return redactKey.ReplaceAllString(s, `$1${2}REDACTED`)
 }
 
 func writeTarFile(tw *tar.Writer, name string, r io.Reader) error {
