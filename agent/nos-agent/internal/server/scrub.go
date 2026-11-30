@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -12,38 +11,30 @@ import (
 // handleBtrfsScrubStart starts a scrub in the background (it can run for
 // hours; it used to run with -B, which held the request until it finished).
 func handleBtrfsScrubStart(w http.ResponseWriter, r *http.Request) {
-	btrfsMountOp(w, r, "scrub start", func(mount string) *exec.Cmd {
-		return exec.Command("btrfs", "scrub", "start", mount)
-	})
+	btrfsMountOp(w, r, "scrub start", "scrub", "start")
 }
 
 // handleBtrfsScrubCancel stops a running scrub.
 func handleBtrfsScrubCancel(w http.ResponseWriter, r *http.Request) {
-	btrfsMountOp(w, r, "scrub cancel", func(mount string) *exec.Cmd {
-		return exec.Command("btrfs", "scrub", "cancel", mount)
-	})
+	btrfsMountOp(w, r, "scrub cancel", "scrub", "cancel")
 }
 
 // handleBtrfsBalanceStart starts a filtered balance in the background: data
 // and metadata chunks at most half full are compacted, which frees space
 // without rewriting the whole pool.
 func handleBtrfsBalanceStart(w http.ResponseWriter, r *http.Request) {
-	btrfsMountOp(w, r, "balance start", func(mount string) *exec.Cmd {
-		return exec.Command("btrfs", "balance", "start", "--bg", "-dusage=50", "-musage=50", mount)
-	})
+	btrfsMountOp(w, r, "balance start", "balance", "start", "--bg", "-dusage=50", "-musage=50")
 }
 
 // handleBtrfsBalanceCancel stops a running balance (after the current chunk).
 func handleBtrfsBalanceCancel(w http.ResponseWriter, r *http.Request) {
-	btrfsMountOp(w, r, "balance cancel", func(mount string) *exec.Cmd {
-		return exec.Command("btrfs", "balance", "cancel", mount)
-	})
+	btrfsMountOp(w, r, "balance cancel", "balance", "cancel")
 }
 
-// btrfsMountOp runs a btrfs command on {"mount": ...}, which must be the
-// mount point of a Btrfs file system. "Already running" and "not running"
-// answer 409.
-func btrfsMountOp(w http.ResponseWriter, r *http.Request, what string, cmd func(string) *exec.Cmd) {
+// btrfsMountOp runs `btrfs <args> <mount>` on {"mount": ...}, which must be
+// the mount point of a Btrfs file system. "Already running" and "not
+// running" answer 409.
+func btrfsMountOp(w http.ResponseWriter, r *http.Request, what string, args ...string) {
 	if r.Method != http.MethodPost {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -56,7 +47,7 @@ func btrfsMountOp(w http.ResponseWriter, r *http.Request, what string, cmd func(
 		writeErr(w, http.StatusBadRequest, "not a Btrfs mount point")
 		return
 	}
-	out, err := cmd(body.Mount).CombinedOutput()
+	out, err := btrfsCommand(append(args, body.Mount)...)
 	msg := strings.TrimSpace(string(out))
 	if err != nil {
 		low := strings.ToLower(msg)
@@ -105,39 +96,12 @@ func handleBtrfsScrubStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "not a Btrfs mount point")
 		return
 	}
-	out, err := exec.Command("btrfs", "scrub", "status", mount).CombinedOutput()
+	out, err := btrfsCommand("scrub", "status", mount)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, strings.TrimSpace(string(out)))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": string(out)})
-}
-
-func handleBtrfsCheckRepair(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	var body struct {
-		Path     string `json:"path"`
-		Advanced bool   `json:"advanced"`
-		Confirm  string `json:"confirm"`
-	}
-	_ = json.NewDecoder(r.Body).Decode(&body)
-	if !body.Advanced || strings.ToUpper(strings.TrimSpace(body.Confirm)) != "REPAIR" {
-		writeErr(w, http.StatusForbidden, "repair requires advanced=true and confirm=REPAIR")
-		return
-	}
-	if strings.TrimSpace(body.Path) == "" || !filepath.IsAbs(body.Path) {
-		writeErr(w, http.StatusBadRequest, "absolute path required")
-		return
-	}
-	out, err := exec.Command("btrfs", "check", "--repair", body.Path).CombinedOutput()
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, strings.TrimSpace(string(out)))
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": string(out)})
 }
 
 // handleBtrfsSubvolumes lists the subvolumes of a mounted Btrfs pool.
@@ -151,7 +115,7 @@ func handleBtrfsSubvolumes(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "not a Btrfs mount point")
 		return
 	}
-	out, err := exec.Command("btrfs", "subvolume", "list", mount).CombinedOutput()
+	out, err := btrfsCommand("subvolume", "list", mount)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, strings.TrimSpace(string(out)))
 		return
@@ -180,4 +144,9 @@ func parseSubvolumeList(out string) []subvolume {
 		list = append(list, subvolume{ID: f[1], Gen: f[3], TopLevel: f[6], Path: path})
 	}
 	return list
+}
+
+// btrfsCommand runs btrfs with args within diskTimeout; tests replace it.
+var btrfsCommand = func(args ...string) ([]byte, error) {
+	return runCombined(diskTimeout, "btrfs", args...)
 }

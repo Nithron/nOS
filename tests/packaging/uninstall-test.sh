@@ -125,6 +125,14 @@ in_box 'grep -q "\[Family\]" /etc/samba/smb.conf.d/*.conf' || fail "Samba isn't 
 in_box 'grep -q "/srv/shares/Family" /etc/exports.d/*.exports' || fail "NFS isn't exporting it"
 in_box 'head -n 1 /etc/caddy/Caddyfile | grep -q "^# Managed by nOS"' || fail "Caddy isn't serving nOS's site: $(in_box 'head -n 3 /etc/caddy/Caddyfile')"
 log "ok: installed; the share is served over SMB and NFS, and Caddy serves nOS's site"
+# Caddy's systemd settings are the nos package's alone (pre-v1 #61: nos-web
+# shipped one naming the removed nos-tls-gen unit and wrote another), and
+# /etc/nos keeps nosd's mode at boot.
+in_box '! systemctl cat caddy 2>/dev/null | grep -q nos-tls-gen && [ ! -e /etc/systemd/system/caddy.service.d/override.conf ] && [ ! -e /etc/systemd/system/caddy.service.d/caddy.override.conf ]' ||
+	fail "Caddy has drop-ins nos-web shouldn't make: $(in_box 'ls -la /etc/systemd/system/caddy.service.d/ 2>&1; systemctl cat caddy 2>&1 | grep -n "nos-tls-gen\|^# /"')"
+mode="$(in_box 'stat -c %a /etc/nos')"
+[ "$mode" = 770 ] || fail "/etc/nos is $mode, want 770 (nosd's tmpfiles)"
+log "ok: Caddy's settings are the nos package's only; /etc/nos is 0770"
 
 # What nOS put in place, and what must stay.
 report() {

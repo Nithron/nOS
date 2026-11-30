@@ -79,7 +79,7 @@ var keepCommand = func(dir string, timeout time.Duration, name string, args ...s
 }
 
 var installedArch = func(name string) string {
-	out, err := exec.Command("dpkg-query", "-W", "-f=${Architecture}", name).Output()
+	out, err := runOutput(quickTimeout, "dpkg-query", "-W", "-f=${Architecture}", name)
 	if err != nil {
 		return ""
 	}
@@ -225,11 +225,11 @@ func handleUpdatesRevert(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, msg)
 		return
 	}
-	_ = exec.Command("systemctl", "stop", revertUnit).Run()
-	_ = exec.Command("systemctl", "reset-failed", revertUnit).Run()
+	_ = runQuiet(slowTimeout, "systemctl", "stop", revertUnit)
+	_ = runQuiet(quickTimeout, "systemctl", "reset-failed", revertUnit)
 	debs := keptDebs(id)
 	cmd := revertCommand(debs)
-	if out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput(); err != nil {
+	if out, err := runCombined(slowTimeout, cmd[0], cmd[1:]...); err != nil {
 		writeErr(w, http.StatusInternalServerError, "systemd-run: "+strings.TrimSpace(string(out)))
 		return
 	}
@@ -256,7 +256,7 @@ var (
 )
 
 var unitActive = func(unit string) string {
-	out, _ := exec.Command("systemctl", "is-active", unit).Output()
+	out, _ := runOutput(quickTimeout, "systemctl", "is-active", unit)
 	return strings.TrimSpace(string(out))
 }
 

@@ -5,11 +5,21 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
+  # A pre-release fires `published`; promoting it to a release fires
+  # `released` (pre-v1 #60: only `published` was handled, so a promoted
+  # release never reached stable or /docs). A release published as stable
+  # fires both: `published` builds and publishes, `released` finds nothing
+  # attached yet and stops.
   release:
-    types: [ published ]
+    types: [ published, released ]
+
+# The jobs that need more say so.
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A release's two events get a group each, so one can't cancel the other.
+  group: ci-${{ github.ref }}${{ github.event_name == 'release' && format('-{0}', github.event.action) || '' }}
   cancel-in-progress: true
 
 env:
@@ -485,8 +495,8 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && github.event.action == 'published') || (github.event_name == 'pull_request' && needs.changes.outputs.system == 'true') }}
     needs: [debs, changes]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    # Read-only: the job runs a privileged container and uploads only
+    # workflow artifacts (the release upload is its own job).
     container:
       image: debian:trixie
       options: --privileged --security-opt seccomp=unconfined --cap-add=SYS_ADMIN --tmpfs /run --tmpfs /run/lock --tmpfs /tmp
@@ -942,7 +952,9 @@ jobs:
             artifacts/sbom-artifacts-*/**/*.sbom.json
           fail_on_unmatched_files: true
           draft: false
-          prerelease: false
+          # Keeps the release's own flag: `false` here turned every
+          # pre-release into a release (pre-v1 #60).
+          prerelease: ${{ github.event.release.prerelease }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1029,14 +1041,57 @@ jobs:
           NOS_REPO_REMOTE: nos-deploy@${{ vars.NOS_REPO_HOST }}
           TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
+        run: bash packaging/apt-repo/ci-publish.sh debs "$TAG" "$PRERELEASE" docs-built
+
+  # Promoting a pre-release to a release puts the packages the pre-release
+  # built, the ones beta already has, into stable, and publishes its
+  # documentation (pre-v1 #60). Nothing is rebuilt: a rebuild differs in its
+  # bytes, and publish.sh refuses a version beta has with other contents.
+  # A release published as stable has nothing attached yet when this runs:
+  # its `published` run publishes it.
+  promote-release:
+    name: Promote to the stable suite
+    runs-on: ubuntu-latest
+    if: github.event_name == 'release' && github.event.action == 'released'
+    concurrency:
+      group: nos-repository
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download what the pre-release attached
+        id: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          export GNUPGHOME="$RUNNER_TEMP/gnupg"
-          install -d -m 700 "$GNUPGHOME"
-          printf '%s\n' "$SIGNING_KEY" | gpg --batch --import
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/nos_repo
-          chmod 600 ~/.ssh/nos_repo
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          export RSYNC_RSH="ssh -i $HOME/.ssh/nos_repo -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"
-          bash packaging/apt-repo/publish.sh release debs "$TAG" "$PRERELEASE" docs-built
+          debs_zip="nOS - Debian Packages - $TAG.zip"
+          docs_zip="nOS - Docs - $TAG.zip"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets \
+            --pattern "$debs_zip" --pattern "$docs_zip" || true
+          if [ ! -f "assets/$debs_zip" ] || [ ! -f "assets/$docs_zip" ]; then
+            echo "::notice::$TAG has no packages and docs attached yet: it was published as a release, and its own run publishes it."
+            echo "found=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          (cd assets && unzip -q "$debs_zip" && unzip -q "$docs_zip")
+          mv "assets/nOS - Debian Packages - $TAG" debs
+          mv "assets/nOS - Docs - $TAG" docs-built
+          ls debs/*.deb >/dev/null
+          echo "found=true" >>"$GITHUB_OUTPUT"
+
+      - name: Install the repository tools
+        if: steps.assets.outputs.found == 'true'
+        run: sudo apt-get update && sudo apt-get install -y apt-utils gnupg rsync
+
+      - name: Publish to stable
+        if: steps.assets.outputs.found == 'true'
+        env:
+          SIGNING_KEY: ${{ secrets.NOS_APT_SIGNING_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.NOS_REPO_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.NOS_REPO_KNOWN_HOSTS }}
+          NOS_APT_KEY: ${{ vars.NOS_APT_KEY }}
+          NOS_REPO_REMOTE: nos-deploy@${{ vars.NOS_REPO_HOST }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: bash packaging/apt-repo/ci-publish.sh debs "$TAG" false docs-built

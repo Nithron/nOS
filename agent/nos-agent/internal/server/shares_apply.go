@@ -387,7 +387,7 @@ func (realSharesHost) GroupExists(name string) bool {
 }
 
 func (realSharesHost) Run(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
+	return runCombined(longTimeout, name, args...)
 }
 
 func (realSharesHost) WriteFile(path string, data []byte) error {
@@ -430,8 +430,8 @@ func (h realSharesHost) EnsureDir(path string) (bool, error) {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return false, err
 	}
-	if out, err := exec.Command("stat", "-f", "-c", "%T", parent).Output(); err == nil && strings.TrimSpace(string(out)) == "btrfs" {
-		out, err := exec.Command("btrfs", "subvolume", "create", path).CombinedOutput()
+	if out, err := runOutput(quickTimeout, "stat", "-f", "-c", "%T", parent); err == nil && strings.TrimSpace(string(out)) == "btrfs" {
+		out, err := runCombined(diskTimeout, "btrfs", "subvolume", "create", path)
 		if err == nil {
 			return true, nil
 		}
@@ -445,7 +445,7 @@ func (h realSharesHost) IsSubvolume(path string) bool { return btrfsSubvolume(pa
 // btrfsSubvolume: on Btrfs, and a subvolume's root (inode 256 alone could be
 // any folder on another filesystem).
 func btrfsSubvolume(path string) bool {
-	out, err := exec.Command("stat", "-f", "-c", "%T", path).Output()
+	out, err := runOutput(quickTimeout, "stat", "-f", "-c", "%T", path)
 	if err != nil || strings.TrimSpace(string(out)) != "btrfs" {
 		return false
 	}
@@ -454,7 +454,7 @@ func btrfsSubvolume(path string) bool {
 }
 
 func (h realSharesHost) Active(unit string) bool {
-	return exec.Command("systemctl", "is-active", "--quiet", unit).Run() == nil
+	return runQuiet(quickTimeout, "systemctl", "is-active", "--quiet", unit) == nil
 }
 
 var newSharesHost = func() sharesHost { return realSharesHost{} }

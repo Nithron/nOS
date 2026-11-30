@@ -44,6 +44,8 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 | D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
 | D-14 | 2026-11-30 | **NFS access by user ID:** NFS clients send a user ID, and shares decide by the owner and reader IDs of nOS's Unix accounts. nOS now shows each user's ID (Users, "User ID (NFS)"; the API's `unix_uid`), and the guide says to give the client's user the same ID. Root on a client stays squashed. No squash-everyone-to-one-user option for now. | Claude, on Thiago's "use your best judgment" | With no ID shown, a client reached a share only when its user happened to have the same ID (often 1000 at home). Showing the ID is the smallest fix that makes NFS usable as documented; a squash option can come when someone needs it. |
+| D-15 | 2026-11-30 | **Telemetry (F-17): anonymous usage on by default, with an opt-out; error reports only when the user sends one.** Usage: which features are used and how often, and error counts by type, nothing that names or locates anyone. The first-time admin setup (the page reached with the one-time setup code) has a step that says what is sent and offers to turn it off; a switch in Settings turns it off later; nothing is sent before setup is finished. Error reports: when something fails, and from "Report a problem" in the web UI and the Android and iOS apps, the user can send a report with logs and system details, which may identify them; it is shown in full before it goes, with secrets redacted. Both go to `https://telemetry.nos.nithron.com`, a collector service on Nithron's server reached by that name (a server move is a DNS change), in separate stores; it never stores the sender's IP with usage data, and reports are kept 90 days (180 for a critical issue, which Thiago marks by hand in the panel; nAI later) and can be deleted on request. An admin panel, its own service on Nithron's server, handles it all: usage, reports, and the package repository. The field list and the privacy text get Thiago's sign-off before release. | Thiago | To see which features are used and which errors happen, and to let users report problems; a domain rather than the server's IP so the server can move. Claude's note, given with it: on by default is easier to defend under the GDPR when nothing in the usage data identifies anyone, so its fields stay minimal; reports are sent only by choice. A legal check of the privacy text before release is worth it. |
+| D-16 | 2026-11-30 | **nOS runs systemd-networkd** for its network settings (131), set up by the installer, with systemd-resolved for DNS. A change of address is confirmed from the new address or reverted after 90 seconds. | Claude | ifupdown, what the installer sets up today, has no way to apply a change to one interface and check it; systemd-networkd is part of systemd, reconfigures one interface at a time, and is what the agent's settings and the first-boot guide already target. Thiago can overrule it on the status page. |
 
 ---
 
@@ -1519,6 +1521,18 @@ described above.
       on the old code. Every nosd test passes, shuffled too.
 40. **Username timing leak**: unknown users get 401 without hashing. Hash a
     dummy password. Reported, low.
+    **Fixed** (branch `revision/issue-40-timing`, on 39's).
+    - **Before:** confirmed, and the same for a locked account (which also
+      told that it exists and is locked). Measured through the router,
+      five tries each: an unknown user answered in 43 µs, a wrong password
+      in 67 ms.
+    - **Fix:** an unknown user or a locked account has the password checked
+      against a dummy hash, made once like real ones (`sync.OnceValue`),
+      so every failed sign-in checks exactly one password.
+    - **After:** the same measure gives 65 ms and 65 ms. A test counts the
+      password checks: one each for an unknown user, a wrong password and
+      a locked account (after ten failures). Server tests pass, shuffled
+      too.
 41. **Agent registration** on by default, unauthenticated, writes a file nothing
     reads. Remove (and its line in the route walk's `openIssues`). Reported, low.
     **Fixed** with 7 part 5. Before: confirmed (nosd wrote a bootstrap token
@@ -1566,8 +1580,24 @@ described above.
       the five files); a test that `smartQuery` escapes `&` and `=`. Every
       nosd test passes.
 44. **SIGHUP reload races** with shutdown reading `cfg`. Reported, low.
+    **Fixed** (branch `revision/issue-44-sighup`).
+    - **Before:** confirmed. nosd built with `-race`, given its own state
+      in a temporary folder, sent SIGHUP then SIGTERM: the race detector
+      reported the reload's write of `cfg` (`main.go:63`) against
+      shutdown's read (`main.go:79`), and nosd exited 66.
+    - **Fix:** `reloadOnHUP` keeps the reloaded configuration in its own
+      variable and diffs each reload against the previous one; main's
+      `cfg`, read at shutdown, is never written. `applyRuntimeConfig`
+      applies the run-time fields at startup and on each reload.
+    - **After:** the same run, three times: no race, exit 0. A unit test
+      (with `-race`): each SIGHUP loads and applies, the last
+      configuration is returned, the caller's is untouched.
 45. **Telemetry consent** runs `systemctl enable` as `nos` and ignores the
     error. Through the agent. Reported, low.
+    **Part of F-17** (D-15). Confirmed worse than reported: there is no
+    `nos-telemetry` unit and nothing sends telemetry, so the step only wrote
+    a consent file. Telemetry is built there, on by default with an
+    opt-out, and nosd turns its timer on and off through the agent.
 46. **`POST /pools/{id}/snapshots`** ignores `{id}` and the body decode error.
     Reported, low. **Fixed** with 7 part 3: the body must decode (400), the
     pool must exist (404), the subvolume must be in that pool (the pool's
@@ -1662,6 +1692,31 @@ described above.
     btrfs snapshot/delete/rollback, nft, caddy, `smartctl -t`, `systemctl
     stop`); the HTTP server has only `ReadHeaderTimeout`. Context with timeouts
     everywhere. Reported, medium.
+    **Fixed** (branch `revision/issue-53-timeouts`).
+    - **Before:** confirmed. A guard test lists 47 lines in the agent that
+      ran `exec.Command` without any limit: the runners behind apps
+      (docker), shares (setfacl, chown), Samba users, WireGuard and service
+      restarts, and direct btrfs, smartctl, mount, nft, systemctl and
+      journalctl calls. The 36 `exec.CommandContext` calls each had a
+      `context.WithTimeout` above them already (from earlier fixes), except
+      the app log stream, which runs until nosd closes it by design. The
+      server had only `ReadHeaderTimeout`.
+    - **Fix:** `command.go`: `boundedCommand` (`exec.CommandContext` with a
+      deadline, an earlier deadline of the caller kept, and `WaitDelay` so a
+      killed command's leftover children can't hold its output) and
+      `runCombined`/`runOutput`/`runQuiet`. Every call names its limit:
+      30 s to read state, 2 min to change units and accounts and to read
+      SMART, 10 min for btrfs and mounting, 1 h for apps and share
+      permission walks. Calls that had no context run on a background one,
+      so a change still isn't cut short when nosd hangs up. The server
+      also has `ReadTimeout` 1 min and `IdleTimeout` 2 min; a probe showed
+      `ReadTimeout` doesn't cancel a running handler's context. No
+      `WriteTimeout`: long handlers and the log stream need it unset.
+      Found while doing it: 130.
+    - **After:** the guard test passes (no `exec.Command` left in the
+      agent); a test that a command over its limit is killed (`sleep 10`
+      with 200 ms ends at once). Agent tests pass; the live UI passes in CI
+      run these commands for real.
 54. **`/v1/snapshot/prune`** deletes all but N newest entries of any
     `.snapshots` folder (including parents needed by incremental send);
     nothing calls it; its unit isn't packaged and calls `/usr/sbin/curl`.
@@ -1669,6 +1724,22 @@ described above.
     part 3: removed, with its unpackaged units; F-10 builds retention anew.
 55. **Network and NTP settings report success when they fail** (agent
     `system.go:177-300`); nmcli connection name = interface name. Reported, medium.
+    **Fixed** (branch `revision/issue-55-network-ntp`).
+    - **Before:** confirmed. Every step of the NTP and network settings
+      ran as `_ = exec.CommandContext(...).Run()` or `_ = os.WriteFile`, and
+      the answer was always `{"result":"success"}`. NetworkManager
+      connections were changed by the interface's name, which isn't how it
+      names them ("Wired connection 1").
+    - **Fix:** each step's failure is the answer (500, naming the step and
+      its output), and the steps stop at the first failure. The
+      NetworkManager path looks up the connection on the interface (`nmcli
+      -g GENERAL.CONNECTION device show`), changes it in one `con mod` and
+      brings it up; no connection is an error. The plain `ip` path replaces
+      the default route instead of failing when one exists.
+    - **After:** new tests (none existed): a failed timesyncd or networkd
+      restart is reported; NetworkManager is driven through the
+      interface's connection, never its name, and a missing connection is
+      reported. Agent tests pass. Found doing it: 131, the bigger problem.
 56. **Tar rollback** doesn't remove files created after the snapshot; the
     pre-rollback archive is written inside the restored folder
     (`/etc/nos/.rollback`) and grows into every later snapshot. Reported, medium.
@@ -1697,15 +1768,73 @@ described above.
     runs the ISO build and install test.
 59. **CI: "Unit tests: Shares ACL"** runs `go test` in a container without Go,
     failure swallowed. Make it run or remove it. Reported, medium.
+    **Fixed** with 24 (found 128): the step, which tested a package removed
+    in phase 3 and passed on failure, is removed with the two other steps
+    that tested nothing; the live passes and the ISO install test cover the
+    same ground for real.
 60. **CI: promoting a pre-release** fires `released`, not `published`: never
     reaches stable or `/docs`. Handle `released` too (publish job idempotent).
     SBOMs not attached; no top-level `permissions:`; the iso job has
     `contents: write` while running a privileged container. Reported, low.
+    **Fixed** (branch `revision/issue-60-release-flow`).
+    - **Before:** confirmed, and one more: the release upload set
+      `prerelease: false`, so publishing a pre-release turned it into a
+      release on GitHub while its packages went to beta only. Promoting it
+      fires `released`, which no job handled, so stable and `/docs` never
+      got it; and a rebuild there would have failed anyway, as `publish.sh`
+      refuses a version beta already has with other bytes. Both release
+      events would also have shared one concurrency group, the second
+      cancelling the first. No top-level `permissions:`; the ISO job had
+      `contents: write` in its privileged container though it uploads
+      only workflow artifacts. The SBOMs were already attached (since 20).
+    - **Fix:** the workflow runs on `published` and `released`, each in its
+      own concurrency group. The upload keeps the release's own pre-release
+      flag. A new job, on `released`, downloads the packages and docs the
+      pre-release attached and publishes those same files to stable (beta
+      skips them as identical); a release published as stable has nothing
+      attached yet then, and its `published` run publishes it. The key and
+      deploy-key setup is one script, `packaging/apt-repo/ci-publish.sh`,
+      for both. `permissions: contents: read` at the top; the ISO job no
+      longer asks for more.
+    - **After:** the workflow parses and actionlint finds nothing new (two
+      notes on older steps); shellcheck on the new script. It runs for real
+      at the first release and its promotion (release checklist).
 61. **Maintainer scripts**: nos-shares postinst tests `-f` on a directory (never
     starts services); its `inet filter` accept rules can't override nOS's drop
     policy; nos-web's Caddy override flip-flops with nos's and points at a
     removed unit, `chown -R www-data` on files Caddy doesn't run as; conflicting
     tmpfiles for `/etc/nos` (0750 vs 0770). Reported, low.
+    **Fixed** (branch `revision/issue-61-maintainer-scripts`).
+    - **Before:** checked against the packages CI built on main (run
+      46483028935):
+      - the `-f` test was already fixed (the postinst starts the services);
+      - nos-shares added SMB, NetBIOS, NFS and mDNS accept rules to a
+        `table inet filter` of its own. An accept in one table can't
+        override a drop in another (every input base chain must accept),
+        and nOS's `inet nos` already lets all of them in from the LAN, so
+        they did nothing but leave a second table behind;
+      - nos-web shipped the conffile
+        `/etc/systemd/system/caddy.service.d/caddy.override.conf`, whose
+        `Wants=`/`After=` name `nos-tls-gen.service` (renamed nos-certgen
+        long ago). Its postinst also wrote `override.conf` there, which the
+        nos postinst deletes; it validated and enabled Caddy, the nos
+        package's job, and chowned the web files to `www-data`, which Caddy
+        doesn't run as;
+      - nos-agent's tmpfiles file (`/etc/nos` 0750) is in the source but no
+        package installs it, so the two modes never met; only nosd's
+        (0770) is in a package.
+    - **Fix:** the shares firewall script is removed, and nos-shares'
+      postinst deletes its rules still loaded, matched by their comments,
+      leaving anything else in that table alone. nos-web ships the web
+      files only: no Caddy drop-in, no Caddy commands, no chown; its old
+      conffile goes on upgrade (`rm_conffile` in `debian/maintscript`, with
+      `#DEBHELPER#` added to its postrm). The dead tmpfiles file is gone.
+    - **After:** the rule-matching `sed` picks exactly those rules from
+      sample `nft -a` output and skips another rule; the scripts parse and
+      pass shellcheck. The uninstall test (CI) now checks after install
+      that Caddy has no nos-web drop-in and nothing naming nos-tls-gen
+      (the old packages fail it: their conffile is there), and that
+      `/etc/nos` is 0770.
 62. **Dead files**: `packaging/deb/nos-updater` (control only), shadowed
     `debian/install` files (nosd's names `usr/sbin/nosd`),
     `nos-apps-runtime/docker-daemon.json`, `deploy/systemd/nos-snapshot-prune.*`,
@@ -1864,6 +1993,53 @@ described above.
 
 ### Found while fixing
 
+132. **Camera upload declared MediaStore's size, which can lag.** The
+     Android camera upload sent a photo with `Content-Length` from
+     MediaStore's `SIZE` column. Right after a photo is written that column
+     can still hold the old value (0), OkHttp then refuses the longer body,
+     and the upload fails until a later run. It made the on-device test
+     `cameraUploadSendsNewPhotosByMonth` fail now and then with `Retry`
+     (CI, #76 and #79, both changes that don't touch the app). Found
+     following those failures. **Fixed** (branch
+     `revision/found-132-camera-size`): the length comes from the file
+     itself (`openFileDescriptor(...).statSize`, MediaStore's `SIZE` only
+     if unknown), for the existence check and the upload. The test's
+     assertion now shows the message the worker keeps, so a retry says
+     why. Before: two CI failures in a day, `expected Success but was
+     Retry`, with no reason shown. After: the app and its device tests
+     compile; the emulator job runs it in CI on every change.
+131. **The network settings target a stack nOS doesn't run.** The
+     installer (debian-installer's `netcfg`) sets up ifupdown:
+     `/etc/network/interfaces` with DHCP on the first interface. Nothing
+     installs NetworkManager or enables systemd-networkd (the late command
+     and the package lists don't touch the network). The agent's settings
+     therefore take the systemd-networkd path: they write
+     `/etc/systemd/network/10-<iface>.network` and restart
+     systemd-networkd, which then runs beside ifupdown's DHCP client until
+     the next boot, when it stays disabled and the setting is gone. The
+     first-boot guide names `/etc/systemd/network/*.network` as the network
+     configuration. Found doing 55. **Open**, planned (D-16):
+     - The installer's late command writes the DHCP `.network` file for the
+       installed interface, enables systemd-networkd and systemd-resolved
+       (added to the ISO), and takes the interface out of
+       `/etc/network/interfaces`.
+     - The agent writes the interface's file, keeps the previous one, and
+       runs `networkctl reload` and `networkctl reconfigure <iface>`.
+     - A change of address is confirmed or reverted, like the firewall:
+       unless nosd confirms from the new address within 90 seconds, the
+       agent puts the previous file back and reconfigures.
+     - nosd and the Settings page follow the confirm step (drawn with the
+       nithron-site session).
+     - The ISO test sets the address it got by DHCP as static, confirms,
+       restarts the machine, and finds the address static.
+130. **An unused agent route ran `btrfs check --repair`** on any absolute
+     path, given `advanced` and `confirm=REPAIR`. Nothing in nOS called
+     `/v1/btrfs/check-repair`, btrfs's own documentation warns against
+     `--repair` without expert advice, and a time limit (53) would kill a
+     repair halfway. Found doing 53. **Fixed** there: the route and its
+     handler are removed. Before: registered in `server.go`, no caller in
+     nosd, the web or the clients (searched). After: gone; agent tests
+     pass.
 129. **A rate-limit test failed in some shuffled orders.**
      `TestOTPAndLoginRateLimitIntegration` (limit of 2 setup-code tries)
      used the package's shared rate-limit file, which held other tests'
@@ -2135,6 +2311,75 @@ routes, not the UI.
 ### F-16. Monitoring export
 **Plan:** metrics export (CSV/JSON) for a time range, and the Prometheus
 endpoint documented and protected (37).
+
+### F-17. Telemetry and problem reports (D-15)
+**What it is:** three parts, all sent to a collector at
+`telemetry.nos.nithron.com`:
+- anonymous usage, on by default with an opt-out in the first-time setup
+  and in Settings: which features are used and how often, and error counts
+  by type;
+- error reports, sent only when the user chooses to, after an error: the
+  error, recent logs and system details, shown in full first;
+- "Report a problem" in the web UI and the Android and iOS apps: the same
+  report at any time, with a description and, if the user wants, a contact
+  email.
+**Now:** nothing sends anything. The setup wizard's step asks people to opt
+in; nosd writes `/etc/nos/telemetry/consent.json` and runs `systemctl start
+nos-telemetry` as `nos`, which fails silently: there is no such unit (45).
+The first-boot guide and the installer page described working opt-in
+telemetry; they now say it isn't available yet (D-7).
+**Plan:**
+- **Usage report (daily):** a random install ID (made on the first send,
+  not taken from the hardware), nOS version, update channel, boot mode
+  (BIOS or UEFI, Secure Boot), CPU architecture, memory and disk count
+  rounded, the number of pools and their total size rounded, the number of
+  shares, users and apps, which features are on (SMB, NFS, sync,
+  WireGuard, a public HTTPS domain, backups), how often the main features
+  were used since the last report (counters nosd keeps per API area), and
+  error counts by type (an error code such as `pool.unavailable`, never its
+  message). No names, paths, IP addresses, hostnames or file data. The
+  exact fields and the privacy text go to Thiago for sign-off.
+- **Error and problem reports (only when sent):** where nOS shows an error,
+  and from "Report a problem" in the web UI and the apps, a form with the
+  error, the recent nOS logs and system details, built like the support
+  bundle and redacted the same way (26: passwords, tokens and keys
+  removed), shown in full before sending, with a description and an
+  optional contact email. The apps add their own version and the phone's
+  OS version, and send through nosd, which adds its part.
+- **nOS:** a `nos-telemetry.timer` (daily, with a random delay) runs a
+  sender that builds the report from nosd's local API and posts it over
+  HTTPS. nosd turns the timer on and off through the agent (45). Consent is
+  on by default; the timer starts only once setup is finished. Settings has
+  the switch and shows the last report sent, as sent.
+- **Setup wizard:** the step says what is sent and offers to turn it off,
+  drawn with the nithron-site session (D-6).
+- **Collector:** a small Go service on Nithron's server, behind Caddy at
+  `telemetry.nos.nithron.com`. Usage and reports go to separate stores. It
+  checks each against its schema, with size and rate limits. Usage is
+  stored by date without the sender's IP (Caddy's access log for the site
+  off or without IPs), the latest per install and day. Reports are kept 90
+  days, 180 when tied to a critical issue, and can be deleted on request.
+  It is deployed only with Thiago's OK; he adds the DNS record.
+- **Admin panel (Thiago, 19:37):** a proper service on Nithron's server,
+  behind its own sign-in (with a second factor), that handles all of it:
+  - usage: feature use and error counts over time, by version;
+  - reports: an inbox to read them, mark one critical (kept 180 days
+    instead of 90), link it to an issue, and delete it, on request or by
+    hand;
+  - the package repository: what each suite (stable, beta) holds, with
+    versions, dates and checksums. Publishing stays in CI, signed with the
+    archive key kept offline; the panel never holds that key.
+  Thiago marks a report critical by hand in the panel (19:39); nothing is
+  marked automatically. Later, nAI on the server marks them: the panel
+  keeps who or what set the flag, so an automatic source fits without a
+  redesign (post-v1).
+- **Docs:** the first-boot guide and the installer and updates pages say
+  what is sent, that it is on by default, and how to turn it off.
+- **Tests:** the usage report holds only the allowed fields; consent on and
+  off through the API and the agent; nothing is sent before setup finishes;
+  an error report is redacted and sent only on the user's action; the
+  collector refuses oversized or malformed input, keeps no IP with usage
+  data, and deletes reports past their time.
 
 ---
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -83,6 +84,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 		}
 		u, err := users.FindByUsername(uname)
 		if err != nil {
+			verifyPassword(dummyHash(), pass) // as long as a wrong password
 			loginFailed()
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -90,6 +92,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 		// Check account lock
 		if u.LockedUntil != "" {
 			if t, err := time.Parse(time.RFC3339, u.LockedUntil); err == nil && time.Now().Before(t) {
+				verifyPassword(dummyHash(), pass)
 				loginFailed()
 				w.WriteHeader(http.StatusUnauthorized)
 				return
@@ -106,7 +109,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 			}
 			_ = users.UpsertUser(u)
 		}
-		if !pwhash.VerifyPassword(u.PasswordHash, pass) {
+		if !verifyPassword(u.PasswordHash, pass) {
 			recordFailure()
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -301,3 +304,18 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 	// enrolled through the authenticated /api/v1/auth/totp/enroll and /verify.)
 
 }
+
+// verifyPassword checks a password against a hash (tests count its calls).
+var verifyPassword = pwhash.VerifyPassword
+
+// dummyHash is a hash no password matches in practice, made like real ones.
+// Sign-in checks the password against it when the user is unknown or the
+// account locked, so those answers take as long as a wrong password (pre-v1
+// #40: they came back without hashing, which told which names exist).
+var dummyHash = sync.OnceValue(func() string {
+	h, err := pwhash.HashPassword("nOS: no such user, or locked")
+	if err != nil {
+		return ""
+	}
+	return h
+})
