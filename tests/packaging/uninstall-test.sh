@@ -24,9 +24,17 @@ DEBS="$(cd "${1:?folder with the nOS .debs}" && pwd)"
 NAME=nos-uninstall-test
 IMAGE=nos-uninstall-test
 log() { echo "[uninstall-test] $*"; }
+running() { [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ]; }
 fail() {
 	log "FAIL: $*"
-	docker exec "$NAME" journalctl -n 40 --no-pager 2>/dev/null | tail -n 40 || true
+	if running; then
+		docker exec "$NAME" journalctl -n 40 --no-pager 2>/dev/null | tail -n 40 || true
+	else
+		# Stopped: why, and what systemd said on its console.
+		log "the container stopped: $(docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$NAME" 2>/dev/null)"
+		docker logs --tail 80 "$NAME" 2>&1 || true
+		log "the host's cgroups: $(stat -fc %T /sys/fs/cgroup); docker $(docker version -f '{{.Server.Version}}' 2>/dev/null)"
+	fi
 	exit 1
 }
 in_box() { docker exec "$NAME" bash -c "$1"; }
@@ -49,6 +57,8 @@ RUN systemctl mask getty.target getty@.service serial-getty@.service console-get
       systemd-udev-settle.service systemd-sysctl.service systemd-modules-load.service systemd-binfmt.service \
       proc-sys-fs-binfmt_misc.automount systemd-logind.service systemd-timesyncd.service \
       nfs-server.service nfs-kernel-server.service docker.service docker.socket
+# systemd learns it is in a container from $container.
+ENV container=docker
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
 DOCKERFILE
@@ -60,11 +70,16 @@ for u in getty@tty1.service console-getty.service systemd-udevd.service systemd-
 	[ "$st" = masked ] || fail "$u is '$st' in the image, not masked: refusing to boot it"
 done
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-docker create --name "$NAME" --cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+# A tty, so systemd's console (its boot messages) reaches docker logs.
+docker create --name "$NAME" --tty --cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
 	"$IMAGE" >/dev/null
 [ "$(docker inspect -f '{{.HostConfig.Privileged}}' "$NAME")" = false ] || fail "the container would be privileged: refusing"
 docker start "$NAME" >/dev/null
-for _ in $(seq 1 90); do in_box 'systemctl is-active --quiet nosd' && break; sleep 2; done
+for _ in $(seq 1 90); do
+	running || fail "the container stopped while booting"
+	in_box 'systemctl is-active --quiet nosd' && break
+	sleep 2
+done
 in_box 'systemctl is-active --quiet nosd && systemctl is-active --quiet nos-agent' || fail "nosd and nos-agent aren't running"
 
 api=http://127.0.0.1:9000/api/v1
