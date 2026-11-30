@@ -1748,6 +1748,18 @@ described above.
     with the other archives (`<time>-pre-rollback.tar.gz`), nothing is left
     beside the folder. After: the tar rollback test checks all four.
 57. **Apply ignores a running rollback** (`updates_apply.go:66`). Reported, low.
+    **Fixed** (branch `revision/issue-57-apply-rollback`).
+    - **Before:** confirmed in the code: the update handler refused only
+      while `nos-update` ran; the rollback handler checked both units. An
+      update could start while `nos-update-revert` reinstalled the previous
+      packages, two apt runs fighting over dpkg's lock, the rollback's
+      health check judging the wrong install.
+    - **Fix:** `updatesBusy()` checks both units; the update and the
+      rollback handlers both refuse with 409 when it says one runs, before
+      anything else.
+    - **After:** a test with the units' states faked: an update is refused
+      (409, "a rollback is running") while a rollback runs; a running
+      update and nothing running read as they should. Agent tests pass.
 58. **CI: PRs touching `agent/`, `backend/`, `web/` skip the ISO install/update
     test** (`ci.yml:39` filter). Add them. Reported, medium. **Fixed** with 7
     part 5 (it needed the update test). Before: confirmed (PRs #26, #28, #29
