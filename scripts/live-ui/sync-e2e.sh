@@ -78,8 +78,9 @@ echo '{"poll_interval_secs": 5, "conflict_policy": "keep_both"}' >"$WORK/config.
 mkdir -p "$WORK/sync" "$WORK/home"
 
 log "starting the daemon"
-HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/home/.config" XDG_DATA_HOME="$WORK/home/.local/share" \
-	"$WORK/nithron-sync-daemon" --debug --config "$WORK/config.json" --pair "$link" --folder "$WORK/sync" >"$WORK/daemon.log" 2>&1 &
+# The link on standard input, not the command line (pre-v1 #78).
+printf '%s\n' "$link" | HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/home/.config" XDG_DATA_HOME="$WORK/home/.local/share" \
+	"$WORK/nithron-sync-daemon" --debug --config "$WORK/config.json" --pair - --folder "$WORK/sync" >"$WORK/daemon.log" 2>&1 &
 DAEMON_PID=$!
 local_dir="$WORK/sync/$SHARE"
 wait_for "the daemon made the share's folder" test -d "$local_dir"

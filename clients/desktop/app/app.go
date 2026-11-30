@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -44,7 +45,12 @@ func (a *App) Startup(ctx context.Context) {
 	cfg, err := config.Load()
 	if err != nil {
 		a.logger.Error().Err(err).Msg("Failed to load configuration")
-		cfg = config.DefaultConfig()
+		// An unreadable file was kept aside; the fresh configuration saves
+		// to the usual place without touching it (pre-v1 #78).
+		var unreadable *config.UnreadableError
+		if !errors.As(err, &unreadable) || cfg == nil {
+			cfg = config.DefaultConfig()
+		}
 	}
 	a.cfg = cfg
 

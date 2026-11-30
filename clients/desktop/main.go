@@ -35,7 +35,11 @@ func main() {
 	// Set up log file
 	logDir, err := config.GetLogDir()
 	if err == nil {
-		logFile, err := os.OpenFile(logDir+"/nithron-sync.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		// 0600: the log names files and servers (pre-v1 #78: it was 0644).
+		logFile, err := os.OpenFile(logDir+"/nithron-sync.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err == nil {
+			_ = logFile.Chmod(0o600) // one made before
+		}
 		if err == nil {
 			multi := zerolog.MultiLevelWriter(os.Stderr, logFile)
 			log.Logger = zerolog.New(multi).With().Timestamp().Logger()

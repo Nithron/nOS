@@ -29,6 +29,8 @@ type DeviceManager struct {
 	maxDevicesPerUser int
 	deviceTokenTTL    time.Duration
 	refreshTokenTTL   time.Duration
+	// now is the clock (tests replace it).
+	now func() time.Time
 }
 
 // DeviceManagerConfig holds configuration for the device manager
@@ -48,6 +50,17 @@ func DefaultDeviceManagerConfig() DeviceManagerConfig {
 }
 
 // NewDeviceManager creates a new device manager
+// refreshReuseWindow is how long a refresh token still works after a refresh
+// replaced it: a client that crashed before saving the new tokens refreshes
+// again with it instead of being paired again. A stolen one works only that
+// long, and only until the next refresh replaces the tokens again.
+const refreshReuseWindow = 10 * time.Minute
+
+// tokenMatches reports whether token is the one hash was made of.
+func tokenMatches(hash, token string) bool {
+	return hash != "" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(token)) == nil
+}
+
 func NewDeviceManager(store *Store, logger zerolog.Logger, config DeviceManagerConfig) *DeviceManager {
 	dm := &DeviceManager{
 		store:             store,
@@ -56,6 +69,7 @@ func NewDeviceManager(store *Store, logger zerolog.Logger, config DeviceManagerC
 		maxDevicesPerUser: config.MaxDevicesPerUser,
 		deviceTokenTTL:    config.DeviceTokenTTL,
 		refreshTokenTTL:   config.RefreshTokenTTL,
+		now:               time.Now,
 	}
 
 	// Populate token cache from stored devices
@@ -238,14 +252,16 @@ func (dm *DeviceManager) RefreshDeviceToken(refreshTokenValue string) (*DeviceRe
 	dm.mu.Lock()
 	defer dm.mu.Unlock()
 
-	// Find device by refresh token (scan all devices)
+	// Find device by refresh token (scan all devices): the current one, or
+	// the one the last refresh replaced, for refreshReuseWindow (pre-v1
+	// #78: a client that crashed before saving the new tokens had to be
+	// paired again).
+	now := dm.now()
 	var targetDevice *DeviceToken
 	devices := dm.store.ListAllDevices()
 	for _, device := range devices {
-		if device.RefreshHash == "" {
-			continue
-		}
-		if err := bcrypt.CompareHashAndPassword([]byte(device.RefreshHash), []byte(refreshTokenValue)); err == nil {
+		if tokenMatches(device.RefreshHash, refreshTokenValue) ||
+			(device.PrevRefreshUntil != nil && now.Before(*device.PrevRefreshUntil) && tokenMatches(device.PrevRefreshHash, refreshTokenValue)) {
 			targetDevice = device
 			break
 		}
@@ -275,7 +291,6 @@ func (dm *DeviceManager) RefreshDeviceToken(refreshTokenValue string) (*DeviceRe
 	}
 
 	// Update device with new tokens
-	now := time.Now()
 	newExpiresAt := now.Add(dm.deviceTokenTTL)
 
 	// Remove old token from cache
@@ -290,6 +305,8 @@ func (dm *DeviceManager) RefreshDeviceToken(refreshTokenValue string) (*DeviceRe
 
 	// Update device
 	targetDevice.TokenHash = newDeviceTokenHash
+	reuseUntil := now.Add(refreshReuseWindow)
+	targetDevice.PrevRefreshHash, targetDevice.PrevRefreshUntil = targetDevice.RefreshHash, &reuseUntil
 	targetDevice.RefreshHash = newRefreshTokenHash
 	targetDevice.TokenLookup = dm.fastHash(newDeviceToken)
 	targetDevice.ExpiresAt = &newExpiresAt
