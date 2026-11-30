@@ -131,7 +131,9 @@ func (t twoFactor) registerTOTPRoutes(r chi.Router) {
 		case err == nil:
 			writeJSON(w, map[string]any{"ok": true, "recovery_codes": plain})
 		case errors.Is(err, errBadTOTPCode):
-			httpx.WriteError(w, http.StatusUnauthorized, "invalid code")
+			// A wrong code from a signed-in user: 400, the session is fine
+			// (pre-v1 #39).
+			httpx.WriteTypedError(w, http.StatusBadRequest, "auth.totp.invalid", "Invalid code", 0)
 		case errors.Is(err, errNoPendingTOTP):
 			httpx.WriteError(w, http.StatusBadRequest, "no enrollment in progress")
 		default:
@@ -163,7 +165,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if !pwhash.VerifyPassword(u.PasswordHash, body.Password) {
-			httpx.WriteTypedError(w, http.StatusUnauthorized, "auth.password.invalid", "Invalid password", 0)
+			httpx.WriteTypedError(w, http.StatusBadRequest, "auth.password.invalid", "Invalid password", 0)
 			return
 		}
 		secret, uri, recovery, err := t.begin(&u)
@@ -196,7 +198,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 		case err == nil:
 			writeJSON(w, map[string]string{"status": "verified", "message": "Two-factor sign-in is enabled."})
 		case errors.Is(err, errBadTOTPCode):
-			httpx.WriteTypedError(w, http.StatusUnauthorized, "auth.totp.invalid", "Invalid code", 0)
+			httpx.WriteTypedError(w, http.StatusBadRequest, "auth.totp.invalid", "Invalid code", 0)
 		case errors.Is(err, errNoPendingTOTP):
 			httpx.WriteTypedError(w, http.StatusBadRequest, "auth.totp.not_enrolling", "Start enrollment first", 0)
 		default:

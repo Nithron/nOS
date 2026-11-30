@@ -94,11 +94,17 @@ wait_app_running "after the install"
 log "ok: the app runs"
 
 # offered_nosd: the nosd version an update check offers (empty for none).
+# The check's answer stays in $API_BODY_FILE (offered_in reads it again).
 offered_nosd() {
 	local status
 	status="$(api_status POST /api/v1/updates/check)"
 	[ "$status" = 200 ] || fail "update check answered $status: $(cat "$API_BODY_FILE")"
-	jq -r '.latest_version.packages[]? | select(.name == "nosd") | .new_version' "$API_BODY_FILE"
+	offered_in "$API_BODY_FILE" nosd
+}
+
+# offered_in <check answer file> <package>: the version offered (empty for none).
+offered_in() {
+	jq -r --arg p "$2" '.latest_version.packages[]? | select(.name == $p) | .new_version' "$1"
 }
 
 # The newer nosd is in the beta suite only.
@@ -114,9 +120,13 @@ status="$(api_status POST /api/v1/updates/channel '{"channel":"beta"}')"
 offered="$(offered_nosd)"
 [ "$offered" = "$NEXT" ] || fail "the beta channel offers nosd '${offered:-nothing}', want $NEXT"
 log "ok: nosd $NEXT is offered on beta"
+# nos-agent runs the update, and is updated by it (pre-v1 #50).
+agent_next="$(offered_in "$API_BODY_FILE" nos-agent)"
+case "$agent_next" in *+upgradetest1) ;; *) fail "the beta channel offers nos-agent '${agent_next:-nothing}', want the test's newer one" ;; esac
+log "ok: nos-agent $agent_next is offered on beta"
 
 log "applying the update"
-api POST /api/v1/updates/apply '{"packages":["nosd","nos-apps-runtime"]}' >/dev/null || fail "update apply"
+api POST /api/v1/updates/apply '{"packages":["nosd","nos-apps-runtime","nos-agent"]}' >/dev/null || fail "update apply"
 progress="$(wait_progress success failed rolled_back)"
 [ "$(jq -r .state <<<"$progress")" = success ] || fail "update ended $(jq -r .state <<<"$progress"): $(jq -c '{message,error,logs:[.logs[-12:][]?.message]}' <<<"$progress")"
 snapshot="$(jq -r '.snapshot_id // empty' <<<"$progress")"
@@ -127,9 +137,12 @@ check="$(api POST /api/v1/updates/check)" || fail "update check after the update
 [ -z "$(jq -r '.latest_version.packages[]? | select(.name == "nosd") | .new_version' <<<"$check")" ] ||
 	fail "nosd is still offered after the update: $(jq -c . <<<"$check")"
 log "ok: nosd $NEXT is installed"
+[ -z "$(jq -r '.latest_version.packages[]? | select(.name == "nos-agent") | .new_version' <<<"$check")" ] ||
+	fail "nos-agent is still offered after the update: $(jq -c . <<<"$check")"
+log "ok: nos-agent $agent_next is installed (and ran the rest of the update)"
 kept="$(api GET /api/v1/updates/snapshots | jq -r --arg s "$snapshot" '.snapshots[] | select(.id == $s) | .description')"
-case "$kept" in *"previous versions of 2 are kept"*) ;; *) fail "the snapshot does not keep the previous nosd and nos-apps-runtime: '$kept'" ;; esac
-log "ok: the previous nosd and nos-apps-runtime are kept"
+case "$kept" in *"previous versions of 3 are kept"*) ;; *) fail "the snapshot does not keep the previous nosd, nos-apps-runtime and nos-agent: '$kept'" ;; esac
+log "ok: the previous nosd, nos-apps-runtime and nos-agent are kept"
 wait_app_running "after the update"
 log "ok: the app still runs after the update"
 
@@ -163,6 +176,9 @@ check="$(api POST /api/v1/updates/check)" || fail "update check after the rollba
 offered="$(jq -r '.latest_version.packages[]? | select(.name == "nosd") | .new_version' <<<"$check")"
 [ "$offered" = "$NEXT" ] || fail "after the rollback the check offers nosd '${offered:-nothing}', want $NEXT again: $(jq -c . <<<"$check")"
 log "ok: the nosd from before the update is installed again"
+[ "$(jq -r '.latest_version.packages[]? | select(.name == "nos-agent") | .new_version' <<<"$check")" = "$agent_next" ] ||
+	fail "after the rollback the check doesn't offer nos-agent $agent_next again: $(jq -c . <<<"$check")"
+log "ok: the nos-agent from before the update is installed again, and runs"
 wait_app_running "after the rollback"
 log "ok: the app still runs after the rollback"
 

@@ -106,7 +106,7 @@ func TestPasswordsAndDeleteReachSMB(t *testing.T) {
 	if res := e.call(http.MethodGet, "/api/v1/users", "", bobC, ""); res.Code != http.StatusForbidden {
 		t.Fatalf("a user listed users: %d", res.Code)
 	}
-	if res := e.call(http.MethodPost, "/api/v1/auth/password", `{"current_password":"wrong-one-1","new_password":"Bob-Better-2"}`, bobC, bobCSRF); res.Code != http.StatusUnauthorized {
+	if res := e.call(http.MethodPost, "/api/v1/auth/password", `{"current_password":"wrong-one-1","new_password":"Bob-Better-2"}`, bobC, bobCSRF); res.Code != http.StatusBadRequest {
 		t.Fatalf("wrong current password: %d", res.Code)
 	}
 	if res := e.call(http.MethodPost, "/api/v1/auth/password", `{"current_password":"Bob-Secret-1","new_password":"Bob-Better-2"}`, bobC, bobCSRF); res.Code != http.StatusOK {
@@ -152,8 +152,8 @@ func TestSystemSettingsNeedAnAdmin(t *testing.T) {
 		if res := e.call(http.MethodPost, path, `{}`, bob, bobCSRF); res.Code != http.StatusForbidden {
 			t.Errorf("a user changed %s: %d", path, res.Code)
 		}
-		if res := e.call(http.MethodPost, path, `{}`, admin, ""); res.Code != http.StatusUnauthorized {
-			t.Errorf("%s without the CSRF token: %d", path, res.Code)
+		if res := e.call(http.MethodPost, path, `{}`, admin, ""); res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "auth.csrf") {
+			t.Errorf("%s without the CSRF token: %d %s", path, res.Code, res.Body.String())
 		}
 	}
 	if res := e.call(http.MethodGet, "/api/v1/system/hostname", "", bob, ""); res.Code != http.StatusOK {
@@ -179,8 +179,8 @@ func TestAdminSessionFinishesSetup(t *testing.T) {
 	if res := e.call(http.MethodPost, "/api/v1/setup/complete", `{}`, bob, bobCSRF); res.Code != http.StatusForbidden {
 		t.Fatalf("a user finished setup: %d", res.Code)
 	}
-	if res := e.call(http.MethodPost, "/api/v1/setup/complete", `{}`, admin, ""); res.Code != http.StatusUnauthorized {
-		t.Fatalf("without the CSRF token: %d", res.Code)
+	if res := e.call(http.MethodPost, "/api/v1/setup/complete", `{}`, admin, ""); res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "auth.csrf") {
+		t.Fatalf("without the CSRF token: %d %s", res.Code, res.Body.String())
 	}
 	if res := e.call(http.MethodPost, "/api/v1/setup/complete", `{}`, admin, csrf); res.Code != http.StatusNoContent {
 		t.Fatalf("admin session: %d %s", res.Code, res.Body.String())

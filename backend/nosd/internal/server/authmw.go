@@ -24,6 +24,9 @@ func requireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// requireCSRF answers 403 when a cookie-signed request lacks the CSRF token:
+// the session is fine, and 401 made clients refresh it and retry (pre-v1
+// #39).
 func requireCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
@@ -38,12 +41,12 @@ func requireCSRF(next http.Handler) http.Handler {
 		}
 		ck, err := r.Cookie(cookieCSRF)
 		if err != nil || ck.Value == "" {
-			httpx.WriteTypedError(w, http.StatusUnauthorized, "auth.csrf.missing", "Missing CSRF token", 0)
+			httpx.WriteTypedError(w, http.StatusForbidden, "auth.csrf.missing", "Missing CSRF token", 0)
 			return
 		}
 		// An empty token never matches (every token used to be empty).
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(ck.Value)) != 1 {
-			httpx.WriteTypedError(w, http.StatusUnauthorized, "auth.csrf.invalid", "Invalid CSRF token", 0)
+			httpx.WriteTypedError(w, http.StatusForbidden, "auth.csrf.invalid", "Invalid CSRF token", 0)
 			return
 		}
 		next.ServeHTTP(w, r)

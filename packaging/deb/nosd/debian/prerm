@@ -1,10 +1,11 @@
 #!/bin/sh
 set -e
 
-systemctl stop nosd.service || true
-# Decision D-13: once nOS is removed no nOS unit runs, the console banner's
-# path watch included.
+# Only removing stops nosd (decision D-13: once nOS is removed no nOS unit
+# runs, the console banner's path watch included). An update leaves it
+# running until configure restarts it on the new binary (pre-v1 #50).
 if [ "$1" = remove ]; then
+    systemctl stop nosd.service || true
     systemctl stop nos-issue-reload.path nos-issue-reload.service 2>/dev/null || true
 fi
 
