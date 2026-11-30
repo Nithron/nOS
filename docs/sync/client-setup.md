@@ -9,6 +9,7 @@ What exists today:
 |--------|-------|
 | Sync daemon (`nithron-sync-daemon`, Linux, Windows, macOS) | Works; tested end to end in CI against a real nOS |
 | Desktop app (Wails), Linux, Windows and macOS | Builds in CI (download the binary from a CI run's artifacts); no installer, macOS unsigned |
+| iOS app | Builds in CI for the simulator; not signed yet, so it can't be installed on a phone until the signed release (planned) |
 | Android app | A debug build from CI (download the APK from a CI run's artifacts): pairs by QR code or pasted link, browses shares, keeps chosen files on the phone and uploads new photos; there is no store release |
 | iOS app | Not available yet |
 | File managers over WebDAV | Work with a device token as the password |

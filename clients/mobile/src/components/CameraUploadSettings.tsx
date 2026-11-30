@@ -38,7 +38,8 @@ import {
 /** Asks for the photos and videos (both, on Android 13 and later). */
 async function mayReadMedia(): Promise<boolean> {
   if (Platform.OS !== 'android') {
-    return false;
+    // iOS asks for the photos itself when camera upload is turned on.
+    return true;
   }
   const P = PermissionsAndroid.PERMISSIONS;
   const wanted =

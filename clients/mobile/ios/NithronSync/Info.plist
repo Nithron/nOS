@@ -26,32 +26,26 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSExceptionDomains</key>
-		<dict>
-			<key>localhost</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-		</dict>
+		<!-- nOS on the home network, by IP address or .local name. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>NithronSync connects to your nOS machine on this network.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>NithronSync needs camera access to scan QR codes for device setup.</string>
+	<string>The camera reads the QR code nOS shows when you pair this phone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>NithronSync needs access to your photo library for automatic photo backup.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>NithronSync needs permission to save files to your photo library.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>NithronSync may use your location to tag synced photos.</string>
+	<string>Camera upload sends your new photos and videos to a folder on your NAS. Nothing is deleted from this phone.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
-		<string>remote-notification</string>
-		<string>processing</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.nithron.sync.background-sync</string>
 		<string>com.nithron.sync.refresh</string>
 	</array>
 	<key>UIAppFonts</key>
@@ -65,7 +59,7 @@
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

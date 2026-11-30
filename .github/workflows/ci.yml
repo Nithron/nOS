@@ -266,6 +266,43 @@ jobs:
           path: clients/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
+  mobile-ios:
+    # The NithronSync app on iOS (F-5): the same JavaScript, its native side
+    # in ios/NosNative. Built for the simulator without signing (signing
+    # comes with Thiago's Apple account, F-6), and the shared Swift tests
+    # (the sync decision with sync-core's vectors, the pass, key pins,
+    # WebDAV listings) run on an iOS simulator.
+    name: Mobile (iOS)
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: clients/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: clients/mobile/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Shared Swift tests on an iOS simulator
+        working-directory: clients/mobile/ios/NosNative
+        run: |
+          set -o pipefail
+          SIM="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')"
+          xcodebuild test -scheme NosOffline -destination "id=$SIM" -quiet
+      - name: Pods
+        working-directory: clients/mobile/ios
+        run: pod install
+      - name: Build the app for the simulator
+        working-directory: clients/mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace NithronSync.xcworkspace -scheme NithronSync -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+
   build:
     name: Build (backend, agent, web)
     needs: [lint, contract]

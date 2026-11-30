@@ -1,7 +1,8 @@
 # NithronSync Mobile
 
-The NithronSync app for Android (React Native 0.76). iOS comes later: the
-JavaScript is shared, but there is no iOS project yet.
+The NithronSync app for Android and iOS (React Native 0.76). The
+JavaScript is shared; each platform has its native side (android/.../offline,
+ios/NosNative), with the same sync rules.
 
 What it does today:
 
