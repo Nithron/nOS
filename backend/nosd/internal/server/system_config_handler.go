@@ -34,34 +34,6 @@ func NewSystemConfigHandler(logger zerolog.Logger, agentClient AgentClient) *Sys
 	}
 }
 
-func (h *SystemConfigHandler) Routes() chi.Router {
-	r := chi.NewRouter()
-
-	// Hostname
-	r.Get("/hostname", h.GetHostname)
-	r.Post("/hostname", h.SetHostname)
-
-	// Timezone
-	r.Get("/timezone", h.GetTimezone)
-	r.Post("/timezone", h.SetTimezone)
-	r.Get("/timezones", h.ListTimezones)
-
-	// NTP
-	r.Get("/ntp", h.GetNTP)
-	r.Post("/ntp", h.SetNTP)
-
-	// Network interfaces
-	r.Get("/network/interfaces", h.ListInterfaces)
-	r.Get("/network/interfaces/{iface}", h.GetInterface)
-	r.Post("/network/interfaces/{iface}", h.ConfigureInterface)
-
-	// Telemetry consent
-	r.Get("/telemetry/consent", h.GetTelemetryConsent)
-	r.Post("/telemetry/consent", h.SetTelemetryConsent)
-
-	return r
-}
-
 // Hostname management
 
 type HostnameConfig struct {

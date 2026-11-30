@@ -25,7 +25,6 @@ var userMayCall = map[string]string{
 	"POST /api/v1/auth/password":         "the user's own password (current password required)",
 	"POST /api/v1/auth/totp/enroll":      "the user's own two-factor sign-in",
 	"POST /api/v1/auth/totp/verify":      "the user's own two-factor sign-in",
-	"POST /api/v1/auth/verify-totp":      "the user's own two-factor sign-in",
 	"POST /api/v1/auth/2fa/enroll":       "the user's own two-factor sign-in",
 	"POST /api/v1/auth/2fa/verify":       "the user's own two-factor sign-in",
 	"POST /api/v1/auth/2fa/disable":      "the user's own two-factor sign-in",

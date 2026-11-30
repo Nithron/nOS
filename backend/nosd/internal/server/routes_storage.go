@@ -66,10 +66,6 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 	pr.With(adminRequired).Post("/api/v1/health/services/{service}/restart", handleServiceRestart(cfg))
 
 	// Monitoring endpoints
-	pr.Get("/api/v1/monitoring/logs", handleMonitoringLogs(cfg))
-	pr.Get("/api/v1/monitoring/events", handleMonitoringEvents(cfg))
-	pr.Get("/api/v1/monitoring/alerts", handleMonitoringAlerts(cfg))
-	pr.Get("/api/v1/monitoring/services", handleMonitoringServices(cfg))
 	pr.Get("/api/v1/monitoring/system", handleMonitoringSystem(cfg))
 
 	// Metrics, time series and alert rules (pkg/monitor, pkg/alerts).

@@ -30,14 +30,6 @@ func (d *routeDeps) registerMaintenance(pr chi.Router) {
 		writeJSON(w, list)
 	})
 
-	// Back-compat: verify-totp path expected by FE
-	pr.Post("/api/v1/auth/verify-totp", func(w http.ResponseWriter, r *http.Request) {
-		// Delegate to /api/v1/auth/totp/verify handler
-		r2 := r.Clone(r.Context())
-		r2.URL.Path = "/api/v1/auth/totp/verify"
-		pr.ServeHTTP(w, r2)
-	})
-
 	// A read-only snapshot of a subvolume of this pool (the pool's data
 	// subvolume by default), through nos-agent's snapshot operation. It used
 	// to ignore the pool id and the body and pass any path to the agent.
