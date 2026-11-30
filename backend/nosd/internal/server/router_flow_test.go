@@ -177,6 +177,7 @@ func TestSetupFullFlowAnd410(t *testing.T) {
 		for _, c := range cookies {
 			req.AddCookie(c)
 		}
+		req.Header.Set("X-CSRF-Token", csrf) // as the web sends it
 		res := httptest.NewRecorder()
 		r.ServeHTTP(res, req)
 		if res.Code != 200 {
