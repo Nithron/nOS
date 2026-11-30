@@ -3,7 +3,9 @@
 # first-boot flow end to end:
 #   - the installer finishes unattended (BIOS or UEFI),
 #   - the installed system shows the one-time setup code on its console,
-#   - the web API rejects a wrong code and accepts the one on the console.
+#   - the web API rejects a wrong code and accepts the one on the console,
+#   - (setup finished) a share is reached from this machine over SMB, and
+#     over NFS in CI (tests/smoke/client-access-test.sh).
 # With UPGRADE_REPO=<folder> (tests/upgrade/next-version-repo.sh), the
 # installed system's nOS source points at that folder, a signed repository
 # laid out like nos.nithron.com/apt, instead of the real one, and
@@ -22,6 +24,10 @@ ISO="${1:?usage: $0 <iso> [bios|uefi]}"
 MODE="${2:-bios}"
 WORK_DIR="${WORK_DIR:-tests/smoke/logs/$MODE}"
 PORT="${PORT:-18443}"
+SMB_PORT="${SMB_PORT:-18445}" # forwarded to the VM's 445
+NFS_PORT="${NFS_PORT:-18049}" # and 2049
+ADMIN_USER=admin
+ADMIN_PASS='Iso-Test-Passw0rd!'
 INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-2400}"
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-420}"
 
@@ -92,7 +98,7 @@ cat "$WORK_DIR/di/install/initrd.gz" "$WORK_DIR/di/overlay.gz" > "$WORK_DIR/di/i
 
 qemu_base=(qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3072 "${firmware[@]}"
 	-drive "file=$WORK_DIR/disk.qcow2,if=virtio,format=qcow2"
-	-netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:443" -device virtio-net-pci,netdev=n0
+	-netdev "user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:443,hostfwd=tcp:127.0.0.1:$SMB_PORT-:445,hostfwd=tcp:127.0.0.1:$NFS_PORT-:2049" -device virtio-net-pci,netdev=n0
 	-display none -no-reboot)
 
 # 2. Install.
@@ -190,11 +196,22 @@ if [ -n "$failed" ]; then
 fi
 log "no unit failed at boot"
 
-# 8. Update and roll back (with UPGRADE_REPO).
+# 8. Finish setup, and reach a share from this machine, as a PC on the
+#    NAS's network would: SMB, and NFS where mounting is allowed (CI).
+curl -sk -m 30 -fS -H 'Content-Type: application/json' -H "Authorization: Bearer $setup_token" \
+	-d "$(jq -nc --arg t "$setup_token" --arg u "$ADMIN_USER" --arg p "$ADMIN_PASS" '{token:$t,username:$u,password:$p}')" \
+	"https://127.0.0.1:$PORT/api/v1/setup/first-admin" >/dev/null || fail "first-boot setup: the first admin"
+curl -sk -m 30 -fS -H 'Content-Type: application/json' -H "Authorization: Bearer $setup_token" -d "{\"token\":\"$setup_token\"}" \
+	"https://127.0.0.1:$PORT/api/v1/setup/complete" >/dev/null || fail "first-boot setup: complete"
+bash "$(dirname "$0")/client-access-test.sh" "https://127.0.0.1:$PORT" "$ADMIN_USER" "$ADMIN_PASS" "$SMB_PORT" "$NFS_PORT" ||
+	fail "a share from a client"
+log "a share reached from this machine"
+
+# 9. Update and roll back (with UPGRADE_REPO).
 if [ -n "${UPGRADE_REPO:-}" ]; then
 	next="$(awk '/^Package: /{p=$2} /^Version: / && p=="nosd"{print $2; exit}' "$UPGRADE_REPO/dists/beta/main/binary-amd64/Packages")"
-	bash "$(dirname "$0")/../upgrade/upgrade-test.sh" "https://127.0.0.1:$PORT" "$setup_token" "$next" ||
+	bash "$(dirname "$0")/../upgrade/upgrade-test.sh" "https://127.0.0.1:$PORT" "$ADMIN_USER" "$ADMIN_PASS" "$next" ||
 		{ tail -n 20 "$WORK_DIR/repo.log"; fail "update and rollback"; }
 fi
 
-log "PASS: installed, console shows the setup code, the API accepts it, nos-agent works${UPGRADE_REPO:+, update and rollback work}"
+log "PASS: installed, console shows the setup code, the API accepts it, nos-agent works, a share is reached from a client${UPGRADE_REPO:+, update and rollback work}"

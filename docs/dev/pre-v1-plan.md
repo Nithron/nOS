@@ -43,6 +43,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-11 | 2026-11-30 | **Quotas (F-8):** a share's quota is a Btrfs qgroup limit on its subvolume, set by nos-agent when shares are applied. The first quota on a pool turns quotas on for it: simple quotas (`--simple`, kernel 6.7 and later; Debian 13 has 6.12) where possible, full qgroups otherwise. Shares on Btrfs are subvolumes already, and on an install `/srv/shares` is on the Btrfs root. A share in a plain folder gets a warning, not a quota; its data isn't moved into a subvolume. | Claude, on Thiago's "use your best judgment" | Simple quotas enforce limits with almost none of full qgroups' cost on snapshot-heavy pools. Quotas are only on where someone asked for one. Moving data to convert a folder is a separate, risky operation, not a side effect of saving a share. |
 | D-12 | 2026-11-30 | **Settings export and import (F-9):** `GET /api/v1/system/export` writes a versioned JSON file (`nos-config`, version 1) built from each section's own API, minus secrets: users (name and roles, no password, 2FA or token), groups, shares, schedules, hostname, time zone and NTP, policy, appearance, and installed apps with their parameters (secrets already left out, 10). `POST /api/v1/system/import` (with `dry_run`) replays the same API calls as the admin importing, in order (users, groups, shares, schedules, system, policy, appearance, apps), so each step gets the API's own checks, side effects and audit entry. It reports each item as created, updated, unchanged or failed. New users get a random password, shown once in the answer, to hand out and change. Network interfaces, the firewall and certificates are left out: they belong to the old machine. | Claude, on Thiago's "use your best judgment" | Replaying the API keeps one set of rules: a hand-written importer would drift from the API's validation. Passwords and secrets must not travel in a file people copy around. Interface names and addresses differ on new hardware. |
 | D-13 | 2026-11-30 | **Uninstalling nOS:** `apt remove` stops serving: no nOS service runs, and Samba, NFS and Caddy no longer serve nOS's shares or site. The settings in `/etc/nos` and the state in `/var/lib/nos` stay, so a reinstall picks up where it was. `apt purge` also deletes nOS's settings and state, as Debian expects of a purge. Neither ever touches the data in `/srv` (shares, apps' data, pools). Tests that check this boot systemd in a container, so they run in CI only, unprivileged and with the host-reaching units masked; see the uninstall test. | Claude, on Thiago's "use your best judgment" | After a remove, a NAS should stop exporting shares it no longer manages (NFS kept exporting them). A purge that keeps the configuration isn't one. Data is never part of a package. |
+| D-14 | 2026-11-30 | **NFS access by user ID:** NFS clients send a user ID, and shares decide by the owner and reader IDs of nOS's Unix accounts. nOS now shows each user's ID (Users, "User ID (NFS)"; the API's `unix_uid`), and the guide says to give the client's user the same ID. Root on a client stays squashed. No squash-everyone-to-one-user option for now. | Claude, on Thiago's "use your best judgment" | With no ID shown, a client reached a share only when its user happened to have the same ID (often 1000 at home). Showing the ID is the smallest fix that makes NFS usable as documented; a squash option can come when someone needs it. |
 
 ---
 
@@ -1090,6 +1091,32 @@ reloads it as nos-agent asks.
     trusted as Let's Encrypt's is;
   - goes back to self-signed: the domain's certificate goes.
 - **After:** the pass passes, twice in a row.
+**Part 7, SMB and NFS from a client on the installed system (2026-11-30):**
+in the ISO install test.
+- **Before:** shares were only tried from inside the live container (SMB);
+  nothing had mounted NFS from another machine. The guide said a client
+  just mounts. Writing this part found 127: a client's user reached a share
+  only if its user ID happened to match, and nOS showed no IDs.
+- **The ISO test:** forwards the VM's 445 and 2049 to the runner, so the VM
+  sees it at 10.0.2.2, as a NAS sees a PC on its network. It finishes
+  first-boot setup itself, runs `tests/smoke/client-access-test.sh`, then
+  hands the same admin to the update test.
+- **The client test:**
+  - makes a share with SMB and NFS through the API;
+  - with smbclient, a file goes in and comes back, and a wrong password is
+    refused;
+  - in CI, where mounting is allowed: mounts the share over NFSv4. The
+    runner's root is squashed and can't get in. As the user's ID from the
+    API, the SMB file reads back, and a file written over NFS arrives over
+    SMB.
+- **After (CI, BIOS and UEFI):**
+  - SMB: the file goes in and comes back, and a wrong password is refused.
+  - NFS: the share mounts over NFSv4 from the runner, and its root is
+    squashed. As the admin's ID from the API (1001 on that system), the
+    SMB file reads back, and a file written over NFS arrives over SMB.
+  - Two fixes to the tests on the way: the client test's port arguments
+    (an apostrophe in a usage message swallowed the NFS port), and the
+    update test now counts only its own shares.
 
 **Uninstall (D-13).**
 **Before (2026-11-30, from the scripts in the CI-built packages of 1078b04):**
@@ -1533,6 +1560,19 @@ described above.
      Found while writing 24. **Fixed** there: the three steps are removed,
      with the two scripts only they ran. The same ground is covered for
      real by the live passes (SMB, apps) and the ISO install test.
+127. **NFS clients could reach a share only by luck** (no user IDs anywhere).
+     Shares are folders with mode 2770 and ACLs for their owners' and
+     readers' Unix accounts. An NFS client is let in by the user ID it
+     sends, but nOS showed no user's ID. The guide said a client just
+     mounts, and offered an "all squash" option and a "LAN by default" rule
+     that don't exist. Found writing the NFS client part of 22. **Fixed**
+     there (D-14):
+     - the API reports each user's `unix_uid` and Users shows it as "User
+       ID (NFS)";
+     - the guide explains user IDs, and that a network is required.
+
+     Before: no field, and the client test had no ID to act as. After: unit
+     test for the field; the ISO test mounts and reads as that ID.
 126. **A public HTTPS domain was always answered with the LAN site's
      self-signed certificate** (`caddy_site.go`). Caddy got the Let's
      Encrypt certificate, but nOS's `:443` site loads its own certificate

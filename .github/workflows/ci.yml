@@ -756,7 +756,7 @@ jobs:
       - name: Install QEMU and tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 qemu-utils ovmf libarchive-tools curl jq apt-utils
+          sudo apt-get install -y -o Acquire::Retries=5 qemu-system-x86 qemu-utils ovmf libarchive-tools curl jq apt-utils smbclient nfs-common
 
       # A newer nosd (the same files, a higher version) in an APT repository
       # the installed system uses: the test updates to it through the API and
@@ -775,7 +775,7 @@ jobs:
       # one-time setup code from the serial console, checks that the web
       # API accepts it (and rejects a wrong one), then updates nosd through
       # the API and rolls the update back.
-      - name: Install, boot, set up, update and roll back
+      - name: Install, boot, set up, reach a share, update and roll back
         run: |
           ISO_FILE="$(find . -name '*.iso' -type f | head -1)"
           [ -n "$ISO_FILE" ] || { echo "::error::No ISO artifact found"; exit 1; }
