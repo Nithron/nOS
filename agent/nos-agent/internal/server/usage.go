@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -30,7 +29,7 @@ func handleBtrfsUsage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "absolute mount path required")
 		return
 	}
-	out, err := exec.Command("btrfs", "filesystem", "usage", "--raw", mount).CombinedOutput()
+	out, err := runCombined(diskTimeout, "btrfs", "filesystem", "usage", "--raw", mount)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, strings.TrimSpace(string(out)))
 		return

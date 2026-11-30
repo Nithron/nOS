@@ -144,7 +144,7 @@ func handleFirewallRuleset(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("json") == "1" {
 		args = append([]string{"-j"}, args...)
 	}
-	out, err := exec.Command("nft", args...).Output()
+	out, err := runOutput(quickTimeout, "nft", args...)
 	if err != nil {
 		if len(args) > 2 && args[1] == "table" {
 			// No table yet: nothing to list.

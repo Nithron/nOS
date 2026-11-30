@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -53,6 +52,13 @@ func Start() error {
 		Handler:           requirePeer(acc, buildMux()),
 		ConnContext:       withPeerCred,
 		ReadHeaderTimeout: 10 * time.Second,
+		// Requests are small; a client stalled sending one is cut off, and an
+		// idle connection closed (pre-v1 #53). A running handler's context
+		// is not affected. No WriteTimeout: a handler runs as long as its
+		// commands' limits (command.go), and the app log stream until nosd
+		// closes it.
+		ReadTimeout: time.Minute,
+		IdleTimeout: 2 * time.Minute,
 	}
 	return srv.Serve(l)
 }
@@ -88,7 +94,6 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/btrfs/balance/start", handleBtrfsBalanceStart)
 	mux.HandleFunc("/v1/btrfs/balance/cancel", handleBtrfsBalanceCancel)
 	mux.HandleFunc("/v1/btrfs/subvolumes", handleBtrfsSubvolumes)
-	mux.HandleFunc("/v1/btrfs/check-repair", handleBtrfsCheckRepair)
 	mux.HandleFunc("/v1/btrfs/usage", handleBtrfsUsage)
 	mux.HandleFunc("/v1/smb/user-create", handleSMBUserCreate)
 	mux.HandleFunc("/v1/smb/user-delete", handleSMBUserDelete)
@@ -142,16 +147,14 @@ func handleServiceReload(w http.ResponseWriter, r *http.Request) {
 	}
 	switch strings.ToLower(req.Name) {
 	case "smb", "smbd":
-		cmd := exec.Command("systemctl", "reload", "smbd")
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := runCombined(slowTimeout, "systemctl", "reload", "smbd"); err != nil {
 			writeErr(w, http.StatusInternalServerError, fmt.Sprintf("reload smbd failed: %s", string(out)))
 			return
 		}
 		writeJSON(w, http.StatusOK, PlanResponse{Plan: []string{"systemctl reload smbd"}})
 		return
 	case "nfs":
-		cmd := exec.Command("exportfs", "-ra")
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := runCombined(slowTimeout, "exportfs", "-ra"); err != nil {
 			writeErr(w, http.StatusInternalServerError, fmt.Sprintf("exportfs -ra failed: %s", string(out)))
 			return
 		}
@@ -160,7 +163,7 @@ func handleServiceReload(w http.ResponseWriter, r *http.Request) {
 	case "nosd":
 		// After nosd's own state was restored (update rollback). --no-block:
 		// the reply goes out before systemd stops the caller.
-		if out, err := exec.Command("systemctl", "restart", "--no-block", "nosd").CombinedOutput(); err != nil {
+		if out, err := runCombined(slowTimeout, "systemctl", "restart", "--no-block", "nosd"); err != nil {
 			writeErr(w, http.StatusInternalServerError, fmt.Sprintf("restart nosd failed: %s", string(out)))
 			return
 		}
@@ -232,8 +235,7 @@ func handleBtrfsMount(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = os.MkdirAll(req.Target, 0o755)
 	args := []string{"-t", "btrfs", "-o", "noatime,compress=zstd:3,nosuid,nodev", req.UUIDOrDevice, req.Target}
-	cmd := exec.Command("mount", args...)
-	out, err := cmd.CombinedOutput()
+	out, err := runCombined(diskTimeout, "mount", args...)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("mount failed: %s", string(out)))
 		return

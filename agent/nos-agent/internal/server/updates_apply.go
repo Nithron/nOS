@@ -67,10 +67,10 @@ func handleUpdatesApply(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "an update is already running")
 		return
 	}
-	_ = exec.Command("systemctl", "stop", updateUnit).Run()
-	_ = exec.Command("systemctl", "reset-failed", updateUnit).Run()
+	_ = runQuiet(slowTimeout, "systemctl", "stop", updateUnit)
+	_ = runQuiet(quickTimeout, "systemctl", "reset-failed", updateUnit)
 	cmd := updateCommand(req.Packages)
-	if out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput(); err != nil {
+	if out, err := runCombined(slowTimeout, cmd[0], cmd[1:]...); err != nil {
 		writeErr(w, http.StatusInternalServerError, "systemd-run: "+strings.TrimSpace(string(out)))
 		return
 	}
@@ -130,8 +130,8 @@ func readUpdateUnit() UpdateUnitStatus { return readUnit(updateUnit) }
 
 // readUnit reads a transient unit's state (see unitStatus).
 func readUnit(unit string) UpdateUnitStatus {
-	out, _ := exec.Command("systemctl", "show", unit,
-		"--property=LoadState,ActiveState,SubState,Result,ExecMainStatus,InvocationID,ExecMainStartTimestamp,ExecMainExitTimestamp").Output()
+	out, _ := runOutput(quickTimeout, "systemctl", "show", unit,
+		"--property=LoadState,ActiveState,SubState,Result,ExecMainStatus,InvocationID,ExecMainStartTimestamp,ExecMainExitTimestamp")
 	return unitStatus(parseShow(string(out)))
 }
 
@@ -148,7 +148,7 @@ func handleUpdatesStatus(w http.ResponseWriter, r *http.Request) {
 func unitWithLog(unit string) UpdateUnitStatus {
 	st := readUnit(unit)
 	if st.invocation != "" {
-		out, _ := exec.Command("journalctl", "_SYSTEMD_INVOCATION_ID="+st.invocation, "-o", "cat", "--no-pager", "-n", "300").Output()
+		out, _ := runOutput(quickTimeout, "journalctl", "_SYSTEMD_INVOCATION_ID="+st.invocation, "-o", "cat", "--no-pager", "-n", "300")
 		for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
 			if line != "" {
 				st.Log = append(st.Log, line)

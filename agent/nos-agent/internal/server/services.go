@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"strings"
 )
 
@@ -33,7 +32,7 @@ var restartUnits = map[string]bool{
 
 // serviceCmd runs journalctl and systemctl (tests replace it).
 var serviceCmd = func(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
+	return runCombined(slowTimeout, name, args...)
 }
 
 type journalRequest struct {

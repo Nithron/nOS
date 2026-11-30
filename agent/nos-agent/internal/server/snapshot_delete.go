@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -45,7 +44,7 @@ func handleSnapshotDelete(w http.ResponseWriter, r *http.Request) {
 		if _, err := os.Stat(sub); os.IsNotExist(err) {
 			break
 		}
-		if out, err := exec.Command("btrfs", "subvolume", "delete", sub).CombinedOutput(); err != nil {
+		if out, err := runCombined(diskTimeout, "btrfs", "subvolume", "delete", sub); err != nil {
 			writeErr(w, http.StatusInternalServerError, strings.TrimSpace(string(out)))
 			return
 		}
