@@ -2121,6 +2121,23 @@ described above.
       builds.
 76. **Server-supplied paths** not checked for `..`/absolute before local writes
     and `RemoveAll`. Reject them. Reported, medium.
+    **Fixed** (branch `revision/issue-76-server-paths`).
+    - **Before:** confirmed: `processRemoteChange` joined the server's path
+      (and a rename's old path) to the share's folder as it came. A test:
+      deletes of `../victim.txt` and `a/../../victim.txt` were accepted,
+      and `/etc/passwd` went on to a download; an empty path pointed at
+      the share's folder itself.
+    - **Fix:** `shareLocalPath` refuses an empty, absolute or drive path,
+      any `..` part, and anything that ends up outside the share's folder
+      or on the folder itself once this system's separators apply (a "\"
+      on Windows); every path a change names goes through it before
+      anything is written, moved or deleted.
+    - **After:** the test: all seven unsafe changes are refused, the file
+      outside the share and the share's folder stay; a table of paths. On
+      Windows (the function built for it, under wine): `..\victim.txt`,
+      `a\..\..\victim.txt`, `C:\Windows\x` and `C:x` are refused, normal
+      paths land in the share. sync-core tests pass with `-race`, lint
+      clean.
 77. **Pairing accepts `http://`** (desktop and mobile): tokens in clear text.
     HTTPS only (or an explicit, warned opt-in for a LAN address). Reported, medium.
 78. **Tokens in plain JSON, written non-atomically** (`config.go`); a crash after
