@@ -5,7 +5,7 @@ NithronSync is nOS's built-in file synchronization system, providing OneDrive-li
 ## Key Features
 
 - **Desktop sync** — Windows, Linux and macOS (the desktop app and a sync daemon)
-- **Android app** — browse shares, keep chosen files and folders on the phone (both ways), upload new photos and videos (no iOS app yet)
+- **Android app** — browse shares, keep chosen files and folders on the phone (both ways), upload new photos and videos; the iOS app does the same and is built in CI, not yet signed for phones
 - **Delta sync** — only changed parts of a file are sent
 - **Device management** — pair, monitor and revoke devices from the web UI
 - **WebDAV access** — file managers connect with a device token
@@ -83,7 +83,7 @@ Download the appropriate client for your platform:
 | macOS | from the nOS release (GitHub) | not signed yet |
 | Android | from the nOS release (GitHub) | Android 10+ |
 
-There are no store listings and no iOS app yet.
+There are no store listings yet; the iOS app is not signed yet.
 
 ## Security Model
 
@@ -146,6 +146,6 @@ WebDAV access is available at `/dav/{share_id}/`.
 ## Roadmap
 
 What works today is listed above. What is still to come before nOS 1.0
-(the iOS app, client-side encryption, selective sync,
+(signed phone apps, client-side encryption, selective sync,
 bandwidth limits, signed builds) is tracked in
 [docs/dev/pre-v1-plan.md](../dev/pre-v1-plan.md).

@@ -760,7 +760,7 @@ what "read and change" allows for pools (destroy, import), shares (SMB
 passwords) and health (service restarts, alert webhooks).
 
 ### 19. Mobile file sync and the iOS app
-Mobile · high · **in progress**: F-4 built (branch `revision/issue-19-mobile-sync`, screens wait for Thiago's look); F-5 (iOS) next.
+Mobile · high · **built, waiting for Thiago's look at the screens**: F-4 (branch `revision/issue-19-mobile-sync`, #48) and F-5 (branch `revision/issue-19-ios`, #49).
 **Before (2026-11-30):** the Android app browsed shares only; its README and
 the guides said it didn't sync files. The sync decisions lived inside
 sync-core's engine, so nothing could share them.
@@ -800,8 +800,32 @@ sync-core's engine, so nothing could share them.
     phone change uploaded;
   - a new photo in MediaStore uploaded to `Camera/YYYY/MM`, not sent twice.
 - sync-core tests with the race detector.
-**Still to do:** captures of the screens on the status page for Thiago (D-6);
-F-5 (iOS).
+**Fix, F-5:**
+- **The iOS project** (React Native 0.76's, NithronSync, `com.nithron.sync`).
+- **Its native side, the `NosNative` pod:**
+  - `NosPins`: the pinned key, as the SHA-256 of the certificate's SPKI, the
+    same as Android. It is applied to React Native's fetch by
+    `NosHTTPRequestHandler`, which the AppDelegate puts first in
+    RCTNetworking, and to the background sync's URLSession. Redirects are
+    not followed.
+  - The pairing in the Keychain (this device only, after first unlock), with
+    one guarded refresh.
+  - `NosOffline`, the shared Swift logic: the decision, the pin store (the
+    Android format), the pass, the SPKI parser and the PROPFIND parser.
+  - Camera upload from Photos (by month, Wi-Fi only by default).
+  - A `BGAppRefreshTask` and Sync now.
+  - The `NosSync` and `NosPinning` modules, the same as Android's.
+- **Bundle and permissions:** the Nithron faces ship in the pod; Info.plist
+  asks only for the camera (QR code), photos (camera upload) and the local
+  network.
+**After, F-5:** the `NosOffline` tests (vectors, pass, pins against
+openssl's SPKI of an EC and an RSA certificate, PROPFIND) pass in `swift:6.0`
+and on an iOS simulator in CI; CI builds the app for the simulator, unsigned
+(signing is F-6). Done-when met.
+**Still to do:**
+- Thiago's look at the screens (D-6; Android captures on the status page,
+  the same JavaScript screens on iOS).
+- Before merging #48, retarget #49 to main.
 
 ### 20. Signed builds and signed release files
 CI + clients · high · **open** · feature F-6.
