@@ -1285,6 +1285,26 @@ described above.
 29. **Event log** written to `/etc/nos/events.jsonl`, read from
     `/var/lib/nos/events.jsonl`; `/monitoring/events` returns invented events.
     One path, no invented events. Reported, medium.
+    **Fixed** (branch `revision/issue-29-events`).
+    - **Before:**
+      - the apps manager wrote its events beside its state file,
+        `/etc/nos/events.jsonl`, and the dashboard read
+        `/var/lib/nos/events.jsonl`;
+      - app events are `{type, app_id}` lines, and the dashboard looked for
+        `message`, `category` and `level`, so even the right file would
+        have shown blank events.
+      
+      The invented events were already gone: the "System started" event
+      went in earlier work, and the `/monitoring/events` route no longer
+      exists.
+    - **Fix:** one `EventsPath` in nosd's configuration
+      (`/var/lib/nos/events.jsonl`, state, not settings; `NOS_EVENTS_PATH`
+      overrides it), given to both. The dashboard says what each app event
+      means ("whoami: installed", a rollback as a warning). It still reads
+      lines that carry their own message.
+    - **After:** unit tests: app events go to the configured log, not
+      beside the state file; the dashboard reads them in words, newest
+      first, and shows nothing when there is no log.
 30. **Pool snapshots** list passes the pool id as a mount path and needs root;
     errors swallowed into `[]`; `GET /pools` drops its error and returns `null`.
     Reported, medium.

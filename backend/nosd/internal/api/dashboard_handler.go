@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/shirou/gopsutil/v3/cpu"
@@ -263,65 +264,83 @@ func getMaintenanceStatus(ctx context.Context) MaintenanceStatus {
 	}
 }
 
+// EventsPath is the event log: the apps manager writes it, the dashboard
+// reads it (pre-v1 #29: they used two different files). nosd sets it from
+// its configuration.
+var EventsPath = "/var/lib/nos/events.jsonl"
+
+// appEventWords says what an app event means.
+var appEventWords = map[string]string{
+	"app.install.start":    "installing",
+	"app.install.complete": "installed",
+	"app.upgrade.start":    "upgrading",
+	"app.upgrade.complete": "upgraded",
+	"app.start":            "started",
+	"app.stop":             "stopped",
+	"app.restart":          "restarted",
+	"app.delete":           "removed",
+	"app.rollback":         "rolled back",
+	"app.snapshot":         "snapshot taken",
+}
+
+// eventInfo turns one line of the log into an event: an app event (type and
+// app) in words, or a line that carries its own message.
+func eventInfo(event map[string]any, n int) (EventInfo, bool) {
+	evt := EventInfo{ID: getStringField(event, "id"), Timestamp: getStringField(event, "timestamp")}
+	if evt.ID == "" {
+		evt.ID = fmt.Sprintf("evt_%d", n)
+	}
+	if kind := getStringField(event, "type"); strings.HasPrefix(kind, "app.") {
+		words, ok := appEventWords[kind]
+		if !ok {
+			words = strings.TrimPrefix(kind, "app.")
+		}
+		evt.Type, evt.Severity = "apps", "info"
+		evt.Message = getStringField(event, "app_id") + ": " + words
+		if kind == "app.rollback" {
+			evt.Severity = "warning"
+		}
+		return evt, true
+	}
+	evt.Message = getStringField(event, "message")
+	if evt.Message == "" {
+		return evt, false
+	}
+	evt.Type = getStringField(event, "category")
+	switch getStringField(event, "level") {
+	case "critical", "error":
+		evt.Severity = "error"
+	case "warning", "warn":
+		evt.Severity = "warning"
+	default:
+		evt.Severity = "info"
+	}
+	return evt, true
+}
+
+// getRecentEvents returns the last ten events, newest first; none when
+// there is no log.
 func getRecentEvents(ctx context.Context) []EventInfo {
 	events := []EventInfo{}
-
-	// Read events from event log file
-	eventFile := "/var/lib/nos/events.jsonl"
-	if runtime.GOOS == "windows" {
-		eventFile = `C:\ProgramData\nOS\events.jsonl`
+	file, err := os.Open(EventsPath)
+	if err != nil {
+		return events
 	}
-
-	// Try to read actual events
-	if file, err := os.Open(eventFile); err == nil {
-		defer file.Close()
-		scanner := bufio.NewScanner(file)
-
-		// Read all events into memory to get the most recent ones
-		allEvents := []EventInfo{}
-		for scanner.Scan() {
-			var event map[string]any
-			if err := json.Unmarshal(scanner.Bytes(), &event); err == nil {
-				evt := EventInfo{
-					ID:        getStringField(event, "id"),
-					Timestamp: getStringField(event, "timestamp"),
-					Type:      getStringField(event, "category"),
-					Message:   getStringField(event, "message"),
-					Severity:  getStringField(event, "level"),
-				}
-				if evt.ID == "" {
-					evt.ID = fmt.Sprintf("evt_%d", len(allEvents))
-				}
-				// Map level to severity
-				switch evt.Severity {
-				case "critical", "error":
-					evt.Severity = "error"
-				case "warning", "warn":
-					evt.Severity = "warning"
-				default:
-					evt.Severity = "info"
-				}
-				allEvents = append(allEvents, evt)
-			}
+	defer file.Close()
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		var event map[string]any
+		if json.Unmarshal(scanner.Bytes(), &event) != nil {
+			continue
 		}
-
-		// Return the last 10 events
-		start := 0
-		if len(allEvents) > 10 {
-			start = len(allEvents) - 10
+		if evt, ok := eventInfo(event, len(events)); ok {
+			events = append(events, evt)
 		}
-		events = allEvents[start:]
 	}
-
-	// No events is an empty list (it used to be a made-up "System
-	// started" at the current time).
-
-	// Reverse to show newest first
-	for i := len(events)/2 - 1; i >= 0; i-- {
-		opp := len(events) - 1 - i
-		events[i], events[opp] = events[opp], events[i]
+	if len(events) > 10 {
+		events = events[len(events)-10:]
 	}
-
+	slices.Reverse(events)
 	return events
 }
 
