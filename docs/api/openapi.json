@@ -2700,19 +2700,6 @@
         ]
       }
     },
-    "/api/v1/setup/recover": {
-      "post": {
-        "operationId": "postSetupRecover",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "setup"
-        ]
-      }
-    },
     "/api/v1/setup/state": {
       "get": {
         "operationId": "getSetupState",

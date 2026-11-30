@@ -446,7 +446,7 @@ test (which installs an app before the update) run in this PR's CI.
 ## B. Also found by the reviews
 
 ### 9. Unauthenticated recovery endpoint can wipe all users
-Backend · critical · reported · **open**
+Backend · critical · reported · **fixed** (branch `revision/issue-9-recovery`)
 `routes_recovery.go:107`: `POST /api/v1/setup/recover` needs no auth and isn't
 gated by recovery mode; with `delete_users:true` it removes `users.json`. The
 new setup code is written world-readable to `/run/nos/firstboot.issue`
@@ -454,6 +454,20 @@ new setup code is written world-readable to `/run/nos/firstboot.issue`
 become admin. **Fix:** available only in recovery mode (booted with the
 recovery flag, or a file only root can create through the console), the code
 file readable only by root and the console's getty path; tests.
+**Before (2026-11-30):** `TestSetupRecoverOnlyInRecoveryMode`: on the old code
+a request from this machine (no proxy headers) to `/api/v1/setup/recover` with
+`delete_users` answered 200 and deleted `users.json`, recovery mode off. The
+console banner with the setup code was written 0644. The recovery guide said
+the kernel argument `nos.recovery=1` enables recovery mode; nosd never read it.
+**Fix:** the endpoint is registered only in recovery mode, which is on with the
+kernel argument `nos.recovery=1` (now read from `/proc/cmdline`; typing it at
+the boot menu needs the console) or `NOS_RECOVERY=1` for nosd (needs root). The
+banner is written 0600 (nosd owns it; the login prompt reads it as root). The
+first-boot and recovery guides say so.
+**After:** the test passes (outside recovery mode the request fails and the
+users stay; in recovery mode it works); the forged-localhost test still gets
+403 in recovery mode; `TestRecoveryModeFromTheKernelCommandLine` (four command
+lines); `TestBannerIsPrivate` (0600); all server tests; lint clean.
 
 ### 10. Non-admins can read app secrets
 Backend · high · reported · **fixed** (branch `revision/issue-10-app-secrets`)

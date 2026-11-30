@@ -55,6 +55,7 @@ func TestClientIPIgnoresForwardedForUnlessTrusted(t *testing.T) {
 
 func TestRecoverEndpointRejectsForgedLocalhost(t *testing.T) {
 	t.Setenv("NOS_DISABLE_APP_EVENTS", "1")
+	t.Setenv("NOS_RECOVERY", "1") // the endpoint exists in recovery mode only
 	r := NewRouter(config.FromEnv())
 	req := httptestRequest(http.MethodPost, "/api/v1/setup/recover", `{"confirm":"yes","delete_users":true}`)
 	req.RemoteAddr = "192.168.1.20:40000"

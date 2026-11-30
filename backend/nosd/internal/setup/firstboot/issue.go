@@ -50,7 +50,7 @@ func (a *IssueAnnouncer) Announce(st *State) {
 	if old, err := os.ReadFile(a.Path); err == nil && bytes.Equal(old, content) {
 		return
 	}
-	if err := writeFileAtomic(a.Path, content, 0o644); err != nil && a.Log != nil {
+	if err := writeFileAtomic(a.Path, content, 0o600); err != nil && a.Log != nil {
 		_, _ = fmt.Fprintf(a.Log, "first-boot: cannot write console banner %s: %v\n", a.Path, err)
 	}
 }
