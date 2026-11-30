@@ -2808,6 +2808,29 @@
         ]
       }
     },
+    "/api/v1/shares/{name}/usage": {
+      "get": {
+        "operationId": "getSharesNameUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "shares"
+        ]
+      }
+    },
     "/api/v1/smart/device/{device}": {
       "get": {
         "operationId": "getSmartDeviceDevice",
