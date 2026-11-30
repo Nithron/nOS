@@ -7,13 +7,13 @@ package server
 // the public key back.
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -52,11 +52,12 @@ type wgHost interface {
 type realWGHost struct{}
 
 func (realWGHost) Run(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
+	return runCombined(slowTimeout, name, args...)
 }
 
 func (realWGHost) RunInput(input, name string, args ...string) ([]byte, error) {
-	cmd := exec.Command(name, args...)
+	cmd, cancel := boundedCommand(context.Background(), quickTimeout, name, args...)
+	defer cancel()
 	cmd.Stdin = strings.NewReader(input)
 	return cmd.Output()
 }

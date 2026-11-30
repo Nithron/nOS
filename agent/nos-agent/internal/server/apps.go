@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -98,7 +97,7 @@ type appHost interface {
 type realAppHost struct{}
 
 func (realAppHost) Run(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
+	return runCombined(longTimeout, name, args...)
 }
 
 func (realAppHost) MkdirOwned(path string, mode os.FileMode, uid, gid int) error {
@@ -130,12 +129,12 @@ var newAppHost = func() appHost { return realAppHost{} }
 // nosIDs returns the nos user's uid and gid (nosd writes the app's compose
 // file into its config folder).
 var nosIDs = func() (int, int, error) {
-	out, err := exec.Command("id", "-u", "nos").Output()
+	out, err := runOutput(quickTimeout, "id", "-u", "nos")
 	if err != nil {
 		return 0, 0, fmt.Errorf("user nos: %w", err)
 	}
 	uid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
-	out, err = exec.Command("id", "-g", "nos").Output()
+	out, err = runOutput(quickTimeout, "id", "-g", "nos")
 	if err != nil {
 		return 0, 0, fmt.Errorf("user nos: %w", err)
 	}

@@ -1692,6 +1692,31 @@ described above.
     btrfs snapshot/delete/rollback, nft, caddy, `smartctl -t`, `systemctl
     stop`); the HTTP server has only `ReadHeaderTimeout`. Context with timeouts
     everywhere. Reported, medium.
+    **Fixed** (branch `revision/issue-53-timeouts`).
+    - **Before:** confirmed. A guard test lists 47 lines in the agent that
+      ran `exec.Command` without any limit: the runners behind apps
+      (docker), shares (setfacl, chown), Samba users, WireGuard and service
+      restarts, and direct btrfs, smartctl, mount, nft, systemctl and
+      journalctl calls. The 36 `exec.CommandContext` calls each had a
+      `context.WithTimeout` above them already (from earlier fixes), except
+      the app log stream, which runs until nosd closes it by design. The
+      server had only `ReadHeaderTimeout`.
+    - **Fix:** `command.go`: `boundedCommand` (`exec.CommandContext` with a
+      deadline, an earlier deadline of the caller kept, and `WaitDelay` so a
+      killed command's leftover children can't hold its output) and
+      `runCombined`/`runOutput`/`runQuiet`. Every call names its limit:
+      30 s to read state, 2 min to change units and accounts and to read
+      SMART, 10 min for btrfs and mounting, 1 h for apps and share
+      permission walks. Calls that had no context run on a background one,
+      so a change still isn't cut short when nosd hangs up. The server
+      also has `ReadTimeout` 1 min and `IdleTimeout` 2 min; a probe showed
+      `ReadTimeout` doesn't cancel a running handler's context. No
+      `WriteTimeout`: long handlers and the log stream need it unset.
+      Found while doing it: 130.
+    - **After:** the guard test passes (no `exec.Command` left in the
+      agent); a test that a command over its limit is killed (`sleep 10`
+      with 200 ms ends at once). Agent tests pass; the live UI passes in CI
+      run these commands for real.
 54. **`/v1/snapshot/prune`** deletes all but N newest entries of any
     `.snapshots` folder (including parents needed by incremental send);
     nothing calls it; its unit isn't packaged and calls `/usr/sbin/curl`.
@@ -1922,6 +1947,14 @@ described above.
        nithron-site session).
      - The ISO test sets the address it got by DHCP as static, confirms,
        restarts the machine, and finds the address static.
+130. **An unused agent route ran `btrfs check --repair`** on any absolute
+     path, given `advanced` and `confirm=REPAIR`. Nothing in nOS called
+     `/v1/btrfs/check-repair`, btrfs's own documentation warns against
+     `--repair` without expert advice, and a time limit (53) would kill a
+     repair halfway. Found doing 53. **Fixed** there: the route and its
+     handler are removed. Before: registered in `server.go`, no caller in
+     nosd, the web or the clients (searched). After: gone; agent tests
+     pass.
 129. **A rate-limit test failed in some shuffled orders.**
      `TestOTPAndLoginRateLimitIntegration` (limit of 2 setup-code tries)
      used the package's shared rate-limit file, which held other tests'

@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -119,7 +118,7 @@ func handleBackupSend(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = os.MkdirAll(backupKeyDir, 0o700)
 	cmd := backupCommand(req)
-	if out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput(); err != nil {
+	if out, err := runCombined(slowTimeout, cmd[0], cmd[1:]...); err != nil {
 		writeErr(w, http.StatusInternalServerError, "systemd-run: "+strings.TrimSpace(string(out)))
 		return
 	}
@@ -140,7 +139,7 @@ func handleBackupStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	st := readUnit("nos-backup-" + job + ".service")
 	if st.invocation != "" {
-		out, _ := exec.Command("journalctl", "_SYSTEMD_INVOCATION_ID="+st.invocation, "-o", "cat", "--no-pager", "-n", "100").Output()
+		out, _ := runOutput(quickTimeout, "journalctl", "_SYSTEMD_INVOCATION_ID="+st.invocation, "-o", "cat", "--no-pager", "-n", "100")
 		for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
 			if line != "" {
 				st.Log = append(st.Log, line)

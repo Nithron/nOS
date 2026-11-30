@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"os/exec"
 	"strings"
 )
 
@@ -38,10 +37,10 @@ func validDevicePath(p string) bool { return validDevice(p) }
 
 func smartForDevice(dev string) (smartSummary, error) {
 	// Prefer standard ATA path first
-	out, err := exec.Command("smartctl", "-H", "-A", "-j", dev).CombinedOutput()
+	out, err := runCombined(slowTimeout, "smartctl", "-H", "-A", "-j", dev)
 	if err != nil {
 		// Try NVMe
-		out, err = exec.Command("smartctl", "-H", "-A", "-j", "-d", "nvme", dev).CombinedOutput()
+		out, err = runCombined(slowTimeout, "smartctl", "-H", "-A", "-j", "-d", "nvme", dev)
 	}
 	if err != nil {
 		return smartSummary{}, err

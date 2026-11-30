@@ -2,10 +2,10 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"os/user"
 	"regexp"
 	"strings"
@@ -44,7 +44,7 @@ func handleSMBUserCreate(w http.ResponseWriter, r *http.Request) {
 	// only such accounts). Existing accounts must be regular users: an SMB
 	// password for root or a daemon account is refused.
 	if _, err := user.Lookup(req.Username); err != nil {
-		if out, err := exec.Command("useradd", "-M", "-s", "/usr/sbin/nologin", "-c", nosAccountComment, req.Username).CombinedOutput(); err != nil {
+		if out, err := runCombined(slowTimeout, "useradd", "-M", "-s", "/usr/sbin/nologin", "-c", nosAccountComment, req.Username); err != nil {
 			writeErr(w, http.StatusInternalServerError, fmt.Sprintf("useradd failed: %s", strings.TrimSpace(string(out))))
 			return
 		}
@@ -53,7 +53,8 @@ func handleSMBUserCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "not a regular user account")
 		return
 	}
-	cmd := exec.Command("smbpasswd", "-s", "-a", req.Username)
+	cmd, cancel := boundedCommand(context.Background(), slowTimeout, "smbpasswd", "-s", "-a", req.Username)
+	defer cancel()
 	cmd.Stdin = strings.NewReader(req.Password + "\n" + req.Password + "\n")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("smbpasswd failed: %s", strings.TrimSpace(string(out))))
@@ -105,7 +106,7 @@ type smbAccounts interface {
 type realSMBAccounts struct{}
 
 func (realSMBAccounts) Run(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
+	return runCombined(slowTimeout, name, args...)
 }
 
 func (realSMBAccounts) Lookup(name string) (string, bool, bool) {
@@ -146,8 +147,7 @@ func handleSMBUsersList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	cmd := exec.Command("pdbedit", "-L")
-	out, err := cmd.CombinedOutput()
+	out, err := runCombined(quickTimeout, "pdbedit", "-L")
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "pdbedit failed")
 		return

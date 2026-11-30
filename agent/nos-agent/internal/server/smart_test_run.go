@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -47,7 +46,7 @@ func handleSmartTest(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "invalid device")
 			return
 		}
-		out, _ := exec.Command("smartctl", "-c", "-l", "selftest", dev).CombinedOutput()
+		out, _ := runCombined(slowTimeout, "smartctl", "-c", "-l", "selftest", dev)
 		running, pct := smartTestState(string(out))
 		writeJSON(w, http.StatusOK, map[string]any{"device": dev, "running": running, "percent_done": pct, "raw": string(out)})
 	case http.MethodPost:
@@ -67,7 +66,7 @@ func handleSmartTest(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "invalid device")
 			return
 		}
-		out, err := exec.Command("smartctl", "-t", body.Type, body.Device).CombinedOutput()
+		out, err := runCombined(slowTimeout, "smartctl", "-t", body.Type, body.Device)
 		msg := strings.TrimSpace(string(out))
 		if err != nil {
 			if strings.Contains(msg, "in progress") {

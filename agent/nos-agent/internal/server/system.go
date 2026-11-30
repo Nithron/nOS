@@ -72,7 +72,7 @@ func handleSetHostname(w http.ResponseWriter, params map[string]interface{}) {
 			return
 		}
 		// Also try to set it immediately
-		_ = exec.Command("hostname", hostname).Run()
+		_ = runQuiet(quickTimeout, "hostname", hostname)
 	}
 
 	// Update /etc/hosts
