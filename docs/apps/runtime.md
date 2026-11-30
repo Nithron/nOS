@@ -232,17 +232,13 @@ Example template structure:
 
 ## Testing
 
-Run the smoke test to verify installation:
+CI runs the apps pass of the live UI test against a real nosd, nos-agent
+and Docker: it installs an app from the catalog, opens it through Caddy at
+`/apps/<id>/`, stops, starts and removes it. To run it locally:
 
 ```bash
-sudo bash scripts/smoke-apps-runtime.sh
+ONLY=apps scripts/live-ui/run.sh
 ```
-
-Tests include:
-- Docker installation and configuration
-- Directory structure and permissions
-- CLI helper functionality
-- App deployment lifecycle
 - Snapshot/rollback operations
 - Service management
 

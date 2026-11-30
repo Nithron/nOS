@@ -6,8 +6,6 @@ After=network.target
 User=root
 Group=root
 ExecStart=/usr/sbin/nos-agent
-RuntimeDirectory=nos-agent
-RuntimeDirectoryMode=0750
 # Its own state (snapshot archives of /etc/nos, which hold the secret key):
 # root only. /var/lib/nos belongs to the nos user.
 StateDirectory=nos-agent

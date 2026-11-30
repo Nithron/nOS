@@ -767,7 +767,7 @@ what "read and change" allows for pools (destroy, import), shares (SMB
 passwords) and health (service restarts, alert webhooks).
 
 ### 19. Mobile file sync and the iOS app
-Mobile · high · **built, waiting for Thiago's look at the screens**: F-4 (branch `revision/issue-19-mobile-sync`, #48) and F-5 (branch `revision/issue-19-ios`, #49).
+Mobile · high · **fixed**: F-4 (branch `revision/issue-19-mobile-sync`, #48) and F-5 (branch `revision/issue-19-ios`, #49), merged 2026-11-30 13:55 and 13:56 after the nithron-site session approved the screens (Thiago gave it the UI sign-off that day).
 **Before (2026-11-30):** the Android app browsed shares only; its README and
 the guides said it didn't sync files. The sync decisions lived inside
 sync-core's engine, so nothing could share them.
@@ -1844,6 +1844,32 @@ described above.
     `if: false` steps, the unused `RuntimeDirectory=nos-agent`; ISO hook
     `99-verify-kernel-paths.binary:58,89` (`[ -f glob* ]` with several matches).
     Reported, low.
+    **Fixed** (branch `revision/issue-62-dead-files`).
+    - **Before:** each checked against the tree. Still there and used by
+      nothing: `packaging/deb/nos-updater` (a control file, no package
+      built), `deploy/tls/bootstrap.sh`, the eight scripts named and
+      `scripts/verify-fe-be-contract.ts` (no workflow, Makefile, package
+      script or other script runs them), and nosd's and nos-agent's
+      `debian/install`, which their `<package>.install` files shadow (the
+      built packages have neither `usr/sbin/nosd` nor `usr/sbin/nos-agent`
+      from them). `RuntimeDirectory=nos-agent` made `/run/nos-agent/`,
+      which nothing uses (the socket is `/run/nos-agent.sock`). Two
+      scripts were named in docs: `RECOVERY-CHECKLIST.md` told testers to
+      run `scripts/recovery-help.sh`, a file of the source tree that an
+      installed nOS doesn't have, and the apps guide named
+      `smoke-apps-runtime.sh`, which still looked for a `nosd` user. Not
+      dead after all: `nos-apps-runtime/docker-daemon.json` (its rules
+      install it as Docker's `daemon.json`) and the snapshot-prune units
+      (already gone). The ISO hook's `[ -f ../chroot/boot/vmlinuz* ]` with
+      two kernels fails: "binary operator expected", so no match.
+    - **Fix:** the dead files are removed, and the runtime directory with
+      its mode. The recovery checklist points at the commands in
+      `docs/admin/recovery.md`; the apps guide at the live UI's apps pass,
+      which CI runs. The ISO hook tests the globs with `ls`, as its other
+      branches do.
+    - **After:** with two kernels the hook's new test matches and the old
+      one doesn't; the hook parses; nothing in the tree names a removed
+      file (searched).
 
 ### Sync clients
 63. **The engine's own writes echo back through the watcher**: downloads are
