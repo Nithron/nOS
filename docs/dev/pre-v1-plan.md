@@ -559,7 +559,7 @@ aliases (`/system/*` registered twice, `/network`, `/telemetry`,
 redirected or removed (with the UI moved first).
 
 ### 17. Docs that claim what isn't there
-Docs · high · verified (by the docs review) · **open**
+Docs · high · verified (by the docs review) · **fixed** (branch `revision/issue-17-docs`), except the release checklist (24)
 - README: ZFS (`:9`, `:45`), Plex/Immich in the catalog (`:47`; it has whoami,
   nextcloud, jellyfin, code-server, n8n, nai), "OpenAPI client" (`:57`),
   snapshot timers (`:60`), `snapshots.yaml`/tarball/`index.json`/N=5
@@ -585,6 +585,22 @@ Docs · high · verified (by the docs review) · **open**
 **Fix per D-7:** correct each now (the feature isn't there yet), rewrite when
 the feature from section D ships; the checklist rewritten against what CI
 actually tests.
+**Before (2026-11-30):** each claim re-read in its file (the list above).
+**Fix:** per D-7, each says what is true today and that the rest is planned for
+1.0: the README (no ZFS, the real catalog, the REST API, maintenance timers,
+how updates and rollback really work, the ISO name, Secure Boot as in the
+installer guide, no 2024 "what's new"; the status points at this plan); the
+sync overview (desktop sync and a browse-only Android app, no iOS or store
+listings, downloads from the release, a roadmap that points here); the sync
+troubleshooting (no selective sync, no iOS section); the sync security guide
+(15); backups (SSH replication and full restores; rclone and single-file
+restore not yet, with the manual way); networking (DNS-01 not yet); sessions
+(no audit log yet); the API guide (types written by hand, schemas planned);
+the revision plan (status, updates since phase 4, macOS built).
+**Decisions:** `NAI_INTEGRATION.md` stays: part of its work (scoped API tokens
+for services, 18/F-3) isn't done. `RELEASE-CHECKLIST-V1.md` is rewritten with
+the release work (24), not here.
+**After:** the docs site builds with `--strict` in this PR's CI.
 
 ---
 

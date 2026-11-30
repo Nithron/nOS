@@ -17,4 +17,4 @@ cd backend/nosd && go run ./cmd/route-dump -format openapi -version "$(cat ../..
 ```
 - A running nosd serves the same document at `GET /api/v1/openapi.json`.
 - CI fails when `docs/api/openapi.json` is out of date, and when the web UI calls an API path that doesn't exist (`scripts/check-fe-api-paths.mjs`; known gaps are listed in `docs/api/fe-known-missing.json` until the UI is fixed).
-- Request and response schemas are not described yet; `web/src/api/schema.ts` was generated from an older, hand-written spec and is no longer regenerated.
+- Request and response schemas are not described yet (planned, F-15 in docs/dev/pre-v1-plan.md); the web UI's API types are written by hand in `web/src/api/*.types.ts`.

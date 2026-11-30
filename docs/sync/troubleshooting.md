@@ -208,9 +208,9 @@ This guide helps resolve common NithronSync issues.
    - Empty trash/recycle bin
    - Remove unnecessary files
 
-2. **Use selective sync**
-   - Client settings → Selective Sync
-   - Exclude large folders you don't need locally
+2. **Sync fewer shares**
+   - In the desktop app, turn off the shares you don't need on this computer
+   - (Selective sync of folders within a share is not available yet)
 
 3. **Check server space**
    - Web UI → Storage → Pools
@@ -267,16 +267,6 @@ systemctl --user enable nithron-sync
 echo "fs.inotify.max_user_watches=524288" | sudo tee -a /etc/sysctl.conf
 sudo sysctl -p
 ```
-
-### iOS
-
-**Background sync not working**
-- Settings → NithronSync → Background App Refresh → On
-- Keep app in memory (don't force-close)
-
-**Files not showing in Files app**
-- Settings → NithronSync → Show in Files → On
-- Check file type is supported
 
 ### Android
 

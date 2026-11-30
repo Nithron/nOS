@@ -8,16 +8,7 @@
 **nOS** (short for NithronOS) is an open-source, Linux-based OS for NAS and homelabs.  
 Local-first storage management on Btrfs, snapshots, shares, backups, and a modern web dashboard with an optional app catalog — all without cloud lock-in.
 
-> **Status:** v0.9.5 **pre-alpha** (public preview) - Real-time monitoring, health system, and Debian installer now available.
-
-
-### ✨ What's New in v0.9.5-pre-alpha
-- **🚀 Real-time Dashboard**: Live updates every second with smooth animations
-- **📊 Health Monitoring**: System health, disk monitoring, and SMART status
-- **💾 Storage Management**: Live storage metrics and pool health monitoring
-- **🔧 Debian Installer**: Full working installation with automated setup
-- **🎨 UI Improvements**: Fixed crashes, better navigation, and modern styling
-- **📡 Remote & Monitoring**: Working backup system and monitoring dashboard
+> **Status:** pre-alpha, working toward 1.0. What is still missing before 1.0 is listed in [docs/dev/pre-v1-plan.md](docs/dev/pre-v1-plan.md).
 
 ---
 
@@ -43,8 +34,8 @@ Local-first storage management on Btrfs, snapshots, shares, backups, and a moder
 - **Local-first, privacy-first** — admin UI served on your LAN by default; remote access is opt-in.
 - **Btrfs** — pools, snapshots, send/receive. (ZFS is planned after 1.0.)
 - **NithronSync** — file sync with your computers (a sync daemon, a desktop app, and an early Android app), and WebDAV for file managers.
-- **One-click apps** — Docker/Compose (Plex/Jellyfin, Nextcloud, Immich, etc.).
-- **Real safety features** — dry-run plans, pre-update snapshots, easy rollback.
+- **One-click apps** — Docker and Compose, from a catalog (Nextcloud, Jellyfin, code-server, n8n, Nithron Intelligence, whoami).
+- **Real safety features** — dry-run plans, pre-update snapshots, automatic rollback of a failed update.
 - **Clean UX** — React dashboard with real-time updates, clear health/status, sensible defaults.
 - **Live monitoring** — 1Hz refresh rates, system health, disk monitoring, and live activity feeds.
 
@@ -53,10 +44,10 @@ Local-first storage management on Btrfs, snapshots, shares, backups, and a moder
 ## Architecture
 - **`nosd`** (Go): REST API for disks, pools, snapshots, shares, sync, jobs, and real-time health metrics.
 - **`nos-agent`** (Go, root): allow-listed helper for privileged actions.
-- **Web UI** (React + TypeScript): talks to `nosd` via OpenAPI client with React Query for live updates.
+- **Web UI** (React + TypeScript): talks to `nosd` over its REST API with React Query for live updates.
 - **NithronSync**: Cross-platform file sync with device token authentication, delta sync, and WebDAV access.
 - **Reverse proxy** (Caddy): serves UI, proxies API, and provides WebDAV endpoints for sync clients.
-- **Jobs**: systemd timers for snapshots/prune & scheduled maintenance.
+- **Jobs**: systemd timers for scheduled maintenance (SMART scans, scrubs, TRIM).
 - **Real-time monitoring**: gopsutil integration for live system metrics, health endpoints, and dashboard aggregation.
 
 **Related docs:**  
@@ -134,12 +125,7 @@ After the first admin is created, `/api/setup/*` returns **410 Gone** and normal
 ---
 
 ## Updates & Rollback
-Pre-update snapshots and rollback are **built-in and enabled**.
-
-- Config file: `/etc/nos/snapshots.yaml` (dev default: `./devdata/snapshots.yaml`)
-- Targets include Btrfs subvols (**ro snapshots**) or generic paths (**tarball snapshots**).
-- A transaction index is appended at `/var/lib/nos/snapshots/index.json`.
-- Retention: newest **N=5** per target by default (daily prune timer).
+Before every update nOS saves its configuration (`/etc/nos`) and keeps the installed version of each package it replaces; after the update it checks that nOS works, and rolls back by itself if it doesn't. The last 3 snapshots are kept (configurable on the Updates page). Updates come from nOS's signed APT repository; the update channel (stable or beta) picks its suite.
 
 See [docs/updates.md](docs/updates.md) for workflow and CLI.
 
@@ -154,9 +140,9 @@ Build a bootable ISO (Debian live) with nOS preinstalled.
     # 2) Build ISO (stages local debs automatically)
     sudo bash packaging/iso/build.sh packaging/iso/local-debs
 
-    # Output -> dist/iso/nos-<tag>-<date>-amd64.iso
+    # Output -> dist/iso/ (the file name carries the release tag)
 
-> **UEFI / Secure Boot:** The preview ISO is not shim-signed yet. **Disable Secure Boot** in your VM/UEFI (e.g., Hyper-V Gen2 → uncheck *Enable Secure Boot*). If your platform can’t disable it, use a legacy/BIOS VM for now.
+> **UEFI / Secure Boot:** the ISO boots through Debian's signed shim, GRUB and kernel, so it is expected to boot with Secure Boot on; that isn't tested in CI yet (see [docs/installer.md](docs/installer.md)).
 
 At first boot the system prints the UI URL + one-time OTP to the console.
 
