@@ -404,23 +404,41 @@ func (e *Engine) processWatcherEvents(shareID, shareName string, w *watcher.Watc
 				Str("op", event.Op.String()).
 				Msg("File change detected")
 
-			// Queue the operation
-			switch event.Op {
-			case watcher.OpCreate, watcher.OpWrite:
-				e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "upload", 1))
-				e.pendingUploads.Add(1)
-			case watcher.OpRemove:
-				e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "delete_remote", 0))
-			case watcher.OpRename:
-				// Renames are handled as delete + create by fsnotify
-				e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "upload", 1))
-			}
+			e.queueLocalChange(shareID, relPath, event.Path, event.Op)
 
 		case err, ok := <-w.Errors():
 			if !ok {
 				return
 			}
 			e.logger.Error().Err(err).Str("share", shareName).Msg("Watcher error")
+		}
+	}
+}
+
+// queueLocalChange queues what a local change means for the server.
+// fsnotify reports a rename on the old name (the new name comes as a
+// create, with a folder's contents): the old name goes from the server too.
+// It was queued as an upload, which found nothing to send, so the old file
+// stayed on the server beside the new one (pre-v1 #66). A rename reported
+// on a name that exists is sent as an upload.
+func (e *Engine) queueLocalChange(shareID, relPath, absPath string, op watcher.Operation) {
+	upload := func() {
+		e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "upload", 1))
+		e.pendingUploads.Add(1)
+	}
+	remove := func() {
+		e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "delete_remote", 0))
+	}
+	switch op {
+	case watcher.OpCreate, watcher.OpWrite:
+		upload()
+	case watcher.OpRemove:
+		remove()
+	case watcher.OpRename:
+		if _, err := os.Lstat(absPath); err == nil {
+			upload()
+		} else {
+			remove()
 		}
 	}
 }
