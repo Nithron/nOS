@@ -1873,6 +1873,24 @@ described above.
 69. **Cursor advances past failed remote changes**; a later local edit then
     overwrites a newer server version. Don't advance past a failed change.
     Reported, high.
+    **Fixed** (branch `revision/issue-69-cursor`).
+    - **Before:** confirmed in `syncShare`: each page's changes were
+      applied, a failure only logged, and the page's cursor saved anyway,
+      so the change was never applied again; the local operations then ran
+      in the same round, so a local edit of that path went up over the
+      server's newer version.
+    - **Fix:** `pullRemoteChanges` keeps the cursor before a page with a
+      failed change, so the page is fetched again next round (applying
+      the others again is harmless: downloads are decided by hash). Local
+      operations on the failed paths wait in the queue that round. A page
+      that fails five rounds running is passed anyway, the give-up logged
+      and in the activity, so one broken change can't stop every later
+      one (70's preconditions then keep the server's copy).
+    - **After:** tests with a fake server: a failed change keeps the
+      cursor, the next round applies it and moves through both pages; a
+      change that keeps failing lets the cursor move on in the fifth
+      round; an upload of a held path stays queued, unsent. sync-core tests
+      pass with `-race`, lint clean; the desktop app builds.
 70. **Unconditional uploads and deletes** (no `If-Match`/expected hash): another
     device's write between check and PUT is lost. Server supports a
     precondition; client sends it; mismatch → conflict copy. Reported, high.
