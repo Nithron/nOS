@@ -24,7 +24,10 @@ type WebDAVHandler struct {
 	shareStore *shares.Store
 	deviceMgr  *nosync.DeviceManager
 	access     shareAccessChecker
-	logger     zerolog.Logger
+	writes     pathLocks // conditional writes, one at a time per file
+	// fileHash is a file's SHA-256 (the sync change tracker's, cached).
+	fileHash func(path string) (string, error)
+	logger   zerolog.Logger
 
 	mu       sync.Mutex
 	handlers map[string]*webdav.Handler // shareID -> handler (holds its locks)
@@ -117,6 +120,22 @@ func (h *WebDAVHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handlers[shareID] = handler
 	}
 	h.mu.Unlock()
+
+	// A change with a precondition is checked against the file first, and
+	// made under its path's lock (pre-v1 #70).
+	if r.Method == http.MethodPut || r.Method == http.MethodDelete {
+		if davHasPrecondition(r) {
+			rel := strings.TrimPrefix(r.URL.Path, handler.Prefix)
+			if file, err := nosync.ResolveInShare(share.Path, rel); err == nil {
+				release := h.writes.lock(file)
+				defer release()
+				if status := davPrecondition(r, file, h.fileHash); status != 0 {
+					http.Error(w, "The file changed on the server since this device last saw it", status)
+					return
+				}
+			}
+		}
+	}
 
 	// Serve WebDAV request
 	handler.ServeHTTP(w, r)

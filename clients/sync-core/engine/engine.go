@@ -870,7 +870,14 @@ func (e *Engine) processOperation(ctx context.Context, shareID, shareName string
 		return e.uploadFile(ctx, shareID, shareName, op.Path, localPath, op.RetryCount)
 
 	case "delete_remote":
-		if err := e.webdav.Delete(ctx, shareID, op.Path); err != nil {
+		// Only the version last synced: another device's change since is
+		// kept, and comes down with the next changes (pre-v1 #70).
+		if err := e.webdav.DeleteIf(ctx, shareID, op.Path, e.syncedVersion(shareID, op.Path)); err != nil {
+			if errors.Is(err, api.ErrChanged) {
+				e.logger.Info().Str("path", op.Path).Msg("Not deleting on the server: another device changed it since")
+				e.dbErr("LogActivity", e.database.LogActivity(shareID, op.Path, "delete_remote", "skipped", "changed on the server", 0))
+				return nil
+			}
 			e.logger.Error().Err(err).Str("path", op.Path).Msg("Failed to delete remote file")
 			// Requeue if not permanent failure
 			if op.RetryCount < e.cfg.RetryAttempts {
@@ -913,13 +920,19 @@ func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath,
 		return err
 	}
 
+	// Only over the version last synced, or as a new file (pre-v1 #70).
+	cond := e.uploadPrecondition(shareID, remotePath)
+
 	// Use delta sync for large files if remote exists
 	if info.Size() > hash.DefaultBlockSize {
 		if exists, _ := e.webdav.Exists(ctx, shareID, remotePath); exists {
-			err := e.deltaUpload(ctx, shareID, remotePath, localPath, sum)
+			err := e.deltaUpload(ctx, shareID, remotePath, localPath, sum, cond.Hash)
 			if err == nil {
 				e.recordSynced(shareID, remotePath, info, sum)
 				return nil
+			}
+			if errors.Is(err, api.ErrChanged) {
+				return e.changedOnServer(ctx, shareID, remotePath, localPath, sum, info)
 			}
 			// Fall through to a whole-file upload.
 			e.logger.Info().Err(err).Str("path", remotePath).Msg("Delta upload not used; uploading the whole file")
@@ -927,7 +940,10 @@ func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath,
 	}
 
 	// Regular upload
-	if err := e.webdav.Upload(ctx, shareID, localPath, remotePath); err != nil {
+	if err := e.webdav.UploadIf(ctx, shareID, localPath, remotePath, cond); err != nil {
+		if errors.Is(err, api.ErrChanged) {
+			return e.changedOnServer(ctx, shareID, remotePath, localPath, sum, info)
+		}
 		e.dbErr("LogActivity", e.database.LogActivity(shareID, remotePath, "upload", "error", err.Error(), 0))
 
 		if retryCount < e.cfg.RetryAttempts {
@@ -965,7 +981,7 @@ func (e *Engine) recordSynced(shareID, path string, info os.FileInfo, sum string
 	}))
 }
 
-func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath, sum string) error {
+func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath, sum, base string) error {
 	// Get remote block hashes
 	remoteHashes, err := e.apiClient.GetBlockHashes(ctx, shareID, remotePath, hash.DefaultBlockSize)
 	if err != nil {
@@ -1004,7 +1020,7 @@ func (e *Engine) deltaUpload(ctx context.Context, shareID, remotePath, localPath
 	}
 	// The server rebuilds the file and checks it against the hash; if the
 	// file changed there meanwhile it refuses and the caller uploads it whole.
-	if err := e.apiClient.UploadDelta(ctx, shareID, remotePath, sum, ops); err != nil {
+	if err := e.apiClient.UploadDelta(ctx, shareID, remotePath, sum, base, ops); err != nil {
 		return err
 	}
 	e.logger.Info().Str("path", remotePath).Int64("sent_bytes", newBytes).Int64("saved_bytes", plan.SavedBytes).Msg("Delta upload")
