@@ -61,7 +61,7 @@ The web-based setup wizard includes:
 2. **Admin Account**: Create the administrator account
 3. **System Configuration**: Set hostname, timezone, and NTP
 4. **Network Configuration**: Configure network interfaces (DHCP or static)
-5. **Telemetry**: Opt-in for anonymous usage statistics
+5. **Telemetry**: not available yet. When it ships it is on by default, with an opt-out in this step
 6. **Two-Factor Authentication**: Optional TOTP setup
 
 ## Customization

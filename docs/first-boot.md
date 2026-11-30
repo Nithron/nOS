@@ -100,22 +100,17 @@ Open a web browser and navigate to:
 - Use current network configuration
 - Useful if network is already properly configured
 
-### Step 5: Telemetry Consent
+### Step 5: Telemetry
 
-**Privacy-Focused**:
-- Completely optional
-- Anonymous data only
-- No personal information collected
+**Not available yet:** nOS sends no telemetry today, whatever this step is
+set to.
 
-**Data Types** (if enabled):
-- System information: OS version, hardware specs
-- Usage statistics: Feature usage, performance metrics
-- Error reports: Crash logs, error messages
-
-**Privacy Promise**:
-- No file names or contents
-- No user data
-- All data aggregated and anonymous
+When it ships, telemetry is on by default and this step lets you turn it
+off. Once a day an anonymous report goes to `telemetry.nos.nithron.com`:
+the nOS version and update channel, rough hardware and pool sizes, and which
+features are on. It holds no names, paths, IP addresses or file contents.
+Nothing is sent before setup is finished, and you can turn it off later in
+Settings.
 - Can be changed later in settings
 
 ### Step 6: Two-Factor Setup (Optional)
