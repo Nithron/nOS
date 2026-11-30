@@ -920,6 +920,22 @@ an owner and a reader. With smbclient (SMB3) against the container's Samba:
 - a user with no access and a wrong password are refused.
 The live image now runs smbd; the `systemctl` stand-in reports its state and
 reloads it as nos-agent asks.
+**Part 4, alert delivery (2026-11-30):** a new live pass (`ONLY=alerts`).
+- **Before:** no test sent an alert anywhere; email and webhook delivery
+  had never been tried against a receiver.
+- **The sink:** `live-sink` (`scripts/live-ui/sink`, in the live image)
+  takes SMTP and HTTP inside the container and writes what arrives to
+  files. For a webhook it also checks the HMAC signature against the
+  channel's secret.
+- **The pass:**
+  - makes an email channel and a signed webhook channel through the API;
+  - checks each channel's test arrives (the mail with its To and Subject,
+    the webhook signed);
+  - adds a rule that is always true (memory use above 0 %, no wait). It
+    fires at the next evaluation and reaches both channels, naming the
+    rule, with an alert event;
+  - checks one evaluation later that it wasn't sent again.
+- **After:** the pass passes on the first run. Found on the way: 125.
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
@@ -1253,6 +1269,16 @@ described above.
 
 ### Found while fixing
 
+125. **An alert mail's headers took the rule name and addresses as typed**
+     (`pkg/alerts`: a line break in a rule name, the subject or an address
+     started a header of its own, a Bcc for instance, or broke the
+     message). Only admins set them, so this is correctness more than
+     exposure. Found reading the mail code for the alerts pass of 22.
+     **Fixed** there: the message is built in one place, and each header
+     value has its line breaks turned into spaces. Before: the new unit test
+     (a subject and a recipient carrying `Bcc:` after a line break) fails to
+     build against the old inline code; after: one line per header. Go's
+     `net/smtp` already refuses line breaks in the envelope.
 124. **An SSH key for a backup destination failed when pasted without its
      final newline** ("error in libcrypto", "Permission denied (publickey)").
      A key copied from a terminal or a form usually loses it. Found by the

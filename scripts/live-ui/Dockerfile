@@ -30,6 +30,8 @@ COPY nos-agent /usr/sbin/nos-agent
 COPY apps /usr/share/nos/apps
 COPY nos-app-helper.sh nos-app-snapshot.sh /usr/lib/nos/apps/
 COPY systemctl systemd-run /usr/local/bin/
+# A mail server and webhook receiver for the alerts pass (sink/main.go).
+COPY live-sink /usr/local/bin/live-sink
 RUN chmod 0755 /usr/lib/nos/apps/*.sh /usr/local/bin/systemctl /usr/local/bin/systemd-run
 COPY entrypoint.sh /entrypoint.sh
 
