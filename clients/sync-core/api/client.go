@@ -30,8 +30,10 @@ type Client struct {
 func NewClient(cfg *config.Config) *Client {
 	return &Client{
 		cfg: cfg,
+		// Requests are given up when no bytes move for transferIdleTimeout,
+		// not after a fixed time: a delta upload can carry 64 MiB (pre-v1
+		// #71).
 		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
 				MaxIdleConns:       10,
 				IdleConnTimeout:    90 * time.Second,
@@ -96,7 +98,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	}
 
 	// Execute request
-	resp, err := c.httpClient.Do(req)
+	resp, err := doIdle(c.httpClient, req, transferIdleTimeout)
 	if err != nil {
 		return fmt.Errorf("request failed: %w", err)
 	}

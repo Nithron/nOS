@@ -1878,6 +1878,20 @@ described above.
     precondition; client sends it; mismatch → conflict copy. Reported, high.
 71. **5-minute timeout for a whole transfer**. Per-read idle timeout instead.
     Reported, high.
+    **Fixed** (branch `revision/issue-71-idle-timeout`).
+    - **Before:** confirmed: the WebDAV client's `http.Client` had
+      `Timeout: 5 * time.Minute`, which in Go covers the whole request,
+      body included, so any transfer longer than 5 minutes failed however
+      steadily it ran (2 GB at 5 MB/s takes about 7). The API client's 30 s
+      covered the delta upload, up to 64 MiB, the same way.
+    - **Fix:** no limit on a whole request; `doIdle` gives one up when no
+      bytes move for 60 s, sending the body, waiting, or reading the
+      answer, and says so ("no data moved for 60s"). Both clients use it.
+      The WebDAV transport keeps its 30 s limit for the answer's headers.
+    - **After:** a test with a 100 ms idle limit: a download and an upload
+      that each take about 400 ms but keep moving complete; a download
+      that stalls fails with "no data moved". sync-core tests pass with
+      `-race`, lint clean; the desktop app builds.
 72. **Delta upload reads the whole file into RAM** (`hash.go:219`, byte-wise
     append). Stream it. Reported, high.
 73. **Case-insensitive filesystems collide** (`Readme.md`/`README.md` on Windows
