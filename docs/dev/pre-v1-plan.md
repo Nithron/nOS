@@ -1426,11 +1426,64 @@ described above.
     hard-coded enabled flag; `/maintenance/status` always idle;
     `/sync/realtime/locks` always empty. Real data or removed. Reported, medium.
     (`/sync/realtime/locks` is gone with 25.)
+    **Fixed** (branch `revision/issue-35-services`).
+    - **Before:** `/system/services` answered "unknown" for every service
+      but nosd, and "enabled" was true for nosd, nos-agent, Caddy and
+      Docker whatever they were, and for Samba and NFS by name. The
+      dashboard's maintenance card was always "idle", from a function that
+      returned that; `/maintenance/status` served the same, polled every
+      second by a web hook that nothing used.
+    - **Fix:** each service's state and boot setting come from
+      `systemctl is-active` and `is-enabled` (reading needs no privileges),
+      mapped onto the states the web knows: running, stopped, failed,
+      unknown. The maintenance card is the pools' scrub and balance from
+      the agent, the same per-pool code as `/scrub/status` and
+      `/balance/status` now share: running if any pool's runs, unknown if
+      a pool (or the pool list) can't be read, idle otherwise, with its own
+      3-second timeout (the CPU reading uses most of the dashboard's). The
+      card shows "Unknown" for that instead of "Idle", and its "Next:" line,
+      which never had a date, is gone. `/maintenance/status` and the unused
+      hook are removed.
+    - **After:** unit tests: systemd's answers give running, stopped,
+      failed and unknown, and enabled only when systemd says so; the
+      summary is running, idle, or unknown when the agent fails or the
+      pools can't be listed. Every nosd test passes, shuffled too; the
+      web type-checks and its tests pass. OpenAPI regenerated.
 36. **Delta upload** replaces the file's inode: owner becomes `nos:nos` and
     explicit POSIX ACL entries are lost (an SMB user can no longer edit it);
     copy ops are not bounded by output size (fills the disk). Keep owner and
     ACLs (write in place or copy them); cap output size. Reported, medium.
+    **Fixed** (branch `revision/issue-36-delta`).
+    - **Before:** confirmed. nosd (user `nos`, no capabilities) rebuilt the
+      file into a new temporary file and renamed it over the old one. The
+      new tests on the old code: the file is a different inode afterwards,
+      and a file with `user:nobody:rw-` (`setfacl`) came back with only
+      `user::`, `group::`, `other::`. Copies were unbounded: a 10-byte file
+      and 1 new byte gave a 21-byte result, and nothing stopped more.
+    - **Fix:** the result is still rebuilt in a temporary file and checked
+      against the client's hash, then copied into the file itself through
+      the descriptor that read it (opened once, read-write), and cut to
+      size. The file keeps its inode, so its owner, group and ACLs, as with
+      WebDAV uploads. On btrfs the copy shares blocks (`copy_file_range`).
+      The result may be at most the current file plus the new data the ops
+      carry; beyond that nosd answers 413 `sync.delta_too_large`. A file
+      nosd may not write answers 403 instead of being replaced. The sync
+      client already uploads the whole file when a delta is refused.
+    - **After:** unit tests: same inode and mode, shorter result cut to
+      size; the over-size delta is refused and the file unchanged; a delta
+      up to the limit applies. The `setfacl` check keeps
+      `user:nobody:rw-`. Every nosd test passes, shuffled too.
 37. **`/metrics/all`** skips the `MetricsAllowlist`. Reported, medium.
+    **Fixed** (branch `revision/issue-37-metrics`).
+    - **Before:** confirmed. With metrics on and an allowlist set, the new
+      test's `/metrics/all` from 203.0.113.7 (not listed) answered 200,
+      with nosd's and the agent's metrics; `/metrics` answered 403.
+    - **Fix:** the allowlist is one middleware on both endpoints (exact IP,
+      or a prefix ending in "."; an empty list allows all, as before).
+      pprof keeps its own rule, localhost only.
+    - **After:** the test: both endpoints refuse an unlisted address and
+      answer listed ones (exact and prefix); pprof from localhost is not
+      refused by the metrics list. Server tests pass, shuffled too.
 38. **`/auth/sessions/revoke`** lacks CSRF. Reported, low.
     **Fixed** (branch `revision/issue-38-revoke-csrf`).
     - **Before:** confirmed. Signed in, a revoke of all sessions with the
@@ -1478,8 +1531,40 @@ described above.
     and agent tests; the route walk no longer lists the route.
 42. **Last-admin check race** (`users_handler.go:280`). Check and change under
     one lock in the store. Reported, low.
+    **Fixed** (branch `revision/issue-42-last-admin`).
+    - **Before:** confirmed. Changing roles counted the admins (`List`),
+      then saved the whole user read before (`UpsertUser`). A test that
+      demotes two admins at the same moment through the API, 20 rounds,
+      left no administrator in round 0 to 4 of every run. The stale save
+      could also undo a change made to that user meanwhile. (Deleting was
+      already checked in the store.)
+    - **Fix:** `store.SetRoles(id, roles)` counts and changes in one update
+      under the store's lock (in-process and file lock), changing only the
+      roles; the handler maps not found to 404 and the last admin to 409.
+    - **After:** the API test keeps an administrator in all 20 rounds, three
+      runs, with `-race`; store tests: the last admin keeps the role,
+      concurrent demotions leave one, a password change made meanwhile is
+      kept. Every nosd test passes.
 43. **SMART proxy query not escaped; agent socket path hard-coded** in three
     places instead of `cfg.AgentSocket()`. Reported, low.
+    **Fixed** (branch `revision/issue-43-smart-socket`).
+    - **Before:** confirmed, and wider: seven places in five files
+      (`smart_handler.go` three, `pools_detail.go`, `pools_device.go`,
+      `pools_plan_create.go`, `routes_observability.go`) named
+      `/run/nos-agent.sock` and ignored `NOS_AGENT_SOCKET`. Two SMART calls
+      pasted the device into the agent's query (`fmt.Sprintf(...%s)`), and
+      the pool usage call pasted the mount. The device handler refuses
+      names with a slash or not under `/dev`, so this was not reachable
+      with junk, but nothing escaped it.
+    - **Fix:** `config.AgentSocket()` is the one place that names the path
+      (the `Config` method calls it); every caller uses it or
+      `cfg.AgentSocket()`. `smartQuery(device)` builds the SMART call with
+      the device escaped, used by all four SMART calls; the usage call
+      escapes the mount.
+    - **After:** a guard test walks nosd's sources and fails if any file
+      outside `internal/config` names the socket (on the old code it lists
+      the five files); a test that `smartQuery` escapes `&` and `=`. Every
+      nosd test passes.
 44. **SIGHUP reload races** with shutdown reading `cfg`. Reported, low.
 45. **Telemetry consent** runs `systemctl enable` as `nos` and ignores the
     error. Through the agent. Reported, low.

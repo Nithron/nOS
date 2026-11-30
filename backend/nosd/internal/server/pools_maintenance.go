@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"nos/backend/nosd/internal/api"
 	"nos/backend/nosd/internal/pools"
 	"nos/backend/nosd/pkg/agentclient"
 	"nos/backend/nosd/pkg/httpx"
@@ -135,34 +136,38 @@ func (m poolMaintenance) scrubStatuses(w http.ResponseWriter, r *http.Request, t
 	}
 	out := make([]ScrubStatus, 0, len(list))
 	for _, p := range list {
-		st := ScrubStatus{PoolID: p.ID, Mount: p.Mount}
-		var resp struct {
-			Status string `json:"status"`
-		}
-		if err := m.agent.GetJSON(r.Context(), "/v1/btrfs/scrub/status?mount="+url.QueryEscape(p.Mount), &resp); err != nil {
-			st.Status, st.Error = "unknown", err.Error()
-			out = append(out, st)
-			continue
-		}
-		info := pools.ParseScrubStatus(resp.Status)
-		st.Status = info.Status
-		if info.Status != "idle" {
-			st.Progress, st.Errors = &info.Percent, &info.Errors
-			if info.BytesTotal > 0 {
-				st.BytesTotal, st.BytesScanned = &info.BytesTotal, &info.BytesScanned
-			}
-		}
-		if info.StartedAt != nil {
-			s := info.StartedAt.Format(time.RFC3339)
-			st.StartedAt = &s
-			if info.Status == "finished" {
-				f := info.StartedAt.Add(info.Duration).Format(time.RFC3339)
-				st.FinishedAt = &f
-			}
-		}
-		out = append(out, st)
+		out = append(out, m.scrubOf(r.Context(), p))
 	}
 	return out, true
+}
+
+// scrubOf is one pool's scrub, from the agent ("unknown" when it can't say).
+func (m poolMaintenance) scrubOf(ctx context.Context, p pools.Pool) ScrubStatus {
+	st := ScrubStatus{PoolID: p.ID, Mount: p.Mount}
+	var resp struct {
+		Status string `json:"status"`
+	}
+	if err := m.agent.GetJSON(ctx, "/v1/btrfs/scrub/status?mount="+url.QueryEscape(p.Mount), &resp); err != nil {
+		st.Status, st.Error = "unknown", err.Error()
+		return st
+	}
+	info := pools.ParseScrubStatus(resp.Status)
+	st.Status = info.Status
+	if info.Status != "idle" {
+		st.Progress, st.Errors = &info.Percent, &info.Errors
+		if info.BytesTotal > 0 {
+			st.BytesTotal, st.BytesScanned = &info.BytesTotal, &info.BytesScanned
+		}
+	}
+	if info.StartedAt != nil {
+		s := info.StartedAt.Format(time.RFC3339)
+		st.StartedAt = &s
+		if info.Status == "finished" {
+			f := info.StartedAt.Add(info.Duration).Format(time.RFC3339)
+			st.FinishedAt = &f
+		}
+	}
+	return st
 }
 
 func (m poolMaintenance) balanceStatus(w http.ResponseWriter, r *http.Request) {
@@ -172,22 +177,63 @@ func (m poolMaintenance) balanceStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]BalanceStatus, 0, len(list))
 	for _, p := range list {
-		st := BalanceStatus{PoolID: p.ID, Mount: p.Mount, Status: "idle"}
-		var resp struct {
-			Running bool    `json:"running"`
-			Percent float64 `json:"percent"`
-			Left    string  `json:"left"`
-			Total   string  `json:"total"`
-		}
-		if err := m.agent.GetJSON(r.Context(), "/v1/btrfs/balance/status?mount="+url.QueryEscape(p.Mount), &resp); err != nil {
-			st.Status, st.Error = "unknown", err.Error()
-		} else if resp.Running {
-			pct := int(resp.Percent)
-			st.Status, st.Progress, st.Left, st.Total = "running", &pct, resp.Left, resp.Total
-		}
-		out = append(out, st)
+		out = append(out, m.balanceOf(r.Context(), p))
 	}
 	writeJSON(w, out)
+}
+
+// balanceOf is one pool's balance, from the agent ("unknown" when it can't say).
+func (m poolMaintenance) balanceOf(ctx context.Context, p pools.Pool) BalanceStatus {
+	st := BalanceStatus{PoolID: p.ID, Mount: p.Mount, Status: "idle"}
+	var resp struct {
+		Running bool    `json:"running"`
+		Percent float64 `json:"percent"`
+		Left    string  `json:"left"`
+		Total   string  `json:"total"`
+	}
+	if err := m.agent.GetJSON(ctx, "/v1/btrfs/balance/status?mount="+url.QueryEscape(p.Mount), &resp); err != nil {
+		st.Status, st.Error = "unknown", err.Error()
+	} else if resp.Running {
+		pct := int(resp.Percent)
+		st.Status, st.Progress, st.Left, st.Total = "running", &pct, resp.Left, resp.Total
+	}
+	return st
+}
+
+// summary is the dashboard's maintenance card: a scrub or balance is
+// "running" when one runs on any pool, "unknown" when a pool's state (or the
+// pool list) couldn't be read, "idle" otherwise (pre-v1 #35: always idle).
+func (m poolMaintenance) summary(ctx context.Context) api.MaintenanceStatus {
+	unknown := api.MaintenanceStatus{Scrub: api.MaintenanceOp{State: "unknown"}, Balance: api.MaintenanceOp{State: "unknown"}}
+	list, err := selectPools(ctx, target{})
+	if err != nil {
+		return unknown
+	}
+	scrubs := make([]string, 0, len(list))
+	balances := make([]string, 0, len(list))
+	for _, p := range list {
+		scrubs = append(scrubs, m.scrubOf(ctx, p).Status)
+		balances = append(balances, m.balanceOf(ctx, p).Status)
+	}
+	return api.MaintenanceStatus{
+		Scrub:   api.MaintenanceOp{State: overallState(scrubs)},
+		Balance: api.MaintenanceOp{State: overallState(balances)},
+	}
+}
+
+// overallState is "running" if any pool's is, "unknown" if any couldn't be
+// read, else "idle" (a finished or aborted scrub is not running).
+func overallState(states []string) string {
+	overall := "idle"
+	for _, s := range states {
+		switch s {
+		case "running":
+			return "running"
+		case "unknown":
+			overall = "unknown"
+		}
+	}
+	return overall
 }
 
 // opResult is one pool's outcome of a start or cancel.

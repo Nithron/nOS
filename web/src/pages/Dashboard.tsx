@@ -531,8 +531,8 @@ function MaintenanceWidget({ data, isLoading }: any) {
           <QuickIcon className="h-3 w-3" />
           Running
         </Badge>
-      case 'scheduled':
-        return <Badge variant="secondary">Scheduled</Badge>
+      case 'unknown':
+        return <Badge variant="outline">Unknown</Badge>
       default:
         return <Badge variant="outline">Idle</Badge>
     }
@@ -551,21 +551,11 @@ function MaintenanceWidget({ data, isLoading }: any) {
             <span className="text-sm font-medium">Pool scrub</span>
             {getStatusBadge(maintenance.scrub?.state || 'idle')}
           </div>
-          {maintenance.scrub?.nextISO && maintenance.scrub.state !== 'running' && (
-            <p className="text-xs text-muted-foreground">
-              Next: {formatTimestamp(maintenance.scrub.nextISO)}
-            </p>
-          )}
           
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Balance</span>
             {getStatusBadge(maintenance.balance?.state || 'idle')}
           </div>
-          {maintenance.balance?.nextISO && maintenance.balance.state !== 'running' && (
-            <p className="text-xs text-muted-foreground">
-              Next: {formatTimestamp(maintenance.balance.nextISO)}
-            </p>
-          )}
         </div>
       </CardContent>
     </Card>

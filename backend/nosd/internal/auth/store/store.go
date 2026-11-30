@@ -264,6 +264,40 @@ func (s *Store) DeleteUser(id string) error {
 	})
 }
 
+// SetRoles gives the user with id these roles and returns the user. It
+// refuses (ErrLastAdmin) to take the role from the only administrator. The
+// count and the change are one update under the store's lock, and only the
+// roles change (pre-v1 #42: the handler counted admins, then saved the whole
+// user it had read, so two demotions at once could leave none).
+func (s *Store) SetRoles(id string, roles []string) (User, error) {
+	var out User
+	err := s.update(func(users map[string]User) error {
+		var target User
+		found, admins := false, 0
+		for _, u := range users {
+			if isAdminUser(u) {
+				admins++
+			}
+			if u.ID == id {
+				target, found = u, true
+			}
+		}
+		if !found {
+			return ErrUserNotFound
+		}
+		next := target
+		next.Roles = append([]string(nil), roles...)
+		if isAdminUser(target) && !isAdminUser(next) && admins <= 1 {
+			return ErrLastAdmin
+		}
+		next.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		users[target.Username] = next
+		out = next
+		return nil
+	})
+	return out, err
+}
+
 // ErrLastAdmin is returned when an operation would leave no administrator.
 var ErrLastAdmin = errors.New("cannot remove the last administrator")
 

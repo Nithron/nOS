@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -49,8 +48,11 @@ func handleSmartDevices(cfg config.Config) http.HandlerFunc {
 	}
 }
 
-// smartAgentSocket is where collectSMARTDevices finds nos-agent.
-var smartAgentSocket = "/run/nos-agent.sock"
+// smartQuery is the agent's SMART call for one device, the device escaped
+// (pre-v1 #43: two calls pasted it into the query as it came).
+func smartQuery(device string) string {
+	return "/v1/smart?device=" + url.QueryEscape(device)
+}
 
 // listWholeDisks returns the paths of the whole disks (lsblk TYPE=disk), so
 // SATA, NVMe and virtio disks are all found. (The old /dev scan skipped
@@ -75,12 +77,12 @@ var listWholeDisks = func(ctx context.Context) []string {
 func collectSMARTDevices(parent context.Context) []SMARTDevice {
 	devices := []SMARTDevice{}
 	devicePaths := listWholeDisks(parent)
-	agent := agentclient.New(smartAgentSocket)
+	agent := agentclient.New(config.AgentSocket())
 	for _, devPath := range devicePaths {
 		device := SMARTDevice{Device: devPath, Health: "unknown", LastChecked: time.Now()}
 		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 		var smartData map[string]any
-		err := agent.GetJSON(ctx, "/v1/smart?device="+url.QueryEscape(devPath), &smartData)
+		err := agent.GetJSON(ctx, smartQuery(devPath), &smartData)
 		cancel()
 		if err == nil {
 			device.Attributes = smartData
@@ -136,7 +138,7 @@ func handleSmartSummary(cfg config.Config) http.HandlerFunc {
 			}
 		}
 
-		agentSocket := "/run/nos-agent.sock"
+		agentSocket := cfg.AgentSocket()
 		if _, err := os.Stat(agentSocket); err == nil {
 			agent := agentclient.New(agentSocket)
 			for _, devPath := range devicePaths {
@@ -144,7 +146,7 @@ func handleSmartSummary(cfg config.Config) http.HandlerFunc {
 				defer cancel()
 
 				var smartData map[string]any
-				req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("http://unix/v1/smart?device=%s", devPath), nil)
+				req, _ := http.NewRequestWithContext(ctx, "GET", "http://unix"+smartQuery(devPath), nil)
 				if resp, err := agent.HTTP.Do(req); err == nil && resp.StatusCode == 200 {
 					defer resp.Body.Close()
 					_ = json.NewDecoder(resp.Body).Decode(&smartData)
@@ -224,14 +226,14 @@ func handleSmartDevice(cfg config.Config) http.HandlerFunc {
 		}
 
 		// Try to get SMART data from agent
-		agentSocket := "/run/nos-agent.sock"
+		agentSocket := cfg.AgentSocket()
 		if _, err := os.Stat(agentSocket); err == nil {
 			agent := agentclient.New(agentSocket)
 			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 			defer cancel()
 
 			var smartData map[string]any
-			req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("http://unix/v1/smart?device=%s", devicePath), nil)
+			req, _ := http.NewRequestWithContext(ctx, "GET", "http://unix"+smartQuery(devicePath), nil)
 			if resp, err := agent.HTTP.Do(req); err == nil && resp.StatusCode == 200 {
 				defer resp.Body.Close()
 				_ = json.NewDecoder(resp.Body).Decode(&smartData)
