@@ -1,17 +1,17 @@
 import React from 'react';
-import {Text, TextInput} from 'react-native';
-import renderer, {act, ReactTestRenderer} from 'react-test-renderer';
-import {Path} from 'react-native-svg';
+import {PixelRatio, StyleSheet, Text, TextInput} from 'react-native';
+import renderer, {
+  act,
+  ReactTestRenderer,
+  ReactTestRendererJSON,
+} from 'react-test-renderer';
 
 import {ConfirmDialog} from '../src/components/ConfirmDialog';
-import {
-  ConflictsIcon,
-  FolderIcon,
-  OkIcon,
-} from '../src/components/icons';
+import {ConflictsIcon, FolderIcon, OkIcon} from '../src/components/icons';
 import {Meter, StatusMark, Working} from '../src/components/pixel';
 import {icons} from '../src/vendor/nithron-icons';
 import {iconSide} from '../src/theme/pixel';
+import {rectsOf} from '../src/theme/pixelCells';
 import {palettes} from '../src/theme/theme';
 
 function render(element: React.ReactElement): ReactTestRenderer {
@@ -24,25 +24,43 @@ function render(element: React.ReactElement): ReactTestRenderer {
 
 const INK = palettes.light.ink;
 
+/** An icon's box and its cells, from the rendered tree. */
+function iconOf(node: ReactTestRendererJSON): {
+  side: number;
+  cells: Array<Record<string, number | string>>;
+} {
+  const cells = (node.children ?? []) as ReactTestRendererJSON[];
+  return {
+    side: node.props.style.width,
+    cells: cells.map(c => StyleSheet.flatten(c.props.style)),
+  };
+}
+
 afterEach(() => {
   jest.useRealTimers();
 });
 
 describe('icons', () => {
-  it("draws the set's path on its 16 by 16 grid, in one colour", () => {
+  it("draws the set's cells as rectangles on whole device pixels, in one colour", () => {
     const tree = render(<FolderIcon color={INK} />);
-    const path = tree.root.findByType(Path);
-    expect(path.props.d).toBe(icons.folder.path);
-    expect(path.props.fill).toBe(INK);
-    const svg = tree.root.findByProps({viewBox: '0 0 16 16'});
-    expect(svg.props.width).toBe(iconSide(16));
-    expect(svg.props.shapeRendering).toBe('crispEdges');
+    const {side, cells} = iconOf(tree.toJSON() as ReactTestRendererJSON);
+    expect(side).toBe(iconSide(16));
+    expect(cells).toHaveLength(rectsOf(icons.folder.path).length);
+    const devicePixels = (dp: number) => dp * PixelRatio.get();
+    for (const cell of cells) {
+      expect(cell.backgroundColor).toBe(INK);
+      for (const edge of ['left', 'top', 'width', 'height']) {
+        const px = devicePixels(cell[edge] as number);
+        expect(Math.abs(px - Math.round(px))).toBeLessThan(1e-9);
+      }
+    }
   });
 
   it('shows 32 px only when asked', () => {
     const tree = render(<OkIcon color={INK} size={32} />);
-    const svg = tree.root.findByProps({viewBox: '0 0 16 16'});
-    expect(svg.props.width).toBe(iconSide(32));
+    expect(iconOf(tree.toJSON() as ReactTestRendererJSON).side).toBe(
+      iconSide(32),
+    );
   });
 
   it('draws nothing for a meaning without a drawing, so its words stand alone', () => {
@@ -55,8 +73,13 @@ describe('icons', () => {
 describe('StatusMark', () => {
   it('is a mark and a word in the state colour', () => {
     const tree = render(<StatusMark state="failed">Failed</StatusMark>);
-    expect(tree.root.findByType(Path).props.d).toBe(icons.failed.path);
-    expect(tree.root.findByType(Path).props.fill).toBe(palettes.light.failed);
+    const mark = tree.root.findAll(
+      n =>
+        typeof n.type === 'string' &&
+        StyleSheet.flatten(n.props.style)?.backgroundColor ===
+          palettes.light.failed,
+    );
+    expect(mark).toHaveLength(rectsOf(icons.failed.path).length);
     const word = tree.root.findByType(Text);
     expect(word.props.children).toBe('Failed');
   });
@@ -125,10 +148,18 @@ describe('ConfirmDialog', () => {
   }
 
   function buttons(tree: ReactTestRenderer) {
-    return tree.root.findAll(
-      n => n.props.accessibilityRole === 'button' && n.props.accessibilityLabel,
-      {deep: true},
-    ).filter((n, i, all) => all.findIndex(m => m.props.accessibilityLabel === n.props.accessibilityLabel) === i);
+    return tree.root
+      .findAll(
+        n =>
+          n.props.accessibilityRole === 'button' && n.props.accessibilityLabel,
+        {deep: true},
+      )
+      .filter(
+        (n, i, all) =>
+          all.findIndex(
+            m => m.props.accessibilityLabel === n.props.accessibilityLabel,
+          ) === i,
+      );
   }
 
   it('puts Cancel first and names the action in its button', () => {

@@ -173,8 +173,8 @@ const LABEL_COLUMN = 112;
 export const layoutStyles = (p: Palette) => ({
   groupBlock: {marginTop: metrics.space5},
   groupLabel: {
-    ...type.label,
-    color: p.ink2,
+    ...type.groupHeading,
+    color: p.ink,
     paddingHorizontal: metrics.gutter,
     marginBottom: metrics.space2,
   },

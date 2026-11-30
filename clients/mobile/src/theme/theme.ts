@@ -218,6 +218,9 @@ export const type = {
   mono: textStyle('mono', fonts.mono),
   /** Labels and column heads. */
   label: textStyle('label', fonts.mono),
+  /** A group's heading (Camera upload, Device): words above field labels,
+   *  so the sans face at the label size and 560. */
+  groupHeading: textStyle('label', fonts.sansStrong),
   /** A field's label (Size, Modified): words, so the sans face at the label size. */
   fieldLabel: textStyle('label', fonts.sans),
 } satisfies Record<string, TextStyle>;
