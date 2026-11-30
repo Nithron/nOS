@@ -12,10 +12,11 @@ import (
 	"time"
 
 	"github.com/shirou/gopsutil/v3/cpu"
-	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/host"
 	"github.com/shirou/gopsutil/v3/load"
 	"github.com/shirou/gopsutil/v3/mem"
+
+	"nos/backend/nosd/internal/pools"
 )
 
 // DashboardResponse aggregates all dashboard data
@@ -228,30 +229,26 @@ func getSystemSummary(ctx context.Context) SystemSummary {
 	return summary
 }
 
-func getStorageSummary(ctx context.Context) StorageSummary {
-	summary := StorageSummary{
-		PoolsOnline: 1, // Default to 1 for now
-		PoolsTotal:  1,
-	}
+// listPools lists the mounted pools (tests replace it).
+var listPools = pools.ListPools
 
-	// Get disk usage for all mount points
-	partitions, err := disk.Partitions(false)
+// getStorageSummary is the pools' storage: each Btrfs filesystem once
+// (ListPools lists a filesystem mounted at several places once), every
+// listed pool being mounted. No pool, or a listing error, is no storage
+// (pre-v1 #31: one pool online was made up, and every mount, subvolumes
+// included, was added up).
+func getStorageSummary(ctx context.Context) StorageSummary {
+	summary := StorageSummary{}
+	list, err := listPools(ctx)
 	if err != nil {
 		return summary
 	}
-
-	for _, partition := range partitions {
-		// Skip special filesystems
-		if partition.Fstype == "tmpfs" || partition.Fstype == "devtmpfs" {
-			continue
-		}
-
-		if usage, err := disk.Usage(partition.Mountpoint); err == nil {
-			summary.TotalBytes += usage.Total
-			summary.UsedBytes += usage.Used
-		}
+	for _, p := range list {
+		summary.TotalBytes += p.Size
+		summary.UsedBytes += p.Used
 	}
-
+	summary.PoolsOnline = len(list)
+	summary.PoolsTotal = len(list)
 	return summary
 }
 
