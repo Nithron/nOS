@@ -124,13 +124,16 @@ log "ok: installed; the share is served over SMB and NFS, and Caddy serves nOS's
 
 # What nOS put in place, and what must stay.
 report() {
-	in_box 'echo "units active: $(systemctl list-units --state=active --no-legend "nos*" "nithron*" | awk "{print \$1}" | tr "\n" " ")"
+	in_box 'echo "units active: $(systemctl list-units --state=active --no-legend --plain "nos*" "nithron*" | awk "{print \$1}" | tr "\n" " ")"
 echo "samba: $(grep -ls "\[Family\]" /etc/samba/smb.conf.d/* 2>/dev/null | tr "\n" " ")"
 echo "nfs: $(grep -ls /srv/shares/Family /etc/exports.d/* /etc/exports 2>/dev/null | tr "\n" " ")"
 echo "caddy: $(head -n 1 /etc/caddy/Caddyfile 2>/dev/null)"
 echo "etc/nos: $(ls /etc/nos 2>/dev/null | wc -l) files; var/lib/nos: $(ls /var/lib/nos 2>/dev/null | wc -l) entries"
 echo "data: $(cat /srv/shares/Family/data.txt 2>/dev/null)"'
 }
+# The report must see what's there before it can see what's gone.
+INSTALLED="$(report)"
+grep -qE '^units active: .*nosd\.service' <<<"$INSTALLED" || fail "the report doesn't see nosd running: $INSTALLED"
 pkgs="$(in_box "dpkg-query -W -f '\${Package}\n' 'nos*' nithronos 2>/dev/null | tr '\n' ' '")"
 log "removing: $pkgs"
 in_box "DEBIAN_FRONTEND=noninteractive apt-get remove -y $pkgs >/tmp/remove.log 2>&1" || fail "apt-get remove: $(in_box 'tail -n 20 /tmp/remove.log')"
