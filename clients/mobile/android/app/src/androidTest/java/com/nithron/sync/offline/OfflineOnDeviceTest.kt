@@ -151,7 +151,9 @@ class OfflineOnDeviceTest {
         val photo = ByteArray(2048) { (it % 251).toByte() }
         ctx.contentResolver.openOutputStream(uri)!!.use { it.write(photo) }
         try {
-            assertEquals(ListenableWorker.Result.success(), work<CameraUploadWorker>())
+            // The worker keeps why it stopped; show it if it asks to retry.
+            val result = work<CameraUploadWorker>()
+            assertEquals("worker said: ${CameraSettings.load(ctx).message}", ListenableWorker.Result.success(), result)
             val sent = synchronized(puts) { puts.toList() }
             assertTrue("uploads: $sent", sent.any { it.startsWith("Camera/") && it.endsWith("/$name") && Regex("""Camera/\d{4}/\d{2}/""").containsMatchIn(it) })
             assertTrue(photo.contentEquals(files.getValue(sent.first { it.endsWith(name) })))

@@ -1800,6 +1800,21 @@ described above.
 
 ### Found while fixing
 
+132. **Camera upload declared MediaStore's size, which can lag.** The
+     Android camera upload sent a photo with `Content-Length` from
+     MediaStore's `SIZE` column. Right after a photo is written that column
+     can still hold the old value (0), OkHttp then refuses the longer body,
+     and the upload fails until a later run. It made the on-device test
+     `cameraUploadSendsNewPhotosByMonth` fail now and then with `Retry`
+     (CI, #76 and #79, both changes that don't touch the app). Found
+     following those failures. **Fixed** (branch
+     `revision/found-132-camera-size`): the length comes from the file
+     itself (`openFileDescriptor(...).statSize`, MediaStore's `SIZE` only
+     if unknown), for the existence check and the upload. The test's
+     assertion now shows the message the worker keeps, so a retry says
+     why. Before: two CI failures in a day, `expected Success but was
+     Retry`, with no reason shown. After: the app and its device tests
+     compile; the emulator job runs it in CI on every change.
 129. **A rate-limit test failed in some shuffled orders.**
      `TestOTPAndLoginRateLimitIntegration` (limit of 2 setup-code tries)
      used the package's shared rate-limit file, which held other tests'

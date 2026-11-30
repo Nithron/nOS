@@ -78,6 +78,10 @@ fun newMedia(resolver: ContentResolver, seenUpTo: Long): List<MediaItem> {
     return out.sortedBy { it.addedSec }
 }
 
+/** The length of item's file as it is now; MediaStore's SIZE if unknown. */
+fun fileSize(resolver: ContentResolver, item: MediaItem): Long =
+    resolver.openFileDescriptor(item.uri, "r")?.use { it.statSize }?.takeIf { it >= 0 } ?: item.size
+
 /**
  * Uploads what's new; never deletes from the phone. Returns the new settings
  * (seenUpTo moves past each item once it is on the NAS, so a failed run
@@ -87,8 +91,12 @@ fun uploadNewMedia(ctx: Context, api: NosApi, s: CameraSettings): CameraSettings
     var state = s
     for (item in newMedia(ctx.contentResolver, s.seenUpTo)) {
         val path = cameraPath(s.folder, item)
-        if (!api.exists(s.shareId, path, item.size)) {
-            api.put(s.shareId, path, item.size) { sink ->
+        // The file's own length, not MediaStore's SIZE, which can lag behind
+        // a photo just written: the upload declared the stale size and
+        // failed (found 132).
+        val size = fileSize(ctx.contentResolver, item)
+        if (!api.exists(s.shareId, path, size)) {
+            api.put(s.shareId, path, size) { sink ->
                 (ctx.contentResolver.openInputStream(item.uri) ?: throw java.io.IOException("can't read ${item.name}")).source().use { sink.writeAll(it) }
             }
             state = state.copy(uploaded = state.uploaded + 1, lastUploadAt = System.currentTimeMillis())
