@@ -69,13 +69,19 @@ type SendStatus struct {
 }
 
 // NewScheduler creates a new backup scheduler
+// cronParser reads a schedule's expression: the standard five fields, or six
+// with seconds first. The scheduler was built WithSeconds (six fields only)
+// while every expression is five fields: no enabled schedule could be
+// created, and none ever ran.
+var cronParser = cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
+
 func NewScheduler(logger zerolog.Logger, stateFile string, agentClient AgentClient) *Scheduler {
 	return &Scheduler{
 		logger:      logger.With().Str("component", "backup-scheduler").Logger(),
 		stateFile:   stateFile,
 		schedules:   make(map[string]*Schedule),
 		snapshots:   make(map[string][]*Snapshot),
-		cron:        cron.New(cron.WithSeconds()),
+		cron:        cron.New(cron.WithParser(cronParser)),
 		cronEntries: make(map[string]cron.EntryID),
 		agentClient: agentClient,
 		jobManager:  NewJobManager(logger),
@@ -419,7 +425,7 @@ func (s *Scheduler) validateSchedule(schedule *Schedule) error {
 			return fmt.Errorf("cron expression is required")
 		}
 		// Validate cron expression
-		if _, err := cron.ParseStandard(schedule.Frequency.Cron); err != nil {
+		if _, err := cronParser.Parse(schedule.Frequency.Cron); err != nil {
 			return fmt.Errorf("invalid cron expression: %w", err)
 		}
 	case "hourly", "daily", "weekly", "monthly":
@@ -483,7 +489,7 @@ func (s *Scheduler) calculateNextRun(schedule *Schedule) time.Time {
 	}
 
 	// Parse and calculate next run
-	if sched, err := cron.ParseStandard(cronExpr); err == nil {
+	if sched, err := cronParser.Parse(cronExpr); err == nil {
 		return sched.Next(time.Now())
 	}
 

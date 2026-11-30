@@ -1,0 +1,13 @@
+#!/bin/sh
+# Decision D-13: removing nOS leaves no nOS unit running. debhelper stops the
+# units this package ships; the scrub timer's instances (one per pool,
+# nos-btrfs-scrub@<pool>.timer) it can't name, so they are stopped here.
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl stop 'nos-btrfs-scrub@*.timer' 'nos-btrfs-scrub@*.service' 2>/dev/null || true
+fi
+
+#DEBHELPER#
+
+exit 0

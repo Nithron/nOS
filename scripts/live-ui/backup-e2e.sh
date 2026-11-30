@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Backups end to end (pre-v1 #22): a schedule runs on its own and its
+# retention prunes; a snapshot is replicated over SSH (btrfs send/receive)
+# to another Btrfs disk; then the schedule is removed.
+#
+#   scripts/live-ui/backup-e2e.sh <nosd base URL> <container> <user> <password>
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+BASE="${1:?nosd base URL}"
+NAME="${2:?container name}"
+USER_NAME="${3:?user}"
+USER_PASS="${4:?password}"
+SRC=/srv/pool/bk
+DST=/srv/replica
+
+log() { echo "[backup-e2e] $*"; }
+in_box() { docker exec "$NAME" sh -c "$1"; }
+fail() {
+	log "FAIL: $*"
+	in_box 'tail -n 40 /var/log/nosd.log | cut -c1-400' 2>/dev/null || true
+	in_box 'tail -n 20 /var/log/nos-agent.log' 2>/dev/null || true
+	exit 1
+}
+LOOPS=()
+cleanup() {
+	in_box "umount $SRC $DST" >/dev/null 2>&1 || true
+	for d in "${LOOPS[@]}"; do in_box "losetup -d $d" >/dev/null 2>&1 || true; done
+	in_box "rm -f /var/lib/e2e-bk-*.img" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# shellcheck source=session.sh
+. "$ROOT/scripts/live-ui/session.sh" || fail "sign-in"
+
+disk() { # name mountpoint
+	local d
+	d="$(in_box "truncate -s 512M /var/lib/e2e-bk-$1.img && d=\$(losetup -f | cut -d' ' -f1) && { [ -e \$d ] || mknod \$d b 7 \${d#/dev/loop}; } && losetup \$d /var/lib/e2e-bk-$1.img && echo \$d")" || fail "losetup $1"
+	LOOPS+=("$d")
+	in_box "echo $d >> /run/live-ui-loop; mkfs.btrfs -q -f $d && mkdir -p $2 && mount $d $2" || fail "a Btrfs disk at $2"
+}
+disk src "$SRC"
+disk dst "$DST"
+in_box "btrfs subvolume create $SRC/data >/dev/null && echo 'family photos' > $SRC/data/note.txt" || fail "the data subvolume"
+
+log "a schedule every 10 s, keeping 2"
+sched="$(api POST /api/v1/backup/schedules "$(jq -nc --arg s "$SRC/data" '{name:"e2e",enabled:true,subvolumes:[$s],frequency:{type:"cron",cron:"*/10 * * * * *"},retention:{min_keep:2}}')")" ||
+	fail "create the schedule: $(cat "$API_BODY_FILE")"
+sid="$(jq -r .id <<<"$sched")"
+count() { api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq '.snapshots | length'; }
+for _ in $(seq 1 30); do [ "$(count)" -ge 2 ] && break; sleep 2; done
+[ "$(count)" -ge 2 ] || fail "the schedule made $(count) snapshots in 60 s"
+sleep 35 # three or four more runs
+n="$(count)"
+[ "$n" -le 2 ] || fail "retention keeps 2, $n are there: $(api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq -c '[.snapshots[].created_at]')"
+on_disk="$(in_box "ls $SRC/data/.snapshots 2>/dev/null | wc -l")"
+[ "$on_disk" -le 2 ] || fail "retention: $on_disk snapshots on disk"
+api DELETE "/api/v1/backup/schedules/$sid" >/dev/null || fail "delete the schedule"
+log "ok: the schedule ran on its own; retention kept $n"
+
+log "replicating over SSH to $DST"
+in_box "rm -f /tmp/e2e_key /tmp/e2e_key.pub && ssh-keygen -q -t ed25519 -N '' -f /tmp/e2e_key && cat /tmp/e2e_key.pub >> /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys" || fail "the SSH key"
+dest="$(api POST /api/v1/backup/destinations "$(jq -nc --arg p "$DST" '{name:"e2e replica",type:"ssh",enabled:true,host:"127.0.0.1",port:22,user:"root",path:$p}')")" ||
+	fail "create the destination: $(cat "$API_BODY_FILE")"
+did="$(jq -r .id <<<"$dest")"
+key="$(in_box 'cat /tmp/e2e_key')"
+api POST "/api/v1/backup/destinations/$did/key" "$(jq -nc --arg k "$key" '{key:$k}')" >/dev/null || fail "store the key: $(cat "$API_BODY_FILE")"
+code="$(api_status POST "/api/v1/backup/destinations/$did/test")"
+[ "$code" = 200 ] || fail "test the destination: $code $(cat "$API_BODY_FILE")"
+snap="$(api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq -r '.snapshots | max_by(.created_at) | .id')"
+job="$(api POST /api/v1/backup/replicate "$(jq -nc --arg d "$did" --arg s "$snap" '{destination_id:$d, snapshot_id:$s}')")" || fail "replicate: $(cat "$API_BODY_FILE")"
+jid="$(jq -r .id <<<"$job")"
+state=""
+for _ in $(seq 1 60); do
+	state="$(api GET "/api/v1/backup/jobs/$jid" | jq -r .state)"
+	case "$state" in succeeded | completed) break ;; failed | canceled)
+		in_box "cat /run/live-units/nos-backup-$jid.service.log" 2>/dev/null || true
+		fail "replication $state: $(api GET "/api/v1/backup/jobs/$jid" | jq -c '{error, log: [.log_entries[].message]}')" ;;
+	esac
+	sleep 2
+done
+case "$state" in succeeded | completed) ;; *) fail "replication is '$state' after 120 s" ;; esac
+got="$(in_box "find $DST -name note.txt -exec cat {} \; | head -1")"
+[ "$got" = "family photos" ] || fail "the replica doesn't hold the file: '$got' ($(in_box "btrfs subvolume list $DST"))"
+api DELETE "/api/v1/backup/destinations/$did" >/dev/null || true
+log "ok: replicated over SSH; the file is in the replica"
+log "passed"
