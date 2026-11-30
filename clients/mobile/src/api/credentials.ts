@@ -6,6 +6,7 @@
  */
 
 import * as Keychain from 'react-native-keychain';
+import {nativeSync} from '../native/sync';
 
 export interface Credentials {
   serverUrl: string;
@@ -18,7 +19,28 @@ export interface Credentials {
 const SERVICE = 'com.nithron.sync.pairing';
 const ACCOUNT = 'nos-device';
 
+/**
+ * Where the native offline sync is built (Android), it keeps the one copy
+ * of the pairing, so the app and the background jobs never use tokens the
+ * other has already refreshed away. A pairing from before is moved there.
+ */
 export async function loadCredentials(): Promise<Credentials | null> {
+  if (nativeSync) {
+    const saved = asCredentials(await nativeSync.loadCredentials());
+    if (saved) {
+      return saved;
+    }
+    const old = await loadFromKeychain();
+    if (old) {
+      await nativeSync.saveCredentials(old);
+      await Keychain.resetGenericPassword({service: SERVICE});
+    }
+    return old;
+  }
+  return loadFromKeychain();
+}
+
+async function loadFromKeychain(): Promise<Credentials | null> {
   const entry = await Keychain.getGenericPassword({service: SERVICE});
   if (!entry) {
     return null;
@@ -27,6 +49,9 @@ export async function loadCredentials(): Promise<Credentials | null> {
 }
 
 export async function saveCredentials(credentials: Credentials): Promise<void> {
+  if (nativeSync) {
+    return nativeSync.saveCredentials(credentials);
+  }
   const saved = await Keychain.setGenericPassword(
     ACCOUNT,
     JSON.stringify(credentials),
@@ -41,6 +66,10 @@ export async function saveCredentials(credentials: Credentials): Promise<void> {
 }
 
 export async function clearCredentials(): Promise<void> {
+  if (nativeSync) {
+    // The pins, their copies and camera upload go with the pairing.
+    await nativeSync.clearCredentials();
+  }
   await Keychain.resetGenericPassword({service: SERVICE});
 }
 
@@ -52,6 +81,11 @@ export function decodeCredentials(raw: string): Credentials | null {
   } catch {
     return null;
   }
+  return asCredentials(value);
+}
+
+/** The pairing in value, or null when it isn't one. */
+export function asCredentials(value: unknown): Credentials | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
