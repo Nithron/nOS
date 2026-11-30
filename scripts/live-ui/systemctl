@@ -11,6 +11,20 @@ shift || true
 [ "${1:-}" = "--now" ] && { now=1; shift; } || now=0
 unit="${1:-}"
 
+# Transient units from the systemd-run stand-in (nos-backup-*, nos-update):
+# their state as `systemctl show` gives it.
+case "$unit" in *.service) state="/run/live-units/$unit" ;; *) state="/run/live-units/$unit.service" ;; esac
+if [ -f "$state" ]; then
+	case "$op" in
+	show) cat "$state" ;;
+	reset-failed) rm -f "$state" "$state.log" ;;
+	stop | kill) pkill -f "$state.log" 2>/dev/null || true ;;
+	is-active) grep -q '^ActiveState=active$' "$state" && echo active || { echo inactive; exit 3; } ;;
+	*) echo "systemctl $op: not handled for $unit in the live container" >&2; exit 1 ;;
+	esac
+	exit 0
+fi
+
 case "$unit" in
 nos-app@*.service) id="${unit#nos-app@}" id="${id%.service}" ;;
 *)

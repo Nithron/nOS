@@ -822,7 +822,7 @@ Backend + web · high · **in progress**: F-7 (audit log) built (branch `revisio
   path check passes.
 
 ### 22. End-to-end tests for backups, WireGuard, certificates, alerts and app lifecycle
-CI · high · **in progress**: the app lifecycle done (branch `revision/issue-22-e2e`); the rest next
+CI · high · **in progress**: the app lifecycle and backups done (branch `revision/issue-22-e2e`); WireGuard, ACME, alerts, SMB/NFS from a client and uninstall next
 The ISO and live tests cover install, first boot, storage create/scrub,
 shares (agent level), apps install, sync, update and rollback, and every page.
 Missing: backup schedules, retention, replication over SSH and restore;
@@ -838,6 +838,21 @@ pre-upgrade snapshot and the health wait), removes it without its data
 (container, listing and `/srv/apps/whoami` gone), and installs it again.
 Before: the upgrade failed and rolled back, because of 121. After: every
 step passes (`ONLY=apps scripts/live-ui/run.sh`).
+**Part 2, backups (2026-11-30):** a new live pass (`ONLY=backup`).
+- **Schedule and retention:** a schedule on a Btrfs subvolume every 10 s,
+  keeping 2, runs on its own; after several runs 2 snapshots are left, in
+  the list and on disk.
+- **Replication over SSH:** to another Btrfs disk on the same machine,
+  through sshd with a key the test makes and stores through the API. The
+  destination test passes, the job succeeds, and the file is in the
+  received subvolume.
+- **The live image:** now has sshd, and a `systemd-run` stand-in whose unit
+  states mirror systemd's oneshot units (activating, then active (exited)
+  or failed), which `systemctl show` reports.
+- **Bugs found:** 123 (schedules) and 124 (keys). Before: 500 on the
+  schedule, then exit 255 on the send. After: the pass passes, twice in a
+  row. (Restoring from a remote point is F-10's; the local restore is in
+  the storage pass.)
 
 ### 23. Real hardware and Secure Boot
 Release · high · **open**
@@ -1171,6 +1186,21 @@ described above.
 
 ### Found while fixing
 
+124. **An SSH key for a backup destination failed when pasted without its
+     final newline** ("error in libcrypto", "Permission denied (publickey)").
+     A key copied from a terminal or a form usually loses it. Found by the
+     backup pass of 22. **Fixed** there: the key is checked (`-----BEGIN …
+     PRIVATE KEY-----` to `-----END`; a 400 otherwise), given Unix line ends
+     and a final newline. Before: replication exited 255 with that error.
+     After: it replicates; unit test with CRLF and a missing newline.
+123. **No backup schedule could be made, and none ever ran** (`pkg/backup`:
+     the scheduler was built `cron.WithSeconds()`, six fields only, while
+     every schedule becomes five fields. Making an enabled schedule answered
+     500 "failed to schedule job", and one loaded at startup was logged and
+     skipped). Found by the backup pass of 22. **Fixed** there: one parser
+     (seconds optional) for validation, the next run and the scheduler.
+     Before: the new test (every frequency type) fails. After: it passes, and
+     a schedule every 10 s runs live with its retention pruning.
 121. **App status and health never saw a container, so every app upgrade
      rolled back** (`nos-app-helper.sh compose_ps`: it named the Compose
      project after the folder it got, `/srv/apps/<id>/config`, so it asked
