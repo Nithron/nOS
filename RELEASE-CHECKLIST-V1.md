@@ -77,13 +77,19 @@ Made by the release jobs when the release is published:
 - **Signed client builds:** the signed Android APK when its key exists.
   Windows, macOS and iOS follow when their keys do.
 - **Publish to the package repository:** the packages in the APT repository
-  at `https://nos.nithron.com/apt`. A release goes to `stable`, a
-  pre-release to `beta`.
+  at `https://nos.nithron.com/apt`. A release goes to `stable` (and
+  `beta`), a pre-release to `beta`.
+- **Promote to the stable suite:** when a pre-release is promoted to a
+  release (untick "Set as a pre-release"), the packages and docs it
+  attached go to `stable` and `/docs`, unchanged.
 
 - [ ] The release page has the ISO, `SHA256SUMS`, `SHA256SUMS.asc` and the
   SBOMs, and `gpg --verify SHA256SUMS.asc` passes with the archive key.
 - [ ] `apt update` on an installed system sees the new version in its
   channel.
+- [ ] A pre-release stays a pre-release on GitHub after its run, and its
+  packages are in `beta` only. Promoted, the same files are in `stable`
+  (the promote job's log lists them) and `/docs` shows its documentation.
 - [ ] The website's download page points at this release (tell the
   nithron-site maintainers).
 
