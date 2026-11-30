@@ -85,17 +85,7 @@ func (n *Notifier) sendEmail(channel *NotificationChannel, msg NotificationMessa
 		subject = msg.Title
 	}
 
-	body := n.formatEmailBody(msg)
-
-	// Build message
-	var message bytes.Buffer
-	message.WriteString("From: " + config.From + "\r\n")
-	message.WriteString("To: " + strings.Join(config.To, ", ") + "\r\n")
-	message.WriteString("Subject: " + subject + "\r\n")
-	message.WriteString("MIME-Version: 1.0\r\n")
-	message.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
-	message.WriteString("\r\n")
-	message.WriteString(body)
+	message := emailMessage(config.From, config.To, subject, n.formatEmailBody(msg))
 
 	// Connect to SMTP server
 	addr := fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)
@@ -109,16 +99,34 @@ func (n *Notifier) sendEmail(channel *NotificationChannel, msg NotificationMessa
 	var err error
 	if config.UseTLS || config.SMTPPort == 465 {
 		// TLS connection
-		err = n.sendEmailTLS(addr, auth, config.From, config.To, message.Bytes())
+		err = n.sendEmailTLS(addr, auth, config.From, config.To, message)
 	} else if config.UseSTARTTLS || config.SMTPPort == 587 {
 		// STARTTLS
-		err = smtp.SendMail(addr, auth, config.From, config.To, message.Bytes())
+		err = smtp.SendMail(addr, auth, config.From, config.To, message)
 	} else {
 		// Plain SMTP
-		err = smtp.SendMail(addr, nil, config.From, config.To, message.Bytes())
+		err = smtp.SendMail(addr, nil, config.From, config.To, message)
 	}
 
 	return err
+}
+
+// headerValue keeps a header on one line: a line break in a rule name or an
+// address would otherwise start a header of its own.
+var headerValue = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+
+// emailMessage builds an alert mail: its headers, one line each, then the
+// HTML body.
+func emailMessage(from string, to []string, subject, body string) []byte {
+	var message bytes.Buffer
+	message.WriteString("From: " + headerValue.Replace(from) + "\r\n")
+	message.WriteString("To: " + headerValue.Replace(strings.Join(to, ", ")) + "\r\n")
+	message.WriteString("Subject: " + headerValue.Replace(subject) + "\r\n")
+	message.WriteString("MIME-Version: 1.0\r\n")
+	message.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
+	message.WriteString("\r\n")
+	message.WriteString(body)
+	return message.Bytes()
 }
 
 // sendEmailTLS sends email over TLS

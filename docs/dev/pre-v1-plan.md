@@ -1029,6 +1029,67 @@ an owner and a reader. With smbclient (SMB3) against the container's Samba:
 - a user with no access and a wrong password are refused.
 The live image now runs smbd; the `systemctl` stand-in reports its state and
 reloads it as nos-agent asks.
+**Part 4, alert delivery (2026-11-30):** a new live pass (`ONLY=alerts`).
+- **Before:** no test sent an alert anywhere; email and webhook delivery
+  had never been tried against a receiver.
+- **The sink:** `live-sink` (`scripts/live-ui/sink`, in the live image)
+  takes SMTP and HTTP inside the container and writes what arrives to
+  files. For a webhook it also checks the HMAC signature against the
+  channel's secret.
+- **The pass:**
+  - makes an email channel and a signed webhook channel through the API;
+  - checks each channel's test arrives (the mail with its To and Subject,
+    the webhook signed);
+  - adds a rule that is always true (memory use above 0 %, no wait). It
+    fires at the next evaluation and reaches both channels, naming the
+    rule, with an alert event;
+  - checks one evaluation later that it wasn't sent again.
+- **After:** the pass passes on the first run. Found on the way: 125.
+**Part 5, WireGuard (2026-11-30):** a new live pass (`ONLY=wireguard`).
+- **Before:** no test brought a tunnel up; the WireGuard tests were unit
+  tests of the config files.
+- **The pass:**
+  - turns WireGuard on through the API;
+  - adds a device and takes the client config the API hands out;
+  - a peer in its own network namespace, joined to the container by a veth
+    pair, brings that config up with wg-quick, as a phone would import it;
+  - checks a handshake on both sides (`wg` and the API's state) and that
+    nosd's API answers through the tunnel;
+  - removes the device: the peer is gone from `wg0` and can't get through;
+  - turns WireGuard off: `wg0` is gone.
+- **The live image:** wireguard-tools, and the `systemctl` stand-in runs
+  `wg-quick@wg0` as nos-agent asks: up, down, and reload by `wg syncconf`,
+  which keeps the tunnel.
+- **It runs in CI.** On a desktop it would make the host load the
+  wireguard module, so there it runs only when that module is already
+  loaded.
+- **After (CI):** the pass passes. The peer brings up the config the API
+  hands out, completes a handshake (`wg` and the API's state agree), and
+  reaches nosd's API through the tunnel. Once the device is removed, it
+  can't. Getting there in CI took two fixes to the test's own setup: the
+  runner's AppArmor profiles let `wg` and `wg-quick` read configs only in
+  `/etc/wireguard`, so the stand-in's reload and the peer's config moved
+  there.
+**Part 6, HTTPS with an ACME certificate (2026-11-30):** a new live pass
+(`ONLY=acme`).
+- **Before:** nothing ever asked for a certificate. The first run of this
+  pass found 126: Caddy had the domain's certificate from the CA but
+  answered with the LAN site's self-signed one.
+- **The live image:** Debian's Caddy (2.6.2, as nOS ships it) with nOS's
+  Caddyfile and a local certificate for the LAN site. It also has Pebble,
+  Let's Encrypt's test CA (v2.10.2, built by run.sh). The `systemctl`
+  stand-in runs Caddy as nos-agent reloads it.
+- **The pass:**
+  - points Caddy's ACME directory at Pebble, the only change to nOS's
+    Caddyfile;
+  - asks for an HTTP-01 certificate for `nas.live.test` through the HTTPS
+    settings;
+  - checks `https://nas.live.test` is served with Pebble's certificate,
+    while the LAN site by address keeps its own;
+  - checks the API reports the certificate active, with Pebble's root
+    trusted as Let's Encrypt's is;
+  - goes back to self-signed: the domain's certificate goes.
+- **After:** the pass passes, twice in a row.
 
 **Uninstall (D-13).**
 **Before (2026-11-30, from the scripts in the CI-built packages of 1078b04):**
@@ -1472,6 +1533,29 @@ described above.
      Found while writing 24. **Fixed** there: the three steps are removed,
      with the two scripts only they ran. The same ground is covered for
      real by the live passes (SMB, apps) and the ISO install test.
+126. **A public HTTPS domain was always answered with the LAN site's
+     self-signed certificate** (`caddy_site.go`). Caddy got the Let's
+     Encrypt certificate, but nOS's `:443` site loads its own certificate
+     with `tls <cert> <key>`. In Caddy 2.6.2, Debian's and so nOS's, that
+     makes the one TLS connection policy, a catch-all that pins that
+     certificate for every name. Found by the ACME pass of 22. **Fixed**
+     there: the domain's site block has TLS options of its own (`protocols
+     tls1.2 tls1.3`), so Caddy gives it a policy matched on its name, ahead
+     of the catch-all. Before: `caddy adapt` showed only the catch-all
+     policy, and curl got "self-signed certificate" for the domain. After:
+     a policy for the domain comes first, the domain is served with the
+     CA's certificate, and the LAN site keeps its own. Unit test for the
+     block; the live pass checks the certificates.
+125. **An alert mail's headers took the rule name and addresses as typed**
+     (`pkg/alerts`: a line break in a rule name, the subject or an address
+     started a header of its own, a Bcc for instance, or broke the
+     message). Only admins set them, so this is correctness more than
+     exposure. Found reading the mail code for the alerts pass of 22.
+     **Fixed** there: the message is built in one place, and each header
+     value has its line breaks turned into spaces. Before: the new unit test
+     (a subject and a recipient carrying `Bcc:` after a line break) fails to
+     build against the old inline code; after: one line per header. Go's
+     `net/smtp` already refuses line breaks in the envelope.
 124. **An SSH key for a backup destination failed when pasted without its
      final newline** ("error in libcrypto", "Permission denied (publickey)").
      A key copied from a terminal or a form usually loses it. Found by the

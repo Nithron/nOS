@@ -29,10 +29,17 @@ type PublicSiteRequest struct {
 
 func publicSitePath() string { return filepath.Join(caddyAppsDir, "site-public.caddy") }
 
+// publicSiteBlock is the domain's site. Its tls block has options of its
+// own so Caddy gives the domain a connection policy matched on its name:
+// without one, Caddy 2.6 (Debian's) answers every name with the LAN site's
+// certificate, whose tls line makes a catch-all policy that pins it
+// (pre-v1 #126).
 func publicSiteBlock(domain, email string) string {
 	return fmt.Sprintf(`# Managed by nOS (nos-agent): public HTTPS
 %s {
-  tls %s
+  tls %s {
+    protocols tls1.2 tls1.3
+  }
   import nos_site
 }
 `, domain, email)

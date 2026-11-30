@@ -23,8 +23,14 @@ func TestPublicSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	block := h.files[publicSitePath()]
-	if !strings.Contains(block, "nas.example.org {") || !strings.Contains(block, "tls me@example.org") || !strings.Contains(block, "import nos_site") {
+	if !strings.Contains(block, "nas.example.org {") || !strings.Contains(block, "tls me@example.org {") || !strings.Contains(block, "import nos_site") {
 		t.Fatalf("site block:\n%s", block)
+	}
+	// TLS options of its own give the domain a connection policy matched on
+	// its name; without them Caddy 2.6 answers it with the LAN site's
+	// certificate (pre-v1 #126; the live ACME pass checks the certificate).
+	if !strings.Contains(block, "protocols tls1.2 tls1.3") {
+		t.Fatalf("no TLS options of its own:\n%s", block)
 	}
 	if got := strings.Join(h.ran, ";"); !strings.Contains(got, "caddy validate") || !strings.Contains(got, "reload-or-restart caddy") {
 		t.Fatalf("ran: %s", got)
