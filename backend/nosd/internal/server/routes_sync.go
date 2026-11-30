@@ -30,10 +30,8 @@ func (d *routeDeps) registerSync(pr, root chi.Router) {
 		Logger(cfg).Info().Msg("NithronSync API initialized")
 	}
 
-	// Phase 4: Real-time collaboration
-	realtimeHandler := NewRealtimeHandler(*Logger(cfg))
-	pr.Mount("/api/v1/sync/realtime", realtimeHandler.Routes())
-	Logger(cfg).Info().Msg("Real-time collaboration API initialized")
+	// No realtime WebSocket: it took the user from headers the client sent,
+	// accepted any origin, and nothing published to it (pre-v1 #25).
 
 	// No sync encryption API: the one here encrypted nothing (it made a key on
 	// the server and said shares were encrypted), with no admin check. Real

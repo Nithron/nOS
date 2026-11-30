@@ -83,7 +83,6 @@ const ALLOWED_PATH_PREFIXES = [
   '/metrics',
   '/debug/pprof',
   '/events',
-  '/ws',
   '/pools',
   '/disks',
   '/shares',
@@ -230,15 +229,6 @@ export function openSSE(path: string, options?: EventSourceInit): EventSource {
     withCredentials: true,
     ...options 
   });
-}
-
-// WebSocket helper
-export function openWS(path: string): WebSocket {
-  assertValidPath(path);
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const host = window.location.host;
-  const url = `${protocol}//${host}/api${path}`;
-  return new WebSocket(url);
 }
 
 // Extended API client with nested structure for backward compatibility
