@@ -955,7 +955,13 @@ reloads it as nos-agent asks.
 - **It runs in CI.** On a desktop it would make the host load the
   wireguard module, so there it runs only when that module is already
   loaded.
-- **After:** pending: its CI run.
+- **After (CI):** the pass passes. The peer brings up the config the API
+  hands out, completes a handshake (`wg` and the API's state agree), and
+  reaches nosd's API through the tunnel. Once the device is removed, it
+  can't. Getting there in CI took two fixes to the test's own setup: the
+  runner's AppArmor profiles let `wg` and `wg-quick` read configs only in
+  `/etc/wireguard`, so the stand-in's reload and the peer's config moved
+  there.
 **Part 6, HTTPS with an ACME certificate (2026-11-30):** a new live pass
 (`ONLY=acme`).
 - **Before:** nothing ever asked for a certificate. The first run of this
