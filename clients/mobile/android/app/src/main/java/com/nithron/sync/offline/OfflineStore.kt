@@ -47,12 +47,12 @@ class OfflineStore(private val file: File) {
         folders
     }
 
-    /** Unpins a file or a folder (and the files that came from it); returns what was unpinned. */
+    /** Unpins a file, or a folder and every pinned file under it; returns what was unpinned. */
     @Synchronized
     fun unpin(shareId: String, path: String): List<PinnedFile> {
         var gone = listOf<PinnedFile>()
         update { files, folders ->
-            gone = files.filter { it.shareId == shareId && (it.path == path || (it.folder != "" && within(it.folder, path))) }
+            gone = files.filter { it.shareId == shareId && within(it.path, path) }
             files.removeAll(gone.toSet())
             folders.removeAll { it.shareId == shareId && within(it.path, path) }
             folders
@@ -78,7 +78,8 @@ class OfflineStore(private val file: File) {
         file.delete()
     }
 
-    private fun within(child: String, parent: String) = child == parent || child.startsWith("$parent/")
+    /** child is parent or under it ("" is the whole share). */
+    private fun within(child: String, parent: String) = parent == "" || child == parent || child.startsWith("$parent/")
 
     private fun update(fn: (MutableList<PinnedFile>, MutableList<PinnedFolder>) -> MutableList<PinnedFolder>) {
         val (f, d) = read()

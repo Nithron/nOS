@@ -31,6 +31,7 @@ import {
   usePalette,
   useThemedStyles,
 } from '../../theme/theme';
+import {KeepOnPhone} from '../../components/KeepOnPhone';
 
 type FolderNavigationProp = NativeStackNavigationProp<
   FilesStackParamList,
@@ -128,7 +129,8 @@ export function FolderScreen(): React.JSX.Element {
     );
   };
 
-  const fact = loading || error ? undefined : countOf(files.length, 'item', 'items');
+  const fact =
+    loading || error ? undefined : countOf(files.length, 'item', 'items');
 
   return (
     <View style={styles.screen}>
@@ -140,6 +142,7 @@ export function FolderScreen(): React.JSX.Element {
       <Toolbar fact={fact}>
         <RefreshButton refreshing={refreshing} onPress={refresh} />
       </Toolbar>
+      <KeepOnPhone shareId={shareId} path={path} isDir />
       {error && files.length > 0 ? (
         <View style={[styles.inset, styles.banner]}>
           <StatusMark state="failed">

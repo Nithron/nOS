@@ -137,6 +137,16 @@ class OfflineSyncTest {
     }
 
     @Test
+    fun `a whole share can be pinned and unpinned`() {
+        nos.files["a.txt"] = "a"
+        nos.files["d/b.txt"] = "b"
+        store.pinFolder("s", "")
+        assertEquals(2, sync.run().downloaded)
+        assertEquals(2, store.unpin("s", "").size)
+        assertTrue(store.files().isEmpty() && store.folders().isEmpty())
+    }
+
+    @Test
     fun `a copy missing here is downloaded again, not taken for a delete`() {
         nos.files["doc.txt"] = "v1"
         store.pinFile("s", "doc.txt")

@@ -1,6 +1,7 @@
 /**
  * Shares Screen
- * The shares this device may read that have sync turned on, as a ruled list.
+ * The shares this device may read that have sync turned on, as a ruled list;
+ * and, behind the two-way switch, the files kept on this phone.
  */
 
 import React, {useEffect, useState} from 'react';
@@ -12,6 +13,10 @@ import {useSyncStore} from '../../stores/syncStore';
 import {SyncShare} from '../../api/types';
 import {FilesStackParamList} from '../../navigation/RootNavigator';
 import {EmptyState, Row} from '../../components/layout';
+import {PhoneIcon} from '../../components/icons';
+import {TwoWay} from '../../components/TwoWay';
+import {offlineAvailable} from '../../native/sync';
+import {OnThisPhone} from './OnThisPhone';
 import {StatusMark, Working} from '../../components/pixel';
 import {RefreshButton, Toolbar, useRefresh} from '../../components/Refresh';
 import {countOf, formatBytes} from '../../utils/format';
@@ -22,7 +27,32 @@ type SharesNavigationProp = NativeStackNavigationProp<
   'Shares'
 >;
 
+type View_ = 'all' | 'phone';
+
+const wholeScreen = {flex: 1};
+
 export function SharesScreen(): React.JSX.Element {
+  const [view, setView] = useState<View_>('all');
+  const offline = offlineAvailable();
+  const chooser = offline ? (
+    <TwoWay<View_>
+      options={[
+        {value: 'all', label: 'All files'},
+        {value: 'phone', label: 'On this phone', icon: PhoneIcon},
+      ]}
+      value={view}
+      onChange={setView}
+    />
+  ) : null;
+  return (
+    <View style={wholeScreen}>
+      {chooser}
+      {view === 'phone' ? <OnThisPhone /> : <AllShares />}
+    </View>
+  );
+}
+
+function AllShares(): React.JSX.Element {
   const styles = useThemedStyles(sharesStyles);
   const navigation = useNavigation<SharesNavigationProp>();
   const {shares, sharesError, refreshShares} = useSyncStore();
@@ -85,7 +115,11 @@ export function SharesScreen(): React.JSX.Element {
   return (
     <View style={styles.screen}>
       <Toolbar
-        fact={loaded && shares.length > 0 ? countOf(shares.length, 'share', 'shares') : undefined}>
+        fact={
+          loaded && shares.length > 0
+            ? countOf(shares.length, 'share', 'shares')
+            : undefined
+        }>
         <RefreshButton refreshing={refreshing} onPress={refresh} />
       </Toolbar>
       {sharesError && shares.length > 0 ? (

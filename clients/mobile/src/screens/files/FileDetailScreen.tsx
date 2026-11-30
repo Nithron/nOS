@@ -16,6 +16,7 @@ import {Button} from '../../components/Button';
 import {ConfirmDialog} from '../../components/ConfirmDialog';
 import {DeleteIcon} from '../../components/icons';
 import {Group, InfoRow} from '../../components/layout';
+import {KeepOnPhone} from '../../components/KeepOnPhone';
 import {StatusMark, Working} from '../../components/pixel';
 import {showToast} from '../../components/Toast';
 import {formatDateTime} from '../../utils/datetime';
@@ -119,6 +120,8 @@ export function FileDetailScreen(): React.JSX.Element {
           />
         ) : null}
       </Group>
+
+      <KeepOnPhone shareId={shareId} path={path} isDir={false} />
 
       <View style={styles.actions}>
         <Button
