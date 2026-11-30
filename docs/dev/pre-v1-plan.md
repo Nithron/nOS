@@ -456,11 +456,26 @@ recovery flag, or a file only root can create through the console), the code
 file readable only by root and the console's getty path; tests.
 
 ### 10. Non-admins can read app secrets
-Backend · high · reported · **open**
+Backend · high · reported · **fixed** (branch `revision/issue-10-app-secrets`)
 `GET /api/v1/apps/installed` and `/apps/{id}` return install params as given,
 including `NEXTCLOUD_ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD`;
 `/apps/{id}/logs` is open to non-admins. **Fix:** params marked secret in the
 app schema are never returned (shown as set/not set); logs admin-only.
+**Before (2026-11-30):** confirmed in `apps_handler.go` and `routes_apps.go`:
+`GET /api/v1/apps/installed` and `/apps/{id}` returned the stored install
+params as given (Nextcloud's admin, Postgres and Redis passwords), to every
+signed-in user, and the Apps page printed them; `/apps/{id}/logs` had no
+admin check.
+**Fix:** the API leaves out every secret param, for administrators too (the
+upgrade merges the stored params on the server and never needs them back):
+those the app's schema marks `"format": "password"` or `writeOnly`, and any
+named like a password, secret, token or key; it lists the names of the
+secrets that are set in `secret_params`, and the Apps page shows "Set but not
+shown: …". App logs are for administrators only.
+**After:** `TestWithoutSecrets` (three kinds of secret left out, ordinary
+params kept, the set ones named, the stored params unchanged, an app without
+secrets unchanged); `TestAppLogsAreForAdministrators` (a user gets 403); all
+nosd tests; lint clean; web type check and UI check clean.
 
 ### 11. Schedules API served by an in-memory mock
 Backend · high · reported · **fixed** (branch `revision/issue-7-agent-fs-write`)

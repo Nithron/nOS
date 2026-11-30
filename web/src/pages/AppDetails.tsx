@@ -494,6 +494,11 @@ export function AppDetails() {
               <div className="border border-hairline p-4 font-mono text-sm">
                 <pre>{JSON.stringify(app.params, null, 2)}</pre>
               </div>
+              {app.secret_params && app.secret_params.length > 0 && (
+                <p className="mt-2 text-sm text-ink-2">
+                  Set but not shown: <span className="font-mono">{app.secret_params.join(', ')}</span>
+                </p>
+              )}
             </div>
             
             {/* Port Mappings */}

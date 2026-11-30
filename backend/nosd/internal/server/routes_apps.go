@@ -28,7 +28,8 @@ func (d *routeDeps) registerApps(pr chi.Router) {
 
 		// Individual app operations
 		pr.Get("/api/v1/apps/{id}", handleGetApp(appsManager))
-		pr.Get("/api/v1/apps/{id}/logs", handleGetAppLogs(appsManager))
+		// Container logs can hold anything an app prints: administrators only.
+		pr.With(adminRequired).Get("/api/v1/apps/{id}/logs", handleGetAppLogs(appsManager))
 		pr.Get("/api/v1/apps/{id}/events", handleGetAppEvents(appsManager))
 
 		// App lifecycle operations (admin only)

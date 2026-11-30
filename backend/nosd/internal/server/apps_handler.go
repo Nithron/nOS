@@ -30,13 +30,12 @@ func handleGetCatalog(appManager *apps.Manager) http.HandlerFunc {
 // handleGetInstalledApps returns all installed apps
 func handleGetInstalledApps(appManager *apps.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		apps := appManager.GetInstalledApps()
-
-		response := map[string]interface{}{
-			"items": apps,
+		installed := appManager.GetInstalledApps()
+		items := make([]appView, 0, len(installed))
+		for _, a := range installed {
+			items = append(items, viewOfApp(appManager, a))
 		}
-
-		writeJSON(w, response)
+		writeJSON(w, map[string]interface{}{"items": items})
 	}
 }
 
@@ -55,8 +54,20 @@ func handleGetApp(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, app)
+		writeJSON(w, viewOfApp(appManager, *app))
 	}
+}
+
+// appView is an installed app as the API shows it: no secret install params
+// (passwords, keys, tokens), only the names of those that are set.
+type appView struct {
+	pkgapps.InstalledApp
+	SecretParams []string `json:"secret_params,omitempty"`
+}
+
+func viewOfApp(m *apps.Manager, a pkgapps.InstalledApp) appView {
+	shown, set := m.WithoutSecrets(a)
+	return appView{InstalledApp: shown, SecretParams: set}
 }
 
 // handleInstallApp installs a new app
