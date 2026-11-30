@@ -1614,9 +1614,44 @@ described above.
     leaves it stopped and nosd can't roll back. Use `dh_installsystemd
     --no-stop-on-upgrade`/restart after upgrade; the update test also upgrades
     nos-agent (repack both). Reported, medium.
+    **Fixed** (branch `revision/issue-50-agent-upgrade`).
+    - **Before:** confirmed from the packages CI built (main, run
+      46483028935): nos-agent's prerm ran `systemctl stop nos-agent` for
+      every argument, upgrade included, and its postinst has no
+      `#DEBHELPER#` and handled only `configure`. After a failed unpack dpkg
+      runs the old postinst with `abort-upgrade`, which did nothing: the
+      agent stayed stopped. nosd's prerm stopped nosd on every upgrade too
+      (its debhelper snippet does start it again on `abort-upgrade`). A
+      new stand-in test of the scripts failed four checks. The upgrade test
+      updated nosd and nos-apps-runtime only.
+    - **Fix:** both prerms stop their units only on `remove` (the debhelper
+      snippets do the same). An update runs as its own unit (`nos-update`),
+      so nothing needs them stopped; `configure` restarts them on the new
+      binary, and nosd already keeps polling while the agent restarts. The
+      agent's postinst starts it again on `abort-upgrade`, `abort-remove`
+      and `abort-deconfigure`. The upgrade test repacks nos-agent too,
+      checks it is offered, updated (three packages kept), and offered
+      again after the rollback.
+    - **After:** `tests/packaging/agent-nosd-scripts-test.sh` (stand-in
+      systemctl, in CI): an update stops neither, removing stops both, a
+      failed unpack or removal starts the agent; all seven pass. The ISO
+      jobs run the extended upgrade test.
 51. **Update check** simulates `upgrade`, apply uses `--with-new-pkgs`: a
     package that gains a dependency is never offered. Simulate with the same
     options. Reported, medium.
+    **Fixed** (branch `revision/issue-51-update-check`).
+    - **Before:** confirmed with apt itself, in a Debian 13 container
+      (no network, no systemd): `demo` 1.0 installed, a local repository
+      with `demo` 2.0 that depends on a new `demodep`. `apt-get -s upgrade`
+      said "kept back: demo" and listed nothing, so the check offered
+      nothing; `apt-get -s --with-new-pkgs upgrade`, what an update runs,
+      installs `demodep` and upgrades `demo`.
+    - **Fix:** one list of options, `upgradeArgs` (`--with-new-pkgs
+      upgrade`), used by the update and, after `-s`, by the check.
+    - **After:** a test that the check simulates exactly the update's
+      options; a parse test of that output: the new dependency (an `Inst`
+      without a current version) is not offered, the upgrade is. Agent
+      tests pass.
 52. **Pool import** sends `btrfs subvolume create`, not allowed by the agent;
     errors discarded; fstab written before the mount succeeds. Reported, medium.
     **Fixed** with 7 part 2. Before: confirmed in `pools_import.go` (mkdir,

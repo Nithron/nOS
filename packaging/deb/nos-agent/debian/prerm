@@ -1,10 +1,14 @@
 #!/bin/sh
 set -e
 
-systemctl stop nos-agent.service || true
-# Decision D-13: once nOS is removed no nOS unit runs. nos-firewall is a
-# oneshot that stays active after it ran.
+# Only removing stops nos-agent and the firewall unit (decision D-13: once
+# nOS is removed no nOS unit runs; nos-firewall is a oneshot that stays
+# active after it ran). An update leaves the agent running: the update runs
+# as its own unit, and configure restarts the agent on the new binary. It
+# used to be stopped here, and a failed unpack left it stopped, so nosd
+# could not roll the update back (pre-v1 #50).
 if [ "$1" = remove ]; then
+    systemctl stop nos-agent.service || true
     systemctl stop nos-firewall.service 2>/dev/null || true
 fi
 
