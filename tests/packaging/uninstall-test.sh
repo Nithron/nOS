@@ -64,6 +64,14 @@ RUN systemctl mask getty.target getty@.service serial-getty@.service console-get
       systemd-udev-settle.service systemd-sysctl.service systemd-modules-load.service systemd-binfmt.service \
       proc-sys-fs-binfmt_misc.automount systemd-logind.service systemd-timesyncd.service \
       nfs-server.service nfs-kernel-server.service docker.service docker.socket
+# The units' sandboxing (PrivateTmp, ProtectSystem and the like) needs
+# CAP_SYS_ADMIN to set up their mount namespaces, which an unprivileged
+# container doesn't have ("Failed to keep CAP_SYS_ADMIN"). This test is about
+# the packages' scripts; the sandboxing is proven by the ISO install test on
+# a real machine. So here, and only here, nOS's units go without it.
+RUN for u in nosd nos-agent; do mkdir -p /etc/systemd/system/$u.service.d \
+ && printf '[Service]\nPrivateTmp=no\nPrivateDevices=no\nProtectSystem=no\nProtectHome=no\nProtectKernelTunables=no\nProtectKernelLogs=no\nProtectKernelModules=no\nProtectControlGroups=no\nRestrictNamespaces=no\nReadWritePaths=\n' \
+    >/etc/systemd/system/$u.service.d/uninstall-test.conf; done
 # systemd learns it is in a container from $container (Podman sets it too).
 ENV container=podman
 STOPSIGNAL SIGRTMIN+3

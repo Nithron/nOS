@@ -881,7 +881,12 @@ SMB and NFS access from a client on the installed system; uninstall.
   allocate manager object: Read-only file system"). The test now uses
   Podman as root with `--systemd=always`, which gives an unprivileged
   container its own writable cgroup. It is still unprivileged, with the
-  host-reaching units masked and checked first.
+  host-reaching units masked and checked first. Its second run showed that
+  nosd's and nos-agent's sandboxing (PrivateTmp, ProtectSystem and the
+  like) needs CAP_SYS_ADMIN for its mount namespaces, which the container
+  doesn't have. The test image turns those settings off for these two units
+  only; the sandboxing itself is proven by the ISO install test on a real
+  machine.
 
 **After:** pending: the CI run of the uninstall test.
 
