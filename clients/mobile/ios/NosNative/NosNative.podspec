@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.source       = { :path => "." }
   # Sources/NosOffline is also a Swift package (Package.swift), tested on its own.
   s.source_files = "Sources/NosOffline/**/*.swift", "ios/**/*.{swift,h,m,mm}"
-  s.public_header_files = "ios/NosHTTPRequestHandler.h"
+  s.public_header_files = "ios/NosHTTPRequestHandler.h", "ios/NosNativeSetup.h"
   # The Nithron faces (UIAppFonts in Info.plist), copied into the app bundle.
   s.resources    = "../../assets/fonts/*.{otf,ttf}"
   s.swift_version = "5.9"

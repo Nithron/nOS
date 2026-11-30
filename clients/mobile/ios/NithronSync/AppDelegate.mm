@@ -5,7 +5,7 @@
 #import <React/RCTFileRequestHandler.h>
 #import <React/RCTNetworking.h>
 #import <NosNative/NosHTTPRequestHandler.h>
-#import <NosNative/NosNative-Swift.h>
+#import <NosNative/NosNativeSetup.h>
 
 @implementation AppDelegate
 
@@ -16,7 +16,7 @@
   // They will be passed down to the ViewController used by React Native.
   self.initialProps = @{};
   // Files kept on the phone and camera upload, in the background.
-  [NosOfflineHost registerBackgroundTask];
+  [NosNativeSetup registerBackgroundTask];
 
   return [super application:application didFinishLaunchingWithOptions:launchOptions];
 }
