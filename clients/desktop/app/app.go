@@ -116,7 +116,8 @@ func (a *App) initEngine() error {
 	// Start engine
 	if a.cfg.SyncEnabled {
 		go func() {
-			if err := eng.Start(); err != nil {
+			// Tries again while the server is out of reach (pre-v1 #74).
+			if err := eng.StartRetrying(); err != nil {
 				a.logger.Error().Err(err).Msg("Failed to start sync engine")
 			}
 		}()

@@ -2088,6 +2088,18 @@ described above.
       and skips elsewhere. sync-core tests pass with `-race`, lint clean.
 74. **Engine start failure is terminal** (offline at login: daemon exits, desktop
     never syncs). Retry with backoff. Reported, high.
+    **Fixed** (branch `revision/issue-74-start-retry`).
+    - **Before:** confirmed: `Start` failed on the first health check or
+      share list it couldn't get; the daemon then called `log.Fatal`, and
+      the desktop app logged the error and never tried again.
+    - **Fix:** `StartRetrying` tries again after 5 s, 10 s, 30 s, 1 min,
+      2 min, then every 5 min, until the engine starts or is stopped; an
+      unpaired client (`ErrNotConfigured`) is not retried. The daemon and
+      the desktop app use it; the daemon exits only when unpaired.
+    - **After:** a test with a server that fails three times: the engine
+      starts on the fourth; an unpaired one returns at once and a stop ends
+      the retrying. sync-core tests pass with `-race`, lint clean; the
+      desktop app builds and lints.
 75. **Delta download**: "every remote block exists locally" treated as
     identical; result never checked against the server hash; `DownloadRange`
     accepts a 200 full body as a block. Verify the hash; require 206.

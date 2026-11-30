@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -169,9 +170,13 @@ func main() {
 		Str("folder", cfg.SyncFolder).
 		Msg("Starting NithronSync daemon")
 
-	if err := eng.Start(); err != nil {
-		log.Fatal().Err(err).Msg("Failed to start sync engine")
-	}
+	// Offline at login, or the NAS asleep: keep trying (pre-v1 #74: the
+	// daemon exited). Only an unpaired client is final.
+	go func() {
+		if err := eng.StartRetrying(); errors.Is(err, engine.ErrNotConfigured) {
+			log.Fatal().Err(err).Msg("Failed to start sync engine")
+		}
+	}()
 
 	// Wait for shutdown signal
 	ctx, cancel := context.WithCancel(context.Background())
