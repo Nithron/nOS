@@ -44,16 +44,26 @@ describe('parsePairingLink', () => {
 
   it('leaves out refresh, key and name when the link has none', () => {
     const p = parsePairingLink(
-      '  nos://sync?server=http://10.0.0.5&token=nos_dt_x  ',
+      '  nos://sync?server=https://10.0.0.5&token=nos_dt_x  ',
     );
 
     expect(p).toEqual({
-      serverUrl: 'http://10.0.0.5',
+      serverUrl: 'https://10.0.0.5',
       deviceToken: 'nos_dt_x',
       refreshToken: null,
       serverKey: null,
       deviceName: null,
     });
+  });
+
+  it('refuses an unencrypted server address on the network', () => {
+    expect(() =>
+      parsePairingLink('nos://sync?server=http://192.168.1.10&token=nos_dt_x'),
+    ).toThrow(/https:/);
+    expect(
+      parsePairingLink('nos://sync?server=http://127.0.0.1:9000&token=nos_dt_x')
+        .serverUrl,
+    ).toBe('http://127.0.0.1:9000');
   });
 
   it('takes a key with colons and spaces', () => {

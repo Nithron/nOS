@@ -2140,6 +2140,27 @@ described above.
       clean.
 77. **Pairing accepts `http://`** (desktop and mobile): tokens in clear text.
     HTTPS only (or an explicit, warned opt-in for a LAN address). Reported, medium.
+    **Fixed** (branch `revision/issue-77-https-pairing`).
+    - **Before:** confirmed: the shared pairing parser and the mobile one
+      took `http://` as well as `https://`; the daemon's `--server` and the
+      CLI's `config set server` took anything. nOS serves pairing links
+      over https (Caddy), so an http:// one only comes from a mistake or
+      an attack, and the device and refresh tokens then cross the network
+      in clear text.
+    - **Fix:** `CheckServerURL`: https:// with a host, and http:// only to
+      this computer (loopback: nothing crosses a network; CI's sync test
+      pairs with nosd on 127.0.0.1). Used by the pairing link, `--server`,
+      `config set server`, and the engine's start, where an insecure saved
+      address counts as not configured (not retried; pair again). The
+      mobile parser has the same rule. No opt-in for an http:// LAN
+      address: it would need a warned choice in the apps, and nOS always
+      has https.
+    - **After:** tests: https and loopback http are taken; http to a LAN
+      address or a name, a lookalike `127.0.0.1.evil.io`, other schemes
+      and empty addresses are refused, with a message naming https://;
+      mobile: an http:// LAN link is refused, a loopback one taken (28
+      pairing tests). sync-core tests pass with `-race`, lint clean; the
+      desktop app builds; mobile type-checks.
 78. **Tokens in plain JSON, written non-atomically** (`config.go`); a crash after
     refresh loses the rotated token; desktop silently falls back to defaults;
     tokens on command lines; log file 0644. OS keychain on desktop; atomic

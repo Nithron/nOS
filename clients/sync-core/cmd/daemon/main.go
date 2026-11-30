@@ -109,6 +109,9 @@ func main() {
 				log.Fatal().Err(err).Msg("--server-key")
 			}
 		}
+		if err := api.CheckServerURL(*serverURL); err != nil {
+			log.Fatal().Err(err).Msg("--server")
+		}
 		if err := cfg.Update(func(c *config.Config) {
 			c.ServerKeySHA256 = pin
 			c.ServerURL = *serverURL

@@ -168,6 +168,11 @@ func (e *Engine) Start() error {
 	if !e.cfg.IsConfigured() {
 		return ErrNotConfigured
 	}
+	// A configuration saved with an http:// address to another computer
+	// isn't used (pre-v1 #77).
+	if err := api.CheckServerURL(e.cfg.GetServerURL()); err != nil {
+		return fmt.Errorf("%w: pair again (%v)", ErrNotConfigured, err)
+	}
 
 	// Check server connectivity
 	if err := e.apiClient.HealthCheck(e.ctx); err != nil {
