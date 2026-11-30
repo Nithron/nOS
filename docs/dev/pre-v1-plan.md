@@ -1501,6 +1501,20 @@ described above.
     and agent tests; the route walk no longer lists the route.
 42. **Last-admin check race** (`users_handler.go:280`). Check and change under
     one lock in the store. Reported, low.
+    **Fixed** (branch `revision/issue-42-last-admin`).
+    - **Before:** confirmed. Changing roles counted the admins (`List`),
+      then saved the whole user read before (`UpsertUser`). A test that
+      demotes two admins at the same moment through the API, 20 rounds,
+      left no administrator in round 0 to 4 of every run. The stale save
+      could also undo a change made to that user meanwhile. (Deleting was
+      already checked in the store.)
+    - **Fix:** `store.SetRoles(id, roles)` counts and changes in one update
+      under the store's lock (in-process and file lock), changing only the
+      roles; the handler maps not found to 404 and the last admin to 409.
+    - **After:** the API test keeps an administrator in all 20 rounds, three
+      runs, with `-race`; store tests: the last admin keeps the role,
+      concurrent demotions leave one, a password change made meanwhile is
+      kept. Every nosd test passes.
 43. **SMART proxy query not escaped; agent socket path hard-coded** in three
     places instead of `cfg.AgentSocket()`. Reported, low.
 44. **SIGHUP reload races** with shutdown reading `cfg`. Reported, low.
