@@ -65,6 +65,17 @@ wait_progress() {
 
 make_share before-update || fail "share before the update"
 
+# The maintenance schedules are put in force by nos-agent on the real system
+# (systemd-analyze, the timer drop-ins, daemon-reload, the timers
+# restarted); any step failing answers 502.
+log "changing the maintenance schedules"
+status="$(api_status POST /api/v1/schedules '{"smartScan":"Sun 04:00","btrfsScrub":"*-*-01..07 05:00"}')"
+[ "$status" = 200 ] || fail "schedules answered $status: $(cat "$API_BODY_FILE")"
+[ "$(api GET /api/v1/schedules | jq -r .smartScan)" = "Sun 04:00" ] || fail "the schedule wasn't saved"
+status="$(api_status POST /api/v1/schedules '{"smartScan":"not a calendar","btrfsScrub":"weekly"}')"
+case "$status" in 400 | 502) ;; *) fail "an invalid calendar answered $status" ;; esac
+log "ok: schedules applied"
+
 # app_state: the whoami app's status ("running", "stopped", ...).
 app_state() { api GET /api/v1/apps/whoami 2>/dev/null | jq -r '.status // empty' || true; }
 # wait_app_running <when>: the app runs (it may take a moment after nosd
