@@ -6,17 +6,20 @@
  *
  * A pixel icon is one colour, drawn on 16 by 16 cells and shown at 16 or
  * 32 only, each cell on whole device pixels (theme/pixel.ts), with nothing
- * smoothed. Nothing spins. A meaning the set has no drawing for yet shows
+ * smoothed: its cells are drawn as rectangles (theme/pixelCells.ts), as an
+ * SVG renderer would leave a grey fringe on every edge. Nothing spins. A meaning the set has no drawing for yet shows
  * nothing, so its words stand alone.
  */
 import React from 'react';
-import Svg, {Path} from 'react-native-svg';
+import {StyleSheet, View} from 'react-native';
 
 import {
+  GRID,
   icons as pixel,
   type IconName as PixelName,
 } from '../vendor/nithron-icons';
 import {iconSide, type IconSize} from '../theme/pixel';
+import {rectsOf} from '../theme/pixelCells';
 
 export interface IconProps {
   /** 16 (default) or 32. */
@@ -32,30 +35,45 @@ export type IconComponent = ((props: IconProps) => React.JSX.Element | null) & {
   drawn: boolean;
 };
 
-/** Passed through for renderers that read it; the cells keep it sharp. */
-const CRISP = {shapeRendering: 'crispEdges'} as Record<string, string>;
-
 function pixelIcon(name: PixelName, displayName: string): IconComponent {
+  const rects = rectsOf(pixel[name].path);
   function PixelIcon({size = 16, color, accessibilityLabel}: IconProps) {
     const side = iconSide(size);
+    // A whole number of device pixels per cell (iconSide), so every
+    // rectangle's edges fall on the screen's pixels.
+    const cell = side / GRID;
     return (
-      <Svg
-        width={side}
-        height={side}
-        viewBox="0 0 16 16"
+      <View
+        style={{width: side, height: side}}
         accessible={Boolean(accessibilityLabel)}
+        accessibilityRole={accessibilityLabel ? 'image' : undefined}
         accessibilityLabel={accessibilityLabel}
         importantForAccessibility={
           accessibilityLabel ? 'yes' : 'no-hide-descendants'
-        }
-        {...CRISP}>
-        <Path d={pixel[name].path} fill={color} />
-      </Svg>
+        }>
+        {rects.map(r => (
+          <View
+            key={`${r.x},${r.y}`}
+            style={[
+              cellStyles.cell,
+              {
+                left: r.x * cell,
+                top: r.y * cell,
+                width: r.w * cell,
+                height: r.h * cell,
+                backgroundColor: color,
+              },
+            ]}
+          />
+        ))}
+      </View>
     );
   }
   PixelIcon.displayName = displayName;
   return Object.assign(PixelIcon, {drawn: true});
 }
+
+const cellStyles = StyleSheet.create({cell: {position: 'absolute'}});
 
 /** A meaning the set has no drawing for yet: nothing, its words stand alone. */
 function wordsOnly(displayName: string): IconComponent {

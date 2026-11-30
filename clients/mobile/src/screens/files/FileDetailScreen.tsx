@@ -105,7 +105,8 @@ export function FileDetailScreen(): React.JSX.Element {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.kind}>{fileKind(name)}</Text>
 
-      <Group label="File">
+      {/* No heading: the screen is one file, and its title says which. */}
+      <Group>
         <InfoRow label="Size" value={formatBytes(file.size)} />
         <InfoRow label="Modified" value={formatDateTime(file.mtime)} />
         <InfoRow label="Location" value={file.path} />

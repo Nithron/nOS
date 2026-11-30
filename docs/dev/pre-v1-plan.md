@@ -821,6 +821,19 @@ the screens now follow its answers:
   Camera upload's switch is "Upload new photos and videos"; the share is a
   choice list with the `check` icon; "1 photo or video". "Delete from the
   NAS" is last, below the hairline, a line button, confirmed first.
+- **Icons on whole pixels:** the site's two-colour check of the first
+  rework failed: every icon edge had a one-pixel grey fringe (17 to 21
+  colours in an icon's box). react-native-svg always smooths its shapes
+  and ignores `crispEdges`. Icons are now drawn as their cells: each
+  outline of the shared set is filled into whole cells by SVG's own
+  nonzero rule (`theme/pixelCells.ts`, checked against every icon's area),
+  and the cells are laid out as rectangles on whole device pixels.
+  `react-native-svg` is gone. In the second captures every icon box holds
+  exactly two colours, in both themes (back, chevron, delete, check,
+  refresh, sync, the conflict mark).
+- **Headings:** a group heading (Camera upload, Device) is sans at the
+  label size and 560, in ink, above the field labels in ink-2. The file
+  screen has no "File" heading; its title says which file.
 - **Found while capturing:** a conflict was marked, then cleared by the
   next sync pass before anyone saw it. A conflict now stays marked until
   the file changes again (JVM test: a pass with nothing new keeps it, a
