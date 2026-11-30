@@ -1530,6 +1530,24 @@ described above.
       kept. Every nosd test passes.
 43. **SMART proxy query not escaped; agent socket path hard-coded** in three
     places instead of `cfg.AgentSocket()`. Reported, low.
+    **Fixed** (branch `revision/issue-43-smart-socket`).
+    - **Before:** confirmed, and wider: seven places in five files
+      (`smart_handler.go` three, `pools_detail.go`, `pools_device.go`,
+      `pools_plan_create.go`, `routes_observability.go`) named
+      `/run/nos-agent.sock` and ignored `NOS_AGENT_SOCKET`. Two SMART calls
+      pasted the device into the agent's query (`fmt.Sprintf(...%s)`), and
+      the pool usage call pasted the mount. The device handler refuses
+      names with a slash or not under `/dev`, so this was not reachable
+      with junk, but nothing escaped it.
+    - **Fix:** `config.AgentSocket()` is the one place that names the path
+      (the `Config` method calls it); every caller uses it or
+      `cfg.AgentSocket()`. `smartQuery(device)` builds the SMART call with
+      the device escaped, used by all four SMART calls; the usage call
+      escapes the mount.
+    - **After:** a guard test walks nosd's sources and fails if any file
+      outside `internal/config` names the socket (on the old code it lists
+      the five files); a test that `smartQuery` escapes `&` and `=`. Every
+      nosd test passes.
 44. **SIGHUP reload races** with shutdown reading `cfg`. Reported, low.
 45. **Telemetry consent** runs `systemctl enable` as `nos` and ignores the
     error. Through the agent. Reported, low.

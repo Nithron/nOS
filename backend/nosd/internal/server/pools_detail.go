@@ -3,9 +3,11 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 
+	"nos/backend/nosd/internal/config"
 	"nos/backend/nosd/pkg/agentclient"
 	"nos/backend/nosd/pkg/httpx"
 
@@ -26,10 +28,10 @@ func handlePoolDetail(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "mount required for usage")
 		return
 	}
-	client := agentclient.New("/run/nos-agent.sock")
+	client := agentclient.New(config.AgentSocket())
 	var usage map[string]any
 	// GET /v1/btrfs/usage?mount=...
-	ureq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, "http://unix/v1/btrfs/usage?mount="+filepath.Clean(mount), nil)
+	ureq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, "http://unix/v1/btrfs/usage?mount="+url.QueryEscape(filepath.Clean(mount)), nil)
 	res, err := client.HTTP.Do(ureq)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
