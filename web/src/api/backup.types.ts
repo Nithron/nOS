@@ -7,6 +7,8 @@ export interface Schedule {
   subvolumes: string[];
   frequency: ScheduleFrequency;
   retention: RetentionPolicy;
+  /** Where each new snapshot is sent; none when empty (F-10). */
+  destination_id?: string;
   pre_hooks?: string[];
   post_hooks?: string[];
   last_run?: string;
@@ -89,6 +91,8 @@ export interface BackupJob {
   snapshot_id?: string;
   incremental?: boolean;
   base_snapshot?: string;
+  /** Why a replication sent the whole snapshot. */
+  whole_reason?: string;
   
   // For restore jobs
   source_type?: string;
@@ -181,6 +185,7 @@ export interface CreateScheduleRequest {
   subvolumes: string[];
   frequency: ScheduleFrequency;
   retention: RetentionPolicy;
+  destination_id?: string;
   pre_hooks?: string[];
   post_hooks?: string[];
 }
@@ -230,4 +235,15 @@ export interface RestorePlanRequest {
 
 export interface StoreSSHKeyRequest {
   key: string;
+}
+
+/** A snapshot on a destination (F-10), with what is here too. */
+export interface DestinationSnapshot {
+  share: string;
+  name: string;
+  time: string;
+  /** On this NAS: the share's subvolume and name, and the local snapshot of the same name. */
+  subvolume?: string;
+  share_name?: string;
+  local_id?: string;
 }

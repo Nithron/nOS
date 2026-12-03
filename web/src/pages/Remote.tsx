@@ -27,6 +27,7 @@ import {
 import { toast } from '@/components/ui/toast'
 import { getErrorMessage } from '@/lib/nos-client'
 import { backupApi } from '@/api/backup'
+import { DestinationSnapshots } from '@/components/backup/DestinationSnapshots'
 import type { BackupJob, CreateDestinationRequest, Destination, JobState } from '@/api/backup.types'
 
 // The backend's rules (pkg/backup/replication.go).
@@ -512,6 +513,7 @@ function CopiesCard() {
                   {j.state === 'running' && (
                     <Meter className="mt-1" value={j.progress} kind="progress" blocks={10} label="Copy progress" />
                   )}
+                  {j.type === 'replicate' && <SendLine job={j} />}
                   {j.error && <p className="mt-1 text-xs text-status-failed-text">{j.error}</p>}
                 </TableCell>
                 <TableCell className="text-right">
@@ -542,6 +544,36 @@ function CopiesCard() {
  * /remote/jobs; it now uses the backup service's destinations and
  * replication.)
  */
+/** The snapshots on each destination, each asked on its own (F-10). */
+function DestinationSnapshotsCard() {
+  const { data } = useQuery({ queryKey: keys.destinations, queryFn: backupApi.destinations.list })
+  const list = data?.destinations ?? []
+  if (list.length === 0) return null
+  return (
+    <Card title="Snapshots there" description="What each destination holds, asked there now">
+      <div className="space-y-6">
+        {list.map((d) => (
+          <DestinationSnapshots key={d.id} dest={d} />
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+/** How a replication sent: only what changed, or whole and why (F-10). */
+function SendLine({ job }: { job: BackupJob }) {
+  const { data } = useQuery({ queryKey: ['snapshots'], queryFn: () => backupApi.snapshots.list() })
+  const base = data?.snapshots.find((s) => s.id === job.base_snapshot)
+  const since = base ? formatDateTime(base.created_at) : 'the last copy'
+  const done = job.state === 'succeeded'
+  const text = job.incremental
+    ? `${done ? 'Sent' : 'Sending'} only what changed since ${since}`
+    : done
+      ? `Sent whole${job.whole_reason ? `: ${job.whole_reason}.` : ''}`
+      : 'Sending the whole snapshot'
+  return <p className="mt-1 text-xs text-muted-foreground">{text}</p>
+}
+
 export function Remote() {
   return (
     <div className="space-y-6">
@@ -552,6 +584,7 @@ export function Remote() {
       {/* One ruled group: the two panels share their border. */}
       <div className="[&>*+*]:-mt-px">
         <DestinationsCard />
+        <DestinationSnapshotsCard />
         <CopiesCard />
       </div>
     </div>

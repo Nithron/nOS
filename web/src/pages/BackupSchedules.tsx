@@ -4,8 +4,10 @@ import { Switch } from '@/components/ui/switch';
 import { confirmAction } from '@/components/ui/confirm';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
-import { AddIcon, DeleteIcon, EditIcon, ScheduleIcon, StartIcon, TimeIcon } from '@/components/icons'
+import { AddIcon, DeleteIcon, EditIcon, ScheduleIcon, StartIcon, TimeIcon, WarningIcon } from '@/components/icons'
 import { backupApi } from '@/api/backup';
+import { SendToField } from '@/components/backup/SendToField';
+import type { Destination } from '@/api/backup.types';
 import { SnapshotTargets } from '@/components/backup/SnapshotTargets';
 import type { Schedule, ScheduleFrequency, RetentionPolicy } from '@/api/backup.types';
 import { toast } from '@/components/ui/toast';
@@ -14,6 +16,7 @@ export default function BackupSchedules() {
   const queryClient = useQueryClient();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(null);
+  const destinations = useQuery({ queryKey: ['backup-destinations'], queryFn: backupApi.destinations.list });
   
   // Fetch schedules
   const { data, isLoading } = useQuery({
@@ -163,6 +166,9 @@ export default function BackupSchedules() {
                         </div>
                         <div className="flex items-center space-x-4 mt-1 text-sm text-muted-foreground">
                           <span>Retention: {formatRetention(schedule.retention)}</span>
+                          {schedule.destination_id && (
+                            <SendsTo id={schedule.destination_id} destinations={destinations.data?.destinations} />
+                          )}
                         </div>
                         <div className="flex items-center space-x-4 mt-2 text-sm">
                           {schedule.last_run && (
@@ -258,6 +264,10 @@ function ScheduleDialog({
     years: 1,
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [destinationId, setDestinationId] = useState(schedule?.destination_id || '');
+  const destinations = useQuery({ queryKey: ['backup-destinations'], queryFn: backupApi.destinations.list });
+  const destList = destinations.data?.destinations ?? [];
+  const destRemoved = !!destinationId && destinations.isSuccess && !destList.some((d) => d.id === destinationId);
   
   const handleSave = async () => {
     if (!name) {
@@ -278,6 +288,7 @@ function ScheduleDialog({
         subvolumes,
         frequency,
         retention,
+        destination_id: destRemoved ? '' : destinationId,
         pre_hooks: [],
         post_hooks: [],
       };
@@ -456,6 +467,8 @@ function ScheduleDialog({
             )}
           </div>
           
+          <SendToField value={destinationId} onChange={setDestinationId} destinations={destList} removed={destRemoved} />
+
           {/* Retention */}
           <div>
             <p className="text-sm font-[560]">Snapshots to keep</p>
@@ -541,4 +554,19 @@ function ScheduleDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** A schedule's destination in its row (F-10). */
+function SendsTo({ id, destinations }: { id: string; destinations?: Destination[] }) {
+  if (!destinations) return null;
+  const d = destinations.find((x) => x.id === id);
+  if (!d) {
+    return (
+      <span className="inline-flex items-center gap-1 text-ink">
+        <WarningIcon className="h-3 w-3 text-status-warning" />
+        Sends to a destination that was removed
+      </span>
+    );
+  }
+  return <span>Sends to {d.name}</span>;
 }

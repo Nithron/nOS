@@ -13,7 +13,7 @@ import type {
   CreateDestinationRequest,
   ReplicateRequest,
   RestorePlanRequest,
-  StoreSSHKeyRequest, SnapshotFolder
+  StoreSSHKeyRequest, SnapshotFolder, DestinationSnapshot
 } from './backup.types';
 
 export const backupApi = {
@@ -55,6 +55,9 @@ export const backupApi = {
     delete: (id: string) => http.del<{ status: string }>(`/v1/backup/destinations/${id}`),
     test: (id: string) => http.post<{ success: boolean; error?: string }>(`/v1/backup/destinations/${id}/test`, {}),
     storeSSHKey: (id: string, data: StoreSSHKeyRequest) => http.post<{ status: string }>(`/v1/backup/destinations/${id}/key`, data),
+    /** The destination's own snapshots, asked there now (F-10). */
+    snapshots: (id: string) =>
+      http.get<{ snapshots: DestinationSnapshot[]; as_of: string }>(`/v1/backup/destinations/${encodeURIComponent(id)}/snapshots`),
   },
   
   // Replication
@@ -65,6 +68,9 @@ export const backupApi = {
     createPlan: (data: RestorePlanRequest) => http.post<RestorePlan>('/v1/backup/restore/plan', data),
     apply: (data: RestorePlanRequest) => http.post<BackupJob>('/v1/backup/restore/apply', data),
     listPoints: () => http.get<{ restore_points: RestorePoint[] }>('/v1/backup/restore/points'),
+    /** Brings a destination's snapshot back as a local one (a job). */
+    fetch: (data: { destination_id: string; share: string; name: string; subvolume: string }) =>
+      http.post<BackupJob>('/v1/backup/restore/fetch', data),
   },
   
   // Jobs
