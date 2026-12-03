@@ -6,6 +6,9 @@ smart-scan.sh usr/lib/nos/
 nos-smart-test.service lib/systemd/system/
 nos-smart-test.timer lib/systemd/system/
 smart-test.sh usr/lib/nos/
+nos-acme-renew.service lib/systemd/system/
+nos-acme-renew.timer lib/systemd/system/
+acme-renew.sh usr/lib/nos/
 nos-btrfs-scrub@.service lib/systemd/system/
 nos-btrfs-scrub@.timer lib/systemd/system/
 nos-fstrim.service lib/systemd/system/

@@ -7,7 +7,7 @@ FROM debian:trixie
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      samba smbclient acl nfs-kernel-server btrfs-progs smartmontools nftables \
+      samba smbclient acl nfs-kernel-server btrfs-progs smartmontools lego nftables \
       iproute2 procps util-linux passwd ca-certificates curl tar gzip \
       openssh-server openssh-client rclone \
  && rm -rf /var/lib/apt/lists/*

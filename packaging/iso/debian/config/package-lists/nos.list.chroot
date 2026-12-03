@@ -1,6 +1,7 @@
 linux-image-amd64
 btrfs-progs
 smartmontools
+lego
 mdadm
 lvm2
 samba
