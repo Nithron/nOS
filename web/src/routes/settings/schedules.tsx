@@ -99,13 +99,13 @@ export default function SettingsSchedules() {
       <div className="border border-hairline p-4 space-y-3">
         <div>
           <label className="block text-sm mb-1">Smart scan (SMART)</label>
-          <input ref={smartRef} name="smartScan" placeholder="Sun 03:00" className="w-full rounded border border-muted/30 bg-background px-2 py-1" value={draft.smartScan} onChange={(e) => onChange('smartScan', e.target.value)} aria-invalid={!!fieldErrors.smartScan} aria-describedby="smartScanHelp smartScanErr" />
+          <input aria-label="SMART scan schedule" ref={smartRef} name="smartScan" placeholder="Sun 03:00" className="w-full rounded border border-muted/30 bg-background px-2 py-1" value={draft.smartScan} onChange={(e) => onChange('smartScan', e.target.value)} aria-invalid={!!fieldErrors.smartScan} aria-describedby="smartScanHelp smartScanErr" />
           <p id="smartScanHelp" className="mt-1 text-xs text-muted-foreground">{helper.smartScan}</p>
           {fieldErrors.smartScan && <p id="smartScanErr" className="mt-1 text-xs text-status-failed-text">{fieldErrors.smartScan}</p>}
         </div>
         <div>
           <label className="block text-sm mb-1">Btrfs scrub</label>
-          <input ref={scrubRef} name="btrfsScrub" placeholder="Sun *-*-01..07 03:00" className="w-full rounded border border-muted/30 bg-background px-2 py-1" value={draft.btrfsScrub} onChange={(e) => onChange('btrfsScrub', e.target.value)} aria-invalid={!!fieldErrors.btrfsScrub} aria-describedby="btrfsScrubHelp btrfsScrubErr" />
+          <input aria-label="Btrfs scrub schedule" ref={scrubRef} name="btrfsScrub" placeholder="Sun *-*-01..07 03:00" className="w-full rounded border border-muted/30 bg-background px-2 py-1" value={draft.btrfsScrub} onChange={(e) => onChange('btrfsScrub', e.target.value)} aria-invalid={!!fieldErrors.btrfsScrub} aria-describedby="btrfsScrubHelp btrfsScrubErr" />
           <p id="btrfsScrubHelp" className="mt-1 text-xs text-muted-foreground">{helper.btrfsScrub}</p>
           {fieldErrors.btrfsScrub && <p id="btrfsScrubErr" className="mt-1 text-xs text-status-failed-text">{fieldErrors.btrfsScrub}</p>}
         </div>

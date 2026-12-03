@@ -2625,9 +2625,29 @@ described above.
      - **After:** the same browser check: each is named, takes the focus,
        keeps it through 25 Tabs, closes on Escape and gives the focus back
        to its button. The web app's tests pass, it type-checks and lints.
+       UI review by the nithron-site session: approved; its note made: the
+       snapshot dialog starts on itself (its shares load after it opens),
+       so the first Tab reaches the first share, not the last field.
+       Checked as it asked: the close button is 24 by 24 with a visible
+       focus ring; the schedule dialog's buttons can be scrolled to at
+       1280 by 900 and at 400; the alerts panel is full width at 400 with
+       its close button in reach.
 103. **Inputs without labels** (SyncEncryption, BackupSchedules ×12,
      PoolDetails, SyncSharing, AppInstallWizard, Updates channel select,
      AppCatalog search, Snapshots). Reported, medium.
+     **Fixed** (branch `revision/issue-103-labels`).
+     - **Before:** a scan of every `<input>`, `<select>`, `<textarea>` and
+       Radix select trigger in `src/` (skipping the shared components and
+       tests) for a name (`aria-label`, an id a `<label htmlFor>` names, or
+       an enclosing `<label>`) found 30 without one: the ones reported
+       (SyncEncryption has none left) and more in ShareForm, Setup,
+       SyncActivity, SyncDevices and the schedules settings. Most had a
+       visible label beside them that wasn't tied to them.
+     - **Fix:** each field is named with the words already beside it. The
+       scan is a check, `web/scripts/check-labels.mjs`, run by
+       `npm run check:ui` in CI: a new field without a name fails it.
+     - **After:** the check passes; the web app's tests pass, it
+       type-checks.
 104. **Icon-only buttons without names** (SharesList, SyncEncryption ×2,
      SyncSharing ×2). Reported, medium.
 105. **Shared folders delete without confirmation** (SyncSharing). Reported, medium.

@@ -14,7 +14,7 @@
     "test:run": "vitest run",
     "verify:contract": "ts-node --transpile-only ../scripts/verify-contract.ts",
     "extract:contract": "ts-node --transpile-only ./scripts/extract-nos-contract.ts",
-    "check:ui": "node scripts/check-ui.mjs"
+    "check:ui": "node scripts/check-ui.mjs && node scripts/check-labels.mjs"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.15",

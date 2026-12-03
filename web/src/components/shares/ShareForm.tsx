@@ -368,7 +368,7 @@ export function ShareForm({ share, onSubmit, onCancel, mode }: ShareFormProps) {
 												</Chip>
 											))}
 										</div>
-										<Input
+										<Input aria-label="Network to add"
 											placeholder="Add network (e.g., 192.168.1.0/24)"
 											onKeyDown={(e) => {
 												if (e.key === 'Enter') {

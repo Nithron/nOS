@@ -550,7 +550,7 @@ export default function SyncDevices() {
                 <div>
                   <Label>Pairing link</Label>
                   <div className="flex gap-2 mt-2">
-                    <Input
+                    <Input aria-label="Pairing link"
                       value={registeredLink}
                       readOnly
                       className="font-mono text-xs"

@@ -350,7 +350,7 @@ function ScheduleDialog({
             <label className="block text-sm font-medium mb-2">
               Frequency
             </label>
-            <select
+            <select aria-label="Frequency"
               value={frequencyType}
               onChange={(e) => {
                 const type = e.target.value as any;
@@ -369,7 +369,7 @@ function ScheduleDialog({
             {frequencyType === 'hourly' && (
               <div>
                 <label className="mb-1 block text-sm">Minute of hour (0-59)</label>
-                <input
+                <input aria-label="Minute of the hour"
                   type="number"
                   min="0"
                   max="59"
@@ -384,7 +384,7 @@ function ScheduleDialog({
               <div className="flex items-center space-x-4">
                 <div>
                   <label className="mb-1 block text-sm">Hour (0-23)</label>
-                  <input
+                  <input aria-label="Hour"
                     type="number"
                     min="0"
                     max="23"
@@ -395,7 +395,7 @@ function ScheduleDialog({
                 </div>
                 <div>
                   <label className="mb-1 block text-sm">Minute (0-59)</label>
-                  <input
+                  <input aria-label="Minute"
                     type="number"
                     min="0"
                     max="59"
@@ -410,7 +410,7 @@ function ScheduleDialog({
             {frequencyType === 'weekly' && (
               <div className="mt-2">
                 <label className="mb-1 block text-sm">Day of week</label>
-                <select
+                <select aria-label="Day of the week"
                   value={frequency.weekday || 0}
                   onChange={(e) => setFrequency({ ...frequency, weekday: parseInt(e.target.value) })}
                   className="field h-8 w-auto"
@@ -429,7 +429,7 @@ function ScheduleDialog({
             {frequencyType === 'monthly' && (
               <div className="mt-2">
                 <label className="mb-1 block text-sm">Day of month (1-31)</label>
-                <input
+                <input aria-label="Day of the month"
                   type="number"
                   min="1"
                   max="31"
@@ -442,7 +442,7 @@ function ScheduleDialog({
             
             {frequencyType === 'cron' && (
               <div className="mt-2">
-                <input
+                <input aria-label="Cron expression"
                   type="text"
                   value={frequency.cron || ''}
                   onChange={(e) => setFrequency({ ...frequency, cron: e.target.value })}
@@ -465,7 +465,7 @@ function ScheduleDialog({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-sm">At least</label>
-                <input
+                <input aria-label="Keep at least"
                   type="number"
                   min="0"
                   value={retention.min_keep}
@@ -475,7 +475,7 @@ function ScheduleDialog({
               </div>
               <div>
                 <label className="mb-1 block text-sm">Daily</label>
-                <input
+                <input aria-label="Daily snapshots to keep"
                   type="number"
                   min="0"
                   value={retention.days}
@@ -485,7 +485,7 @@ function ScheduleDialog({
               </div>
               <div>
                 <label className="mb-1 block text-sm">Weekly</label>
-                <input
+                <input aria-label="Weekly snapshots to keep"
                   type="number"
                   min="0"
                   value={retention.weeks}
@@ -495,7 +495,7 @@ function ScheduleDialog({
               </div>
               <div>
                 <label className="mb-1 block text-sm">Monthly</label>
-                <input
+                <input aria-label="Monthly snapshots to keep"
                   type="number"
                   min="0"
                   value={retention.months}
@@ -505,7 +505,7 @@ function ScheduleDialog({
               </div>
               <div>
                 <label className="mb-1 block text-sm">Yearly</label>
-                <input
+                <input aria-label="Yearly snapshots to keep"
                   type="number"
                   min="0"
                   value={retention.years}

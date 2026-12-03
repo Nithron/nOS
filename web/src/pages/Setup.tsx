@@ -1285,7 +1285,7 @@ function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
               onChange={(e) => setDns([e.target.value, dns[1] || ''])}
               disabled={loading}
             />
-            <input
+            <input aria-label="Second DNS server"
               id="dns2"
               type="text"
               className="field"

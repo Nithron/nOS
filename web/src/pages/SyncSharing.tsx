@@ -434,7 +434,7 @@ export default function SyncSharing() {
             <div className="space-y-2">
               <Label>Sync share</Label>
               <Select value={selectedShareId} onValueChange={setSelectedShareId}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Sync share">
                   <SelectValue placeholder="Select a share" />
                 </SelectTrigger>
                 <SelectContent>
@@ -448,7 +448,7 @@ export default function SyncSharing() {
             </div>
             <div className="space-y-2">
               <Label>Folder path</Label>
-              <Input
+              <Input aria-label="Folder path"
                 value={newFolderPath}
                 onChange={(e) => setNewFolderPath(e.target.value)}
                 placeholder="/path/to/folder"
@@ -456,7 +456,7 @@ export default function SyncSharing() {
             </div>
             <div className="space-y-2">
               <Label>Display name</Label>
-              <Input
+              <Input aria-label="Display name"
                 value={newFolderName}
                 onChange={(e) => setNewFolderName(e.target.value)}
                 placeholder="Shared documents"
