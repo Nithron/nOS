@@ -2308,7 +2308,9 @@ described above.
       for "Sync is off"), the shorter words, and the Settings switch is now
       the identity's framed Off | On (a 1 px edge, 8 px corners, the chosen
       side ink, no knob, no animation) as on the phone, in place of the
-      pill with a round knob.
+      pill with a round knob. The sync docs (D-7) now describe the three
+      settings and the two states, in the app and the daemon's file; the
+      overview no longer lists bandwidth limits as not available.
     - **After (2, 3):** tests: the switch stops the running engine, the new
       one stays stopped and the status says off while the lists still read,
       on again starts one; the NetworkManager and Windows mappings; the

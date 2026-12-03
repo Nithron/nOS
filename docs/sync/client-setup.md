@@ -46,8 +46,15 @@ process list. (The link itself, `--pair 'nos://sync?…'`, still works, with
 a warning.)
 
 Later starts need no arguments. Options: `--config <file>` (another
-configuration file), `--debug`. The poll interval (`poll_interval_secs`,
-default 30, minimum 5) is in the configuration file.
+configuration file), `--debug`. The configuration file also holds:
+
+- `poll_interval_secs`: how often it asks nOS for changes (default 30,
+  minimum 5);
+- `bandwidth_limit_kbps`: the most it transfers per second, in KB, uploads
+  and downloads together (0, the default, is no limit);
+- `sync_on_metered`: `false` (the default) makes it wait while the
+  connection is metered (see below);
+- `sync_enabled`: with `false` the daemon says so and exits.
 
 To run it at login on Linux, create `~/.config/systemd/user/nithron-sync.service`:
 
@@ -75,6 +82,21 @@ Start NithronSync, paste the pairing link, and choose a folder (default
 `~/NithronSync`). On Windows it keeps running in the notification area when
 the window is closed; on Linux closing the window quits it (there is no tray
 there yet; use the daemon for background sync).
+
+**Settings** has the same switches, and a change takes effect when you save
+it, without a restart:
+
+- **Sync**: Off stops syncing (the window says "Sync is off"); On starts it
+  again.
+- **Sync on metered connections**: Off (the default) makes the automatic
+  syncs wait while the system marks the connection as metered, such as a
+  phone's hotspot; the window says "Waiting for an unmetered connection".
+  **Sync now** and **Retry** still sync. The system says which connections
+  are metered: NetworkManager on Linux, Windows 10 2004 and later, and
+  macOS (an expensive connection or Low Data Mode). Where it doesn't say,
+  nothing waits.
+- **Bandwidth limit in KB/s**: uploads and downloads together; 0 is no
+  limit.
 
 ## Android app
 
