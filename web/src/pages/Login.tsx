@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import BrandHeader from '@/components/BrandHeader'
-import { api, APIError, ProxyMisconfiguredError, getErrorMessage } from '@/lib/nos-client'
+import http, { APIError, ProxyMisconfiguredError, getErrorMessage } from '@/lib/nos-client'
 import { toast } from '@/components/ui/toast'
 import { useGlobalNotice } from '@/lib/globalNotice'
 import { useAuth } from '@/lib/auth'
@@ -70,7 +70,7 @@ export function Login() {
   
   const checkSetupState = async () => {
     try {
-      const state = await api.setup.getState()
+      const state = await http.setup.getState()
       if (state.firstBoot) {
         navigate('/setup', { replace: true })
       }
@@ -98,7 +98,7 @@ export function Login() {
         code: requiresCode ? totpCode.replace(/\s+/g, '') : undefined,
       }
       
-      await api.auth.login(loginData)
+      await http.auth.login(loginData)
       
       // Success - update session and navigate
       toast.success('Successfully signed in')

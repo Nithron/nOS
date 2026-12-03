@@ -2465,6 +2465,23 @@ described above.
 101. **Four API client layers**, 13 unused `http.*` groups, `NOS_ENDPOINTS`
      unused, six unused dashboard hooks (two with wrong shapes). One client.
      Reported, medium.
+     **Fixed** (branch `revision/issue-101-api-client`).
+     - **Before:** counted again: the dashboard hooks had gone with earlier
+       work; eight `http.*` groups had no caller (storage, disks, shares,
+       smb, scrub, balance, jobs, and all of smart but its test calls); the
+       client was also exported as `api` and `nos`; and `NOS_ENDPOINTS`, a
+       list of endpoints kept by hand, was what the contract check read
+       instead of the client's calls, so the check followed the list, not
+       the code (the contract file was stale: 97).
+     - **Fix:** the unused groups and the unused pool calls are gone; one
+       name, `http` (the five files that said `api` say `http`); no hand
+       list: the extractor reads the client's own calls. That is the one
+       client: the axios instance, its `get/post/put/patch/del`, the
+       groups pages use, and the domain modules in `src/api` that call it.
+     - **After:** the contract check passes on the client's real calls
+       (one it found, the unused `POST /v1/pools`, removed), the path check
+       too; the web app's tests pass (60, the client spec's group list
+       updated), it type-checks.
 102. **Modals without focus handling** (BackupSchedules, Snapshots ×2, the
      alerts drawer). Use the shared dialog. Reported, medium.
 103. **Inputs without labels** (SyncEncryption, BackupSchedules ×12,
