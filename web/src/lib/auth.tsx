@@ -27,6 +27,9 @@ interface AuthProviderProps {
   children: ReactNode
 }
 
+
+/** The key a sign-out writes, so the other tabs sign out too. */
+const LOGOUT_KEY = 'nos_logout'
 export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<AuthSession | null>(null)
   const [loading, setLoading] = useState(true)
@@ -156,6 +159,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       navigate('/login', { replace: true })
     } finally {
       setLoading(false)
+      // Tell the other tabs (pre-v1 issue 114: they listened for this key,
+      // and nothing wrote it). A new value each time, so it always fires.
+      try { localStorage.setItem(LOGOUT_KEY, String(Date.now())) } catch { /* storage off */ }
     }
   }, [navigate])
 
@@ -167,7 +173,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // Listen for storage events (logout from another tab)
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'nos_logout') {
+      if (e.key === LOGOUT_KEY) {
         setSession(null)
         navigate('/login', { replace: true })
       }

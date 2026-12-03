@@ -49,7 +49,6 @@ export interface AvailableUpdate {
   channel: UpdateChannel
   release_date: string
   size: number
-  changelog_url?: string
   packages: Package[]
   critical: boolean
   requires_reboot: boolean

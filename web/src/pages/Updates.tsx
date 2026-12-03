@@ -372,17 +372,6 @@ export default function Updates() {
               {applyUpdateMutation.isPending ? 'Starting' : 'Apply update'}
             </button>
           </div>
-
-          {updateCheck.latest_version.changelog_url && (
-            <a
-              href={updateCheck.latest_version.changelog_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-ink underline decoration-ink-2 underline-offset-4 hover:decoration-ink"
-            >
-              View Changelog →
-            </a>
-          )}
         </motion.div>
       )}
 

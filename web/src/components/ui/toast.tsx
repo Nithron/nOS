@@ -9,9 +9,6 @@ import { FailedIcon, NoticeIcon, OkIcon, WarningIcon, CloseIcon, type IconCompon
  */
 export const ToastProvider = () => <Toaster position="top-right" gutter={8} />
 
-/** Kept for the shell, which used to render toasts itself. */
-export const Toasts = () => null
-
 type Kind = 'success' | 'error' | 'info' | 'warning'
 
 interface ToastOptions {

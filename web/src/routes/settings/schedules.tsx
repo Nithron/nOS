@@ -53,7 +53,6 @@ export default function SettingsSchedules() {
       if (firstClientErr === 'smartScan') smartRef.current?.focus()
       else if (firstClientErr === 'btrfsScrub') scrubRef.current?.focus()
       setSaving(false)
-      if ((globalThis as any).__DEV__) console.debug('[schedules] client validation failed', clientErrors)
       return
     }
     try {
@@ -76,10 +75,8 @@ export default function SettingsSchedules() {
         const first = newFieldErrors.smartScan ? 'smartScan' : newFieldErrors.btrfsScrub ? 'btrfsScrub' : ''
         if (first === 'smartScan') smartRef.current?.focus()
         if (first === 'btrfsScrub') scrubRef.current?.focus()
-        if ((globalThis as any).__DEV__) console.debug('[schedules] save 4xx', { status: e.status, body: e.data })
       } else {
         try { const { toast } = await import('@/components/ui/toast'); toast.error('Failed to save schedules') } catch {}
-        if ((globalThis as any).__DEV__) console.debug('[schedules] save 5xx/other', e)
       }
     } finally {
       setSaving(false)

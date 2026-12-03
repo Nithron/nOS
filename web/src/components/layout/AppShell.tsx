@@ -4,7 +4,6 @@ import { formatDateTime } from '@/lib/datetime'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AlertsIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, MenuIcon, SignOutIcon, UserIcon } from '@/components/icons'
 import { navItems } from '@/config/nav'
-import { Toasts } from '../ui/toast'
 import { useAuth } from '@/lib/auth'
 import { useQuery } from '@tanstack/react-query'
 import { monitorApi } from '@/api/monitor'
@@ -230,7 +229,6 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
 
         {/* Page Content */}
         <main className="flex-1 overflow-y-auto p-6">
-          <Toasts />
           {children}
         </main>
       </div>
