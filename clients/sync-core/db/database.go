@@ -598,7 +598,7 @@ type Activity struct {
 // GetRecentActivity retrieves recent activity.
 func (d *Database) GetRecentActivity(limit int) ([]Activity, error) {
 	query := `SELECT id, share_id, path, action, status, message, bytes_transferred, created_at
-			  FROM activity_log ORDER BY created_at DESC LIMIT ?`
+			  FROM activity_log ORDER BY created_at DESC, id DESC LIMIT ?`
 
 	rows, err := d.db.Query(query, limit)
 	if err != nil {
@@ -665,9 +665,32 @@ func (d *Database) GetStats(shareID string) (*SyncStats, error) {
 		}
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// What waits and what failed is in the queue, and the conflicts in
+	// theirs; no file is ever given those states (pre-v1 #86: they were
+	// always 0).
+	pending, failed, err := d.QueueCounts(shareID)
+	if err != nil {
+		return nil, err
+	}
+	stats.PendingUploadFiles, stats.ErrorFiles = pending, failed
+	if err := d.db.QueryRow(`SELECT COUNT(*) FROM conflicts WHERE share_id = ? AND resolution IS NULL`, shareID).Scan(&stats.ConflictFiles); err != nil {
+		return nil, err
+	}
+
 	stats.TotalFiles = stats.SyncedFiles + stats.PendingUploadFiles + stats.PendingDownloadFiles + stats.ErrorFiles + stats.ConflictFiles
 
-	return stats, rows.Err()
+	return stats, nil
+}
+
+// QueueCounts is how many local changes wait to go to the server and how
+// many failed after their retries, for a share ("" for every share).
+func (d *Database) QueueCounts(shareID string) (pending, failed int64, err error) {
+	err = d.db.QueryRow(`SELECT COALESCE(SUM(failed = 0), 0), COALESCE(SUM(failed = 1), 0) FROM sync_queue
+		WHERE ? = '' OR share_id = ?`, shareID, shareID).Scan(&pending, &failed)
+	return pending, failed, err
 }
 
 // SyncStats contains sync statistics.
@@ -683,9 +706,15 @@ type SyncStats struct {
 	ConflictFiles        int64
 }
 
-// PruneActivityLog removes old activity log entries.
-func (d *Database) PruneActivityLog(olderThan time.Duration) error {
-	query := `DELETE FROM activity_log WHERE created_at < datetime('now', '-' || ? || ' seconds')`
-	_, err := d.db.Exec(query, int(olderThan.Seconds()))
+// PruneActivityLog removes activity entries older than olderThan, and the
+// oldest beyond the newest keep (pre-v1 #87: nothing called it, so the log
+// grew with every file synced, forever).
+func (d *Database) PruneActivityLog(olderThan time.Duration, keep int) error {
+	if _, err := d.db.Exec(`DELETE FROM activity_log WHERE created_at < datetime('now', '-' || ? || ' seconds')`,
+		int(olderThan.Seconds())); err != nil {
+		return err
+	}
+	_, err := d.db.Exec(`DELETE FROM activity_log WHERE id NOT IN
+		(SELECT id FROM activity_log ORDER BY created_at DESC, id DESC LIMIT ?)`, keep)
 	return err
 }

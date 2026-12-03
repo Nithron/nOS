@@ -65,7 +65,9 @@ type Engine struct {
 	watchersMu sync.Mutex
 	// sharesRefreshed is when the share list was last read (UnixNano).
 	sharesRefreshed atomic.Int64
-	logger          zerolog.Logger
+	// activityPruned is when the activity log was last pruned (UnixNano).
+	activityPruned atomic.Int64
+	logger         zerolog.Logger
 
 	// ownChanges: paths (share + "\x00" + slash path) the engine itself is
 	// changing on disk, until when; the watcher's events for them (or for
@@ -86,7 +88,6 @@ type Engine struct {
 	currentFile      atomic.Value
 	uploadedBytes    atomic.Int64
 	downloadedBytes  atomic.Int64
-	pendingUploads   atomic.Int64
 	pendingDownloads atomic.Int64
 
 	// Control
@@ -291,10 +292,24 @@ func (e *Engine) GetProgress() Progress {
 		CurrentFile:         currentFile,
 		UploadedBytes:       e.uploadedBytes.Load(),
 		DownloadedBytes:     e.downloadedBytes.Load(),
-		PendingUploads:      e.pendingUploads.Load(),
+		PendingUploads:      e.pendingUploadCount(),
 		PendingDownloads:    e.pendingDownloads.Load(),
 		WaitingForUnmetered: e.WaitingForUnmetered(),
 	}
+}
+
+// pendingUploadCount is how many local changes wait to go to the server:
+// the queue's count, so it is never off (pre-v1 #86: a counter went up for
+// each event and down only on some paths).
+func (e *Engine) pendingUploadCount() int64 {
+	if e.database == nil {
+		return 0
+	}
+	n, _, err := e.database.QueueCounts("")
+	if err != nil {
+		e.logger.Debug().Err(err).Msg("Could not count the waiting uploads")
+	}
+	return n
 }
 
 // GetStats returns sync statistics.
@@ -403,7 +418,6 @@ func (e *Engine) processWatcherEvents(shareID, shareName string, w *watcher.Watc
 func (e *Engine) queueLocalChange(shareID, relPath, absPath string, op watcher.Operation) {
 	upload := func() {
 		e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "upload", 1))
-		e.pendingUploads.Add(1)
 	}
 	remove := func() {
 		e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, relPath, "delete_remote", 0))
@@ -993,7 +1007,6 @@ func (e *Engine) uploadFile(ctx context.Context, shareID, shareName, remotePath,
 	}
 
 	e.uploadedBytes.Add(info.Size())
-	e.pendingUploads.Add(-1)
 
 	e.recordSynced(shareID, remotePath, info, sum)
 	e.dbErr("LogActivity", e.database.LogActivity(shareID, remotePath, "upload", "success", "", info.Size()))

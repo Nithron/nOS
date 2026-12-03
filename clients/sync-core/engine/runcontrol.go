@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"time"
 
 	"nos/clients/sync-core/api"
 )
@@ -65,6 +66,7 @@ func (e *Engine) syncWorker() {
 // again when it is due.
 func (e *Engine) syncAll() {
 	e.refreshSharesIfDue()
+	e.pruneActivityIfDue()
 	e.sharesMu.RLock()
 	shares := append([]api.SyncShare(nil), e.shares...)
 	e.sharesMu.RUnlock()
@@ -94,4 +96,22 @@ func (e *Engine) transition(to State, from ...State) bool {
 			return true
 		}
 	}
+}
+
+// The activity log keeps 30 days, at most 20,000 entries, pruned once a
+// day (pre-v1 #87: it was never pruned).
+const (
+	activityKeepAge   = 30 * 24 * time.Hour
+	activityKeepCount = 20000
+	activityPruneGap  = 24 * time.Hour
+)
+
+// pruneActivityIfDue prunes the activity log when a day has passed since
+// the last time (or it never ran in this process).
+func (e *Engine) pruneActivityIfDue() {
+	if time.Since(time.Unix(0, e.activityPruned.Load())) < activityPruneGap {
+		return
+	}
+	e.activityPruned.Store(time.Now().UnixNano())
+	e.dbErr("PruneActivityLog", e.database.PruneActivityLog(activityKeepAge, activityKeepCount))
 }

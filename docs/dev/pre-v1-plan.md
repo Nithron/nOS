@@ -2475,7 +2475,31 @@ described above.
       desktop app's tests pass. The client guide says so.
 86. **Counters**: pending uploads only grow; pending/conflict stats always 0.
     Reported, low.
+    **Fixed** with 87 (branch `revision/issue-86-counters`).
+    - **Before:** confirmed: a test on the current code got "2 waiting"
+      for one upload queued by two events, and share statistics of all
+      zeros with two uploads waiting, one failed and a conflict open. The
+      counter went up for every event and scan entry and down only on
+      some upload paths (not for an excluded, too large or failed one, nor
+      a delete); the statistics counted `files.sync_status` values nothing
+      ever writes.
+    - **Fix:** "Waiting to upload" is the queue's count of operations not
+      failed (`QueueCounts`), read when the window asks; the statistics
+      take what waits and what failed from the queue and the open
+      conflicts from theirs.
+    - **After:** both tests pass: one upload for two events, none once
+      sent; the statistics count two waiting, one failed, one conflict.
 87. **`activity_log` never pruned**. Reported, low.
+    **Fixed** with 86.
+    - **Before:** confirmed: `PruneActivityLog` had no caller, so every
+      file synced added a row for good.
+    - **Fix:** the sync worker prunes it once a day: entries older than 30
+      days go, and beyond the newest 20,000 (a first sync of a large share
+      writes many in a day). Recent activity lists the newest first within
+      the same second too (it ordered by a time with one-second steps).
+    - **After:** a test: old entries and the oldest beyond the count go,
+      the newest stay in order. sync-core tests pass with `-race`, lint
+      clean, the desktop app's tests pass.
 88. **Watcher `Stop` can panic** (closes `events` while a debounce callback
     sends). Reported, low.
 89. **Go client token refresh not coalesced** (parallel 401s race on a rotating
