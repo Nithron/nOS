@@ -27,14 +27,18 @@ describe('the cloud form', () => {
     expect(shownFields('s3', { provider: 'Wasabi' }).map((f) => f.key)).toContain('endpoint')
   })
 
-  it('needs every field but the region and the bucket folder', () => {
+  it('needs every field but the folder in a bucket, and a region only for Amazon', () => {
     const v = {
       ...initialValues('s3'),
       access_key_id: 'AKIA',
       secret_access_key: 'x',
       bucket: 'family-backups',
     }
-    expect(problems('s3', v)).toEqual({})
+    expect(problems('s3', v)).toEqual({ region: 'Region is needed.' })
+    expect(problems('s3', { ...v, region: 'eu-central-1' })).toEqual({})
+    expect(problems('s3', { ...v, provider: 'Minio', endpoint: 'http://minio.lan:9000' })).toEqual(
+      {},
+    )
     expect(Object.keys(problems('sftp', initialValues('sftp'))).sort()).toEqual([
       'folder',
       'host',

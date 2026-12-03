@@ -69,11 +69,19 @@ export const FIELDS: Record<Service, readonly Field[]> = {
       example: 'https://s3.eu-central-1.wasabisys.com',
       when: (v) => v.provider !== 'AWS',
     },
+    // Amazon needs a region; the others may have none.
+    {
+      key: 'region',
+      label: 'Region',
+      help: 'For example eu-central-1.',
+      when: (v) => v.provider === 'AWS',
+    },
     {
       key: 'region',
       label: 'Region',
       optional: true,
       help: 'Leave empty if the provider has none.',
+      when: (v) => v.provider !== 'AWS',
     },
     { key: 'access_key_id', label: 'Access key ID' },
     { key: 'secret_access_key', label: 'Secret access key', secret: true },

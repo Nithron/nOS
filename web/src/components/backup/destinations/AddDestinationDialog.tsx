@@ -4,7 +4,7 @@
  * tested when added and answers its recovery text once, which replaces the
  * form until the user says it is saved.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { FailedIcon } from '@/components/icons'
 import { Input } from '@/components/ui/input'
@@ -57,6 +57,27 @@ const KINDS: readonly { value: Kind; name: string; line: string }[] = [
   },
 ]
 
+/** Whether content lies under the bottom edge of a scrolling area. */
+function useContentBelow(ref: RefObject<HTMLElement | null>, deps: unknown[]): boolean {
+  const [below, setBelow] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setBelow(el.scrollTop + el.clientHeight < el.scrollHeight - 1)
+    check()
+    el.addEventListener('scroll', check)
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    for (const child of Array.from(el.children)) ro.observe(child)
+    return () => {
+      el.removeEventListener('scroll', check)
+      ro.disconnect()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+  return below
+}
+
 type Phase =
   | { kind: 'form' }
   | { kind: 'checking' }
@@ -85,6 +106,8 @@ export function AddDestinationDialog({
   const [tried, setTried] = useState(false)
   const [phase, setPhase] = useState<Phase>({ kind: 'form' })
   const errorFrame = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const contentBelow = useContentBelow(scroller, [kind, service, phase.kind, open])
 
   useEffect(() => {
     if (phase.kind === 'failed') errorFrame.current?.focus()
@@ -199,14 +222,28 @@ export function AddDestinationDialog({
         ) : (
           <>
             <div
+              ref={scroller}
               className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-1"
               {...inertWhen(checking)}
             >
               <fieldset>
-                <legend className="mb-2 text-sm font-medium">Kind</legend>
-                <div className="divide-y divide-rule border-y border-rule">
+                <legend id="dest-kind-label" className="mb-2 text-sm font-medium">
+                  Kind
+                </legend>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="dest-kind-label"
+                  className="divide-y divide-rule border-y border-rule"
+                >
                   {KINDS.map((k) => (
-                    <label key={k.value} className="flex cursor-pointer items-start gap-3 py-3">
+                    <label
+                      key={k.value}
+                      className={`relative flex cursor-pointer items-start gap-3 py-3 pl-3 ${
+                        kind === k.value
+                          ? 'before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:bg-ink'
+                          : ''
+                      }`}
+                    >
                       <input
                         type="radio"
                         name="dest-kind"
@@ -267,56 +304,65 @@ export function AddDestinationDialog({
               )}
             </div>
 
-            {checking && kind === 'rclone' && (
-              <p className="text-sm text-muted-foreground" aria-live="polite">
-                nOS writes the settings and tests the connection. This can take a few seconds.
-              </p>
-            )}
-            {phase.kind === 'failed' && (
-              <div
-                ref={errorFrame}
-                tabIndex={-1}
-                role="alert"
-                className="flex items-start gap-2 border border-status-failed p-3 text-sm outline-none"
-              >
-                <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
-                <div className="min-w-0">
-                  <p>
-                    {kind === 'rclone'
-                      ? 'The connection failed.'
-                      : 'The destination was not added.'}
-                  </p>
-                  {kind === 'rclone' && failureLine(phase.code) && <p>{failureLine(phase.code)}</p>}
-                  <p className="mt-1 font-mono text-muted-foreground [overflow-wrap:anywhere]">
-                    {phase.message}
-                  </p>
+            {/* The footer zone: a rule above it while the form runs under it. */}
+            <div
+              className={
+                contentBelow ? '-mx-6 space-y-4 border-t border-rule px-6 pt-4' : 'space-y-4'
+              }
+            >
+              {checking && kind === 'rclone' && (
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                  nOS writes the settings and tests the connection. This can take a few seconds.
+                </p>
+              )}
+              {phase.kind === 'failed' && (
+                <div
+                  ref={errorFrame}
+                  tabIndex={-1}
+                  role="alert"
+                  className="flex items-start gap-2 border border-status-failed p-3 text-sm outline-none"
+                >
+                  <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
+                  <div className="min-w-0">
+                    <p>
+                      {kind === 'rclone'
+                        ? 'The connection failed.'
+                        : 'The destination was not added.'}
+                    </p>
+                    {kind === 'rclone' && failureLine(phase.code) && (
+                      <p>{failureLine(phase.code)}</p>
+                    )}
+                    <p className="mt-1 font-mono text-muted-foreground [overflow-wrap:anywhere]">
+                      {phase.message}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            )}
-            <DialogFooter>
-              <button
-                type="button"
-                className="btn btn-line"
-                aria-disabled={checking}
-                onClick={close}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                aria-disabled={checking || (kind === 'rclone' ? tried && !valid : !valid)}
-                onClick={submit}
-              >
-                {checking
-                  ? kind === 'rclone'
-                    ? 'Checking'
-                    : 'Adding'
-                  : phase.kind === 'failed'
-                    ? 'Try again'
-                    : 'Add destination'}
-              </button>
-            </DialogFooter>
+              )}
+              <DialogFooter>
+                <button
+                  type="button"
+                  className="btn btn-line"
+                  aria-disabled={checking}
+                  onClick={close}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  aria-disabled={checking || (kind === 'rclone' ? tried && !valid : !valid)}
+                  onClick={submit}
+                >
+                  {checking
+                    ? kind === 'rclone'
+                      ? 'Checking'
+                      : 'Adding'
+                    : phase.kind === 'failed'
+                      ? 'Try again'
+                      : 'Add destination'}
+                </button>
+              </DialogFooter>
+            </div>
           </>
         )}
       </DialogContent>

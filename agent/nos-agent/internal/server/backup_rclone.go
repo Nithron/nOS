@@ -196,11 +196,12 @@ func recoveryConfig(r rcloneRemote, day string) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "nOS recovery text for the backup destination %q, given on %s.\n", label, day)
 	b.WriteString("Keep it somewhere that is not the NAS: a password manager, or on paper.\n\n")
-	b.WriteString("The copies on this destination are encrypted. With this text and rclone\n")
-	b.WriteString("(rclone.org), they can be read on any computer, without the NAS.\n")
+	// One sentence to a line, so an editor wraps each once (the site's ask).
+	b.WriteString("The copies on this destination are encrypted.\n")
+	b.WriteString("With this text and rclone (rclone.org), they can be read on any computer, without the NAS.\n")
 	fmt.Fprintf(&b, "The steps are in the nOS documentation, %s.\n\n", recoveryDoc)
-	fmt.Fprintf(&b, "Crypt password: %s\nCrypt salt (password2): %s\nWhere: %s, %s\n\n", r.Password, r.Salt, r.Backend, r.Path)
-	b.WriteString("# An rclone config for it. Add the access key or password of the\n# service to the first section; nOS does not put it here.\n")
+	fmt.Fprintf(&b, "Crypt password: %s\nCrypt salt (password2): %s\nService: %s\nWhere: %s\n\n", r.Password, r.Salt, r.Backend, r.Path)
+	b.WriteString("# An rclone config for it.\n# Add the access key or password of the service to the first section; nOS does not put it here.\n")
 	fmt.Fprintf(&b, "[nos-recovery-base]\ntype = %s\n", r.Backend)
 	keys := make([]string, 0, len(r.Params))
 	for k := range r.Params {
