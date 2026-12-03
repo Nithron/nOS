@@ -1,211 +1,103 @@
 # NithronSync Desktop Client
 
-Cross-platform desktop client for NithronSync file synchronization.
+The desktop app for NithronSync, nOS's file sync: a window (Wails, Go and
+React) around the sync engine in `clients/sync-core`. For setting it up and
+what it does, see the [client guide](../../docs/sync/client-setup.md).
 
-## Features
+## What it does
 
-- **Cross-Platform**: Windows, Linux, and macOS support
-- **System Tray**: Runs in the background with system tray integration
-- **Real-time Sync**: Watches for file changes and syncs automatically
-- **Delta Sync**: Only transfers changed portions of files
-- **Conflict Resolution**: Handles conflicts with configurable policies
-- **Bandwidth Control**: Limit sync speed to preserve network capacity
+- Syncs the shares you may read on nOS into a folder on this computer, both
+  ways, as files change (a watcher on the folder, and nOS's changes every
+  poll).
+- Sends large files as deltas: only the changed blocks.
+- Keeps both versions when a file changed on both sides (the default
+  `conflict_policy`, `keep_both`), and lists it under **Needs attention**
+  with the files that didn't sync.
+- **Settings:** a Sync switch, waiting on a metered connection, and a
+  bandwidth limit for uploads and downloads together.
+- On Windows it keeps running in the notification area when the window is
+  closed. Linux and macOS have no tray yet: closing the window quits the
+  app (use the sync daemon for background sync there).
 
 ## Building
 
 ### Prerequisites
 
-- Go 1.23+
-- Node.js 20+
-- Wails CLI (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`)
+- Go 1.24 or later
+- Node.js 20 or later
+- The Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
 
-### Platform-specific requirements
+### Per system
 
-**Windows:**
-- Visual Studio Build Tools or MinGW
-
-**Linux:**
-- GTK 3 development libraries
-- WebKit2GTK development libraries
-```bash
-# Ubuntu/Debian
-sudo apt install libgtk-3-dev libwebkit2gtk-4.0-dev
-
-# Fedora
-sudo dnf install gtk3-devel webkit2gtk4.0-devel
-```
-
-**macOS:**
-- Xcode Command Line Tools
-```bash
-xcode-select --install
-```
-
-### Build Commands
+**Linux** (Debian 13, Ubuntu 24.04 and later ship WebKitGTK 4.1):
 
 ```bash
-# Install dependencies
-make install-deps
-
-# Development mode (hot reload)
-make dev
-
-# Build for current platform
-make build
-
-# Build for specific platform
-make build-windows
-make build-linux
-make build-darwin
-
-# Build all platforms
-make build-all
+sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev
 ```
 
-## Installation
+The build needs the `webkit2_41` tag (`make build-linux` passes it).
 
-### Windows
+**Windows:** nothing more; WebView2 comes with Windows 10 and 11.
 
-1. Download `NithronSync-Setup.exe` from releases
-2. Run the installer
-3. Follow the setup wizard
+**macOS:** the Xcode command line tools (`xcode-select --install`).
 
-Or use the portable version:
-1. Download `NithronSync.exe`
-2. Run directly (no installation required)
-
-### Linux
-
-**AppImage:**
-```bash
-chmod +x NithronSync-x86_64.AppImage
-./NithronSync-x86_64.AppImage
-```
-
-**Debian/Ubuntu:**
-```bash
-sudo dpkg -i nithron-sync_1.0.0_amd64.deb
-```
-
-**From source:**
-```bash
-./scripts/build-linux.sh
-sudo cp build/bin/NithronSync /usr/bin/nithron-sync
-```
-
-### macOS
-
-1. Download `NithronSync-1.0.0.dmg`
-2. Open the DMG
-3. Drag NithronSync to Applications
-4. Open from Applications (you may need to right-click → Open the first time)
-
-## Configuration
-
-Configuration is stored in:
-- **Windows**: `%APPDATA%\NithronSync\config.json`
-- **Linux**: `~/.config/NithronSync/config.json`
-- **macOS**: `~/Library/Application Support/NithronSync/config.json`
-
-### Initial Setup
-
-1. Open NithronSync
-2. Enter your nOS server URL
-3. Paste the device token from nOS (Settings → Sync → Devices → Add)
-4. Choose your sync folder location
-5. Click Connect
-
-## Usage
-
-### System Tray
-
-NithronSync runs in the system tray by default. The icon indicates sync status:
-- 🟢 Green cloud: Synced and up to date
-- 🔵 Blue cloud: Syncing in progress
-- 🟡 Yellow cloud: Paused or offline
-- 🔴 Red cloud: Error
-
-Right-click the tray icon for options:
-- Open NithronSync
-- Open Sync Folder
-- Pause/Resume Sync
-- Sync Now
-- Settings
-- Quit
-
-### Command Line
+### Commands
 
 ```bash
-# Start with window visible
-nithron-sync
-
-# Start minimized to tray
-nithron-sync --minimized
-
-# Run as background daemon
-nithron-sync --daemon
-
-# Show version
-nithron-sync --version
-
-# Show help
-nithron-sync --help
+make install-deps    # the Wails CLI and the frontend's packages
+make dev             # development mode, reloading on changes
+make build           # this system
+make build-linux     # build/bin/NithronSync
+make build-windows   # build/bin/NithronSync.exe
+make build-darwin    # build/bin/NithronSync.app
 ```
 
-## Troubleshooting
+There are no installers or signed packages yet; signed builds are part of
+the release work (`docs/dev/pre-v1-plan.md`, issue 20). CI builds the app
+for Linux, Windows and macOS on every change to it.
 
-### Logs
+## Pairing
 
-Logs are stored in:
-- **Windows**: `%LOCALAPPDATA%\NithronSync\logs\`
-- **Linux**: `~/.local/share/nithron-sync/logs/`
-- **macOS**: `~/Library/Logs/NithronSync/`
+1. In the web interface: **Settings → Sync → Devices → Add Device**, and
+   copy the pairing link (it holds the device's tokens: keep it private).
+2. Start NithronSync, paste the link, and choose the sync folder (default
+   `~/NithronSync`).
 
-### Common Issues
+## Files
 
-**Can't connect to server:**
-- Verify server URL is correct
-- Check if server is reachable (try in browser)
-- Ensure HTTPS certificate is valid
+| | Configuration | Database | Log |
+|---|---|---|---|
+| Windows | `%APPDATA%\NithronSync\config.json` | `%LOCALAPPDATA%\NithronSync\` | `%LOCALAPPDATA%\NithronSync\logs\nithron-sync.log` |
+| Linux | `~/.config/NithronSync/config.json` | `~/.local/share/NithronSync/` | `~/.local/share/nithron-sync/logs/nithron-sync.log` |
+| macOS | `~/Library/Application Support/NithronSync/config.json` | `~/Library/Application Support/NithronSync/` | `~/Library/Logs/NithronSync/nithron-sync.log` |
 
-**Files not syncing:**
-- Check if sync is paused
-- Verify file isn't excluded by pattern
-- Check available disk space
+Set `NITHRON_DEBUG=1` before starting it for a detailed log.
 
-**High CPU usage:**
-- Large number of files being watched
-- Consider using selective sync
+## The tray (Windows)
+
+The tray icon's menu: **Open NithronSync**, **Open Sync Folder**, **Open Web
+UI**, the status, **Pause Sync** or **Resume Sync**, **Sync Now**,
+**Settings** (opens the window on Settings), **Quit**. The icon is the app's
+own; the status is in the menu and the tooltip.
 
 ## Development
 
-### Project Structure
-
 ```
 clients/desktop/
-├── app/                 # Go application logic
-│   ├── app.go          # Main app struct and methods
-│   └── tray.go         # System tray management
-├── frontend/           # React frontend
-│   ├── src/
-│   │   ├── App.tsx     # Main React component
-│   │   └── ...
-│   └── package.json
-├── build/              # Build assets
-├── installer/          # Platform installers
-├── scripts/            # Build scripts
-├── main.go             # Entry point
-├── wails.json          # Wails configuration
-└── Makefile            # Build commands
+├── app/          Go: the methods the window calls (app.go), the problems
+│                 list (problems.go), the keychain and the tray (Windows)
+├── frontend/     React: App.tsx, Problems.tsx, the identity's styles
+├── build/        the app icon
+├── scripts/      build-linux.sh
+├── main.go       entry point
+├── wails.json
+└── Makefile
 ```
 
-### Adding Features
-
-1. Backend (Go): Add methods to `app/app.go`
-2. Frontend (React): Update `frontend/src/App.tsx`
-3. Build: `make dev` for hot-reload development
+A method added to `app/app.go` is callable from the frontend as
+`window.go.app.App.<Method>`. The desktop app's tests: `go test -tags
+webkit2_41 ./app/...` on Linux.
 
 ## License
 
-Nithron Community License (NCL). See LICENSE file.
-
+Nithron Community License (NCL). See the LICENSE file.

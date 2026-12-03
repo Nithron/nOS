@@ -95,7 +95,6 @@ func (d *DeviceToken) ToPublic() DeviceTokenPublic {
 type SyncShare struct {
 	ShareID         string   `json:"share_id"`
 	ShareName       string   `json:"share_name"`
-	SharePath       string   `json:"share_path"`
 	SyncEnabled     bool     `json:"sync_enabled"`
 	TotalSize       int64    `json:"total_size"`
 	FileCount       int64    `json:"file_count"`

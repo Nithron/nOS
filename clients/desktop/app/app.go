@@ -426,6 +426,13 @@ func (a *App) ShowWindow() {
 	wailsruntime.WindowSetAlwaysOnTop(a.ctx, false)
 }
 
+// ShowSettings shows the window on its Settings screen (the tray's
+// Settings item; it only showed the window, pre-v1 #91).
+func (a *App) ShowSettings() {
+	a.ShowWindow()
+	a.emit("nav:settings")
+}
+
 // HideWindow hides the main window.
 func (a *App) HideWindow() {
 	wailsruntime.WindowHide(a.ctx)

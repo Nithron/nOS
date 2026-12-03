@@ -107,8 +107,7 @@ func (t *TrayManager) onReady() {
 				mStatus.SetTitle("Status: Syncing...")
 
 			case <-mSettings.ClickedCh:
-				t.app.ShowWindow()
-				// TODO: Navigate to settings
+				t.app.ShowSettings()
 
 			case <-mQuit.ClickedCh:
 				t.app.Quit()
@@ -120,11 +119,6 @@ func (t *TrayManager) onReady() {
 
 func (t *TrayManager) onExit() {
 	// Cleanup
-}
-
-// UpdateStatus updates the tray status.
-func (t *TrayManager) UpdateStatus(status string) {
-	systray.SetTooltip("NithronSync - " + status)
 }
 
 // pngICO wraps a PNG in an ICO container (one image; Windows Vista and

@@ -29,7 +29,7 @@ build-windows:
 
 build-linux:
 	@echo "Building for Linux..."
-	wails build -platform linux/amd64 -o NithronSync
+	wails build -platform linux/amd64 -tags webkit2_41 -o NithronSync
 	@echo "Linux build complete: build/bin/NithronSync"
 
 build-darwin:

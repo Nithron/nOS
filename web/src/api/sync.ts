@@ -47,7 +47,6 @@ export interface DeviceRegisterResponse {
 export interface SyncShare {
   share_id: string;
   share_name: string;
-  share_path: string;
   sync_enabled: boolean;
   total_size: number;
   file_count: number;

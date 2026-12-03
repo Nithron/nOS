@@ -6,8 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"hash"
 	"hash/adler32"
 	"io"
 	"os"
@@ -347,78 +345,6 @@ func ComputeDeltaPlanLimited(r io.Reader, localSize int64, remoteBlocks *BlockHa
 
 	flush()
 	return plan, nil
-}
-
-// QuickHash computes a quick hash for comparison (first + last 64KB + size).
-func QuickHash(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	stat, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-
-	size := stat.Size()
-	if size == 0 {
-		return fmt.Sprintf("empty:%d", stat.ModTime().UnixNano()), nil
-	}
-
-	h := sha256.New()
-
-	// Read first 64KB
-	// A failed read is an error, not a hash of whatever was read (that
-	// could make a changed file look unchanged).
-	buf := make([]byte, 64*1024)
-	n, err := io.ReadFull(f, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return "", err
-	}
-	h.Write(buf[:n])
-
-	// Read last 64KB if file is large enough
-	if size > 128*1024 {
-		n, err = f.ReadAt(buf, size-64*1024)
-		if err != nil && err != io.EOF {
-			return "", err
-		}
-		h.Write(buf[:n])
-	}
-
-	// Include size in hash
-	fmt.Fprintf(h, ":%d", size)
-
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// IncrementalHasher provides incremental hashing.
-type IncrementalHasher struct {
-	hash hash.Hash
-}
-
-// NewIncrementalHasher creates a new incremental hasher.
-func NewIncrementalHasher() *IncrementalHasher {
-	return &IncrementalHasher{
-		hash: sha256.New(),
-	}
-}
-
-// Write adds data to the hash.
-func (h *IncrementalHasher) Write(data []byte) (int, error) {
-	return h.hash.Write(data)
-}
-
-// Sum returns the current hash value.
-func (h *IncrementalHasher) Sum() string {
-	return hex.EncodeToString(h.hash.Sum(nil))
-}
-
-// Reset resets the hasher.
-func (h *IncrementalHasher) Reset() {
-	h.hash.Reset()
 }
 
 // adlerWindow is Adler-32 over a fixed-size window that can move one byte

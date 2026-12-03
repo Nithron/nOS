@@ -208,14 +208,14 @@ func cmdShares() {
 	}
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tNAME\tPATH\tSYNC ENABLED")
-	fmt.Fprintln(w, "--\t----\t----\t------------")
+	fmt.Fprintln(w, "ID\tNAME\tSYNC ENABLED")
+	fmt.Fprintln(w, "--\t----\t------------")
 	for _, share := range shares {
 		enabled := "No"
 		if share.SyncEnabled {
 			enabled = "Yes"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", share.ID, share.Name, share.Path, enabled)
+		fmt.Fprintf(w, "%s\t%s\t%s\n", share.ID, share.Name, enabled)
 	}
 	w.Flush()
 }

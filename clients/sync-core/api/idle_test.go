@@ -60,9 +60,11 @@ func TestTransfersStopOnlyWhenIdle(t *testing.T) {
 		t.Fatalf("a stalled download: %v", err)
 	}
 	start = time.Now()
-	if err := dav.UploadReader(ctx, "s", "up.bin", &slowReader{left: 20}, 20*1024); err != nil {
+	resp, err := dav.doRequest(ctx, http.MethodPut, dav.buildURL("s", "up.bin"), &slowReader{left: 20}, nil)
+	if err != nil {
 		t.Fatalf("a slow, steady upload: %v", err)
 	}
+	resp.Body.Close()
 	if took := time.Since(start); took < 300*time.Millisecond {
 		t.Fatalf("the upload took %v: the test isn't testing", took)
 	}

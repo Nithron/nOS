@@ -47,6 +47,11 @@ func TestShareSyncSwitch(t *testing.T) {
 	if !strings.Contains(list, `"docs"`) || !strings.Contains(list, `"archive"`) || strings.Contains(list, `"media"`) {
 		t.Fatalf("sync shares: %s", list)
 	}
+	// Where a share is on nOS stays on nOS (pre-v1 #92: devices got the
+	// absolute path).
+	if strings.Contains(list, "share_path") || strings.Contains(list, "/srv/shares") {
+		t.Fatalf("sync shares: %s", list)
+	}
 	// Each share carries what the clients leave alone and the largest file
 	// that syncs (pre-v1 #81: the clients never got either).
 	var synced struct {
