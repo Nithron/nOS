@@ -266,37 +266,12 @@ func (h *MonitorHandler) GetChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Hide sensitive config
-	switch channel.Type {
-	case "email":
-		if cfg, ok := channel.Config["smtp_password"]; ok && cfg != "" {
-			channel.Config["smtp_password"] = "***"
-		}
-	case "webhook":
-		if cfg, ok := channel.Config["secret"]; ok && cfg != "" {
-			channel.Config["secret"] = "***"
-		}
-	case "ntfy":
-		if cfg, ok := channel.Config["password"]; ok && cfg != "" {
-			channel.Config["password"] = "***"
-		}
-		if cfg, ok := channel.Config["token"]; ok && cfg != "" {
-			channel.Config["token"] = "***"
-		}
-	}
-
+	// The engine masks the secrets (found 143).
 	respondJSON(w, http.StatusOK, channel)
 }
 
 func (h *MonitorHandler) UpdateChannel(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-
-	// Get existing channel to preserve sensitive fields
-	existing, err := h.alertEngine.GetChannel(id)
-	if err != nil {
-		respondError(w, http.StatusNotFound, "Channel not found")
-		return
-	}
 
 	var channel alerts.NotificationChannel
 	if err := json.NewDecoder(r.Body).Decode(&channel); err != nil {
@@ -304,33 +279,7 @@ func (h *MonitorHandler) UpdateChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Preserve sensitive fields if not provided
-	switch channel.Type {
-	case "email":
-		if pwd, ok := channel.Config["smtp_password"].(string); !ok || pwd == "***" || pwd == "" {
-			if existingPwd, ok := existing.Config["smtp_password"]; ok {
-				channel.Config["smtp_password"] = existingPwd
-			}
-		}
-	case "webhook":
-		if secret, ok := channel.Config["secret"].(string); !ok || secret == "***" || secret == "" {
-			if existingSecret, ok := existing.Config["secret"]; ok {
-				channel.Config["secret"] = existingSecret
-			}
-		}
-	case "ntfy":
-		if pwd, ok := channel.Config["password"].(string); !ok || pwd == "***" || pwd == "" {
-			if existingPwd, ok := existing.Config["password"]; ok {
-				channel.Config["password"] = existingPwd
-			}
-		}
-		if token, ok := channel.Config["token"].(string); !ok || token == "***" || token == "" {
-			if existingToken, ok := existing.Config["token"]; ok {
-				channel.Config["token"] = existingToken
-			}
-		}
-	}
-
+	// The engine keeps secrets sent back masked or left out (found 143).
 	if err := h.alertEngine.UpdateChannel(id, &channel); err != nil {
 		h.logger.Error().Err(err).Msg("Failed to update channel")
 		respondError(w, http.StatusInternalServerError, err.Error())

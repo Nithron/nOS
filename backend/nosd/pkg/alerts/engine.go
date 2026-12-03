@@ -504,7 +504,9 @@ func (e *Engine) CreateChannel(channel *NotificationChannel) error {
 	channel.CreatedAt = now
 	channel.UpdatedAt = now
 
-	e.channels[channel.ID] = channel
+	stored := copyChannel(channel)
+	e.channels[channel.ID] = stored
+	*channel = *redacted(stored)
 
 	return e.saveConfig()
 }
@@ -522,8 +524,11 @@ func (e *Engine) UpdateChannel(id string, update *NotificationChannel) error {
 	update.ID = existing.ID
 	update.CreatedAt = existing.CreatedAt
 	update.UpdatedAt = time.Now()
+	keepSecrets(existing, update)
 
-	e.channels[id] = update
+	stored := copyChannel(update)
+	e.channels[id] = stored
+	*update = *redacted(stored)
 
 	return e.saveConfig()
 }
@@ -542,7 +547,7 @@ func (e *Engine) DeleteChannel(id string) error {
 	return e.saveConfig()
 }
 
-// GetChannel returns a channel by ID
+// GetChannel returns a channel by ID, its secrets masked.
 func (e *Engine) GetChannel(id string) (*NotificationChannel, error) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -552,7 +557,7 @@ func (e *Engine) GetChannel(id string) (*NotificationChannel, error) {
 		return nil, fmt.Errorf("channel not found: %s", id)
 	}
 
-	return channel, nil
+	return redacted(channel), nil
 }
 
 // ListChannels returns all channels
@@ -562,7 +567,7 @@ func (e *Engine) ListChannels() []*NotificationChannel {
 
 	channels := make([]*NotificationChannel, 0, len(e.channels))
 	for _, channel := range e.channels {
-		channels = append(channels, channel)
+		channels = append(channels, redacted(channel))
 	}
 
 	return channels
