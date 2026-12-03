@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { confirmAction } from '@/components/ui/confirm';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -298,11 +299,11 @@ function ScheduleDialog({
   
   
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-page/70">
-      <div className="border border-edge bg-page p-6 max-w-2xl w-full max-h-[80vh] overflow-y-auto">
-        <h2 className="text-lg font-[560] mb-4">
+    <Dialog open onOpenChange={(open) => { if (!open && !isSaving) onClose(); }}>
+      <DialogContent className="block max-w-2xl max-h-[80vh] overflow-y-auto" aria-describedby={undefined}>
+        <DialogTitle className="text-lg font-[560] mb-4">
           {schedule ? 'Edit schedule' : 'Create backup schedule'}
-        </h2>
+        </DialogTitle>
         
         <div className="space-y-4">
           {/* Basic Settings */}
@@ -537,7 +538,7 @@ function ScheduleDialog({
             {isSaving ? 'Saving...' : (schedule ? 'Update schedule' : 'Create schedule')}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

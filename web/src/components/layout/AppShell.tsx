@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { formatDateTime } from '@/lib/datetime'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { AlertsIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, MenuIcon, SignOutIcon, UserIcon } from '@/components/icons'
@@ -234,18 +235,20 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Alerts Panel */}
-      {alertsOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-end bg-page/70">
-          <div role="dialog" aria-label="Alerts" className="h-full w-full max-w-md overflow-auto border-l border-edge bg-page p-6">
+      {/* Alerts panel: a dialog at the right, with its focus trapped and
+          returned, and Escape to close (pre-v1 #102). */}
+      <DialogPrimitive.Root open={alertsOpen} onOpenChange={setAlertsOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-page/70" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed inset-y-0 right-0 z-50 h-full w-full max-w-md overflow-auto border-l border-edge bg-page p-6 focus:outline-none"
+          >
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-[560]">Alerts</h2>
-              <button
-                onClick={() => setAlertsOpen(false)}
-                aria-label="Close alerts"
-              >
+              <DialogPrimitive.Title className="text-lg font-[560]">Alerts</DialogPrimitive.Title>
+              <DialogPrimitive.Close aria-label="Close alerts" className="p-1 text-ink-2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
                 <CloseIcon className="h-5 w-5" />
-              </button>
+              </DialogPrimitive.Close>
             </div>
             {alerts.length === 0 ? (
               <p className="text-sm text-ink-2">No alert is firing.</p>
@@ -267,9 +270,9 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
                 ))}
               </ul>
             )}
-          </div>
-        </div>
-      )}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
 
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
