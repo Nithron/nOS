@@ -129,7 +129,8 @@ func (r *Replicator) CreateDestination(dest *Destination) error {
 		dest.RecoveryConfirmed = false
 		recovery, err := r.agent.RcloneSetup(dest)
 		if err != nil {
-			return fmt.Errorf("set up the rclone destination: %w", err)
+			// A server that gave no host key is one that did not answer.
+			return &RcloneFailure{Kind: rcloneFailureKind(err.Error()), Err: err}
 		}
 		// Checked at once: a bad key or endpoint is said now, and the remote
 		// goes again. An empty or missing folder is fine (made on the first send).

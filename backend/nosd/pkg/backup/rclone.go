@@ -176,7 +176,7 @@ func (f *RcloneFailure) Unwrap() error { return f.Err }
 
 var (
 	reCredentialsRefused = regexp.MustCompile(`(?i)AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|bad_auth_token|unauthorized|\b401\b|\b403\b|unable to authenticate|permission denied|authentication failed`)
-	reEndpointSilent     = regexp.MustCompile(`(?i)no such host|connection refused|i/o timeout|timed out|network is unreachable|no route to host|dial tcp|connection reset|server misbehaving`)
+	reEndpointSilent     = regexp.MustCompile(`(?i)no such host|connection refused|i/o timeout|timed out|network is unreachable|no route to host|dial tcp|connection reset|server misbehaving|host key could not be read|offered no host key`)
 )
 
 func rcloneFailureKind(msg string) string {

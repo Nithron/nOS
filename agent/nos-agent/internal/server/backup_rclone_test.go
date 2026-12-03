@@ -20,6 +20,9 @@ func withRcloneHome(t *testing.T) {
 		if name == "rclone" && len(args) == 2 && args[0] == "obscure" {
 			return []byte("OBSCURED(" + stdin + ")\n"), nil
 		}
+		if name == "ssh-keyscan" {
+			return []byte("# files.example.com:22 SSH-2.0-OpenSSH_9.2\nfiles.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleHostKey\n"), nil
+		}
 		return nil, nil
 	}
 	t.Cleanup(func() { rcloneRemotesFile, rcloneConf, rcloneCommand = oldF, oldC, oldCmd })
@@ -177,5 +180,57 @@ func TestRcloneSendFile(t *testing.T) {
 	r.Parent = ""
 	if r.file() != "20261202-180000-daily.full.btrfs" {
 		t.Fatal(r.file())
+	}
+}
+
+// An SFTP server's host key is read once and checked after that; a host
+// that could be taken for an option never reaches ssh-keyscan.
+func TestRcloneSFTPHostKey(t *testing.T) {
+	withRcloneHome(t)
+	rec := postRemote(`{"name":"files","backend":"sftp","path":"backups","params":{"host":"files.example.com","user":"alex","pass":"pw"}}`)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	kh, err := os.ReadFile(knownHostsFile("files"))
+	if err != nil || string(kh) != "files.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleHostKey\n" {
+		t.Fatalf("known_hosts: %q %v", kh, err)
+	}
+	if fi, _ := os.Stat(knownHostsFile("files")); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("known_hosts mode %v", fi.Mode().Perm())
+	}
+	conf, _ := os.ReadFile(rcloneConf)
+	if !strings.Contains(string(conf), "[files-base]\ntype = sftp\nknown_hosts_file = "+knownHostsFile("files")+"\n") {
+		t.Fatalf("no known_hosts_file in\n%s", conf)
+	}
+	for _, bad := range []string{
+		`{"name":"x","backend":"sftp","path":"b","params":{"host":"-oProxyCommand=x"}}`,
+		`{"name":"x","backend":"sftp","path":"b","params":{"host":"h","port":"22 -v"}}`,
+		`{"name":"x","backend":"sftp","path":"b","params":{"user":"u"}}`,
+		`{"name":"x","backend":"sftp","path":"b","params":{"host":"h","known_hosts_file":"/dev/null"}}`,
+	} {
+		if rec := postRemote(bad); rec.Code != 400 {
+			t.Errorf("%s: %d", bad, rec.Code)
+		}
+	}
+	// No key offered: refused, nothing kept.
+	old := rcloneCommand
+	rcloneCommand = func(stdin, name string, args ...string) ([]byte, error) {
+		if name == "ssh-keyscan" {
+			return nil, nil
+		}
+		return old(stdin, name, args...)
+	}
+	if rec := postRemote(`{"name":"other","backend":"sftp","path":"b","params":{"host":"10.0.0.9"}}`); rec.Code != 502 {
+		t.Fatalf("no host key: %d %s", rec.Code, rec.Body)
+	}
+	if r, _ := loadRcloneRemotes(); len(r) != 1 {
+		t.Fatalf("kept without a host key: %v", r)
+	}
+	rcloneCommand = old
+	if rec := postRemote(`{"name":"files","delete":true}`); rec.Code != 200 {
+		t.Fatal("delete")
+	}
+	if _, err := os.Stat(knownHostsFile("files")); !os.IsNotExist(err) {
+		t.Fatal("the host key stayed after the remote went")
 	}
 }

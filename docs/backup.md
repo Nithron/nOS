@@ -163,6 +163,10 @@ copies are encrypted files, so the destination needs no Btrfs:
 - Each snapshot is one file: only what changed since the newest one there,
   and a whole one at least every tenth time. A snapshot is brought back the
   same way as from an SSH destination, under **Backup > Off-site copies**.
+- For SFTP, nOS reads the server's host key when the destination is added
+  and checks it on every connection after that, as for SSH destinations. If
+  the server's key changes on purpose, remove the destination and add it
+  again.
 - nOS does not remove files there; the service's own lifecycle rules can.
 
 ### Incremental Replication

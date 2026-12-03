@@ -3372,6 +3372,11 @@ live test.
     recovery text is saved (`POST .../recovery-saved`; a send before
     answers 409 `destination.recovery_unconfirmed`). The web holds the text
     in the dialog only, until "Done".
+  - An SFTP server's host key is read with `ssh-keyscan` when the remote is
+    set up or its host changes, kept root-only per remote, and given to
+    rclone as `known_hosts_file`. Without it rclone checks no key, and a
+    machine posing as the server would get the password. The host and port
+    are validated before they reach `ssh-keyscan`.
   - A chain is received in `.snapshots/.receiving-<job>`. Only the target
     moves into `.snapshots`, so a snapshot of the chain that is still here
     is left alone. A target already here is refused.
@@ -3379,8 +3384,8 @@ live test.
     service's fields, checking and failed states, the one-time recovery
     step, and the destination's row (where, "Encrypted files. Recovery text
     given on ...", and the unconfirmed state).
-  - The live test adds a MinIO server and an SFTP server to the container's
-    Docker:
+  - The live test adds an S3 server (VersityGW; MinIO no longer publishes
+    images) and an SFTP server to the container's Docker:
     - a wrong S3 secret is refused as a credential;
     - a send before the confirmation is held;
     - a whole stream, then an increment;

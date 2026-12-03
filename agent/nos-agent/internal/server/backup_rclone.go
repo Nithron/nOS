@@ -53,6 +53,41 @@ var rcloneParams = map[string]map[string]bool{
 // rcloneSecret: values left out of the recovery text (the admin has them).
 var rcloneSecret = map[string]bool{"secret_access_key": true, "key": true, "pass": true}
 
+// An SFTP server's host key is read once, when the remote is set up or
+// its host changes, and rclone checks it on every connection after that.
+var (
+	reSFTPHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$`)
+	reSFTPPort = regexp.MustCompile(`^[0-9]{1,5}$`)
+)
+
+func knownHostsFile(name string) string {
+	return filepath.Join(filepath.Dir(rcloneConf), "rclone-"+name+".known_hosts")
+}
+
+// scanHostKey reads an SFTP server's host keys into the remote's own
+// known_hosts file (0600).
+func scanHostKey(r rcloneRemote) error {
+	port := r.Params["port"]
+	if port == "" {
+		port = "22"
+	}
+	out, err := rcloneCommand("", "ssh-keyscan", "-T", "10", "-p", port, r.Params["host"])
+	keys := strings.TrimSpace(string(out))
+	if err != nil || keys == "" {
+		return fmt.Errorf("the SFTP server's host key could not be read from %s port %s", r.Params["host"], port)
+	}
+	var lines []string
+	for _, l := range strings.Split(keys, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return fmt.Errorf("the SFTP server at %s port %s offered no host key", r.Params["host"], port)
+	}
+	return writeRootFileMode(knownHostsFile(r.Name), strings.Join(lines, "\n")+"\n", 0o600)
+}
+
 // recoveryDoc is where the steps to read the copies without nOS are written.
 const recoveryDoc = "docs/backup/cloud-recovery.md"
 
@@ -79,6 +114,10 @@ func (r rcloneRemote) validate() error {
 		return errors.New("invalid path")
 	case len(r.Label) > 64 || strings.ContainsAny(r.Label, "\r\n\x00\""):
 		return errors.New("invalid label")
+	case r.Backend == "sftp" && !reSFTPHost.MatchString(r.Params["host"]):
+		return errors.New("sftp needs a host name or address")
+	case r.Backend == "sftp" && r.Params["port"] != "" && (!reSFTPPort.MatchString(r.Params["port"]) || r.Params["port"] == "0"):
+		return errors.New("invalid sftp port")
 	}
 	for k, v := range r.Params {
 		if _, ok := allowed[k]; !ok {
@@ -130,6 +169,9 @@ func rcloneConfig(remotes map[string]rcloneRemote) (string, error) {
 	for _, n := range names {
 		r := remotes[n]
 		fmt.Fprintf(&b, "[%s-base]\ntype = %s\n", n, r.Backend)
+		if r.Backend == "sftp" {
+			fmt.Fprintf(&b, "known_hosts_file = %s\n", knownHostsFile(n))
+		}
 		keys := make([]string, 0, len(r.Params))
 		for k := range r.Params {
 			keys = append(keys, k)
@@ -241,6 +283,10 @@ func handleRcloneRemote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(remotes, req.Name)
+		if err := os.Remove(knownHostsFile(req.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		if err := saveRcloneRemotes(remotes); err != nil {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
@@ -254,6 +300,13 @@ func handleRcloneRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The keys are made here once, and kept when the remote changes.
+	// An SFTP server's key is read when it is new to this remote.
+	if old, ok := remotes[rr.Name]; rr.Backend == "sftp" && (!ok || old.Params["host"] != rr.Params["host"] || old.Params["port"] != rr.Params["port"]) {
+		if err := scanHostKey(rr); err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+	}
 	fresh := false
 	if old, ok := remotes[rr.Name]; ok {
 		rr.Password, rr.Salt = old.Password, old.Salt

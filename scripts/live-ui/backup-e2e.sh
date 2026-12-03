@@ -133,27 +133,28 @@ in_box "test ! -e $SRC/data/note.txt" || fail "the restore wrote into the share'
 code="$(api_status GET "/api/v1/backup/snapshots/$snap/files?path=../..")"
 [ "$code" = 400 ] || fail "a path out of the snapshot answered $code"
 log "ok: the deleted file is back, in '$folder'"
-# F-10 part c: an rclone destination on S3 (MinIO in this container's
-# Docker). The streams there are encrypted, nosd keeps no secret, the
-# second snapshot goes as an increment, and one comes back through its chain.
-log "an rclone destination on S3 (MinIO)"
-in_box "docker run -d --name e2e-minio -p 127.0.0.1:9100:9000 -e MINIO_ROOT_USER=e2eminio -e MINIO_ROOT_PASSWORD=e2e-minio-secret minio/minio server /data >/dev/null" ||
-	fail "start MinIO"
-for _ in $(seq 1 30); do in_box "curl -fsS -o /dev/null http://127.0.0.1:9100/minio/health/live" && break; sleep 2; done
+# F-10 part c: an rclone destination on S3 (VersityGW, an S3 gateway over a
+# folder, in this container's Docker; MinIO no longer publishes images). The
+# streams there are encrypted, nosd keeps no secret, the second snapshot goes
+# as an increment, and one comes back through its chain.
+log "an rclone destination on S3 (VersityGW)"
+in_box "docker run -d --name e2e-s3 -p 127.0.0.1:9100:7070 versity/versitygw:latest --access e2eaccess --secret e2e-s3-secret --port :7070 posix /tmp >/dev/null" ||
+	fail "start the S3 server"
+for _ in $(seq 1 30); do [ "$(in_box "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/")" != 000 ] && break; sleep 2; done
 cloud_req() {
 	jq -nc --arg secret "$1" '{name:"e2e cloud", type:"rclone", backend:"s3", remote_path:"nos-e2e/office", enabled:true,
-		params:{provider:"Minio", access_key_id:"e2eminio", secret_access_key:$secret, endpoint:"http://127.0.0.1:9100"}}'
+		params:{provider:"Other", access_key_id:"e2eaccess", secret_access_key:$secret, endpoint:"http://127.0.0.1:9100"}}'
 }
 # A wrong secret is refused when the destination is added, and said so.
 code="$(api_status POST /api/v1/backup/destinations "$(cloud_req wrong-secret)")"
 [ "$code" = 502 ] && jq -e '.error.code == "destination.credentials"' "$API_BODY_FILE" >/dev/null ||
 	fail "a wrong S3 secret: $code $(cat "$API_BODY_FILE")"
-code="$(api_status POST /api/v1/backup/destinations "$(cloud_req e2e-minio-secret)")"
+code="$(api_status POST /api/v1/backup/destinations "$(cloud_req e2e-s3-secret)")"
 [ "$code" = 201 ] || fail "create the rclone destination: $code $(cat "$API_BODY_FILE")"
 cloud="$(cat "$API_BODY_FILE")"
 cid="$(jq -r .id <<<"$cloud")"
 jq -e '.recovery | test("Crypt password")' <<<"$cloud" >/dev/null || fail "no recovery text for the new destination"
-in_box "! grep -rq e2e-minio-secret /var/lib/nos/backup/" || fail "nosd keeps the S3 secret"
+in_box "! grep -rq e2e-s3-secret /var/lib/nos/backup/" || fail "nosd keeps the S3 secret"
 code="$(api_status POST /api/v1/backup/replicate "$(jq -nc --arg d "$cid" --arg s "$snap2" '{destination_id:$d, snapshot_id:$s}')")"
 [ "$code" = 409 ] && jq -e '.error.code == "destination.recovery_unconfirmed"' "$API_BODY_FILE" >/dev/null ||
 	fail "a send before the recovery text was confirmed as saved: $code $(cat "$API_BODY_FILE")"
@@ -194,7 +195,7 @@ back2="$(api GET "/api/v1/backup/jobs/$fc" | jq -r .snapshot_id)"
 api GET "/api/v1/backup/snapshots/$back2/files?path=" | jq -e '.entries[] | select(.name == "cloud2.txt")' >/dev/null || fail "the snapshot from S3 has no cloud2.txt"
 api GET "/api/v1/backup/snapshots/$c1/files?path=" | jq -e '.entries[] | select(.name == "cloud1.txt")' >/dev/null || fail "the first snapshot here changed"
 in_box "! ls -a $SRC/data/.snapshots | grep -q receiving" || fail "the fetch left its folder behind"
-in_box "docker rm -f e2e-minio >/dev/null" || true
+in_box "docker rm -f e2e-s3 >/dev/null" || true
 log "ok: a snapshot came back from S3 through its streams"
 
 # The same over SFTP, to any server, files only.

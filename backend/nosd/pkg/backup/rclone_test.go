@@ -129,6 +129,7 @@ func TestRcloneFailureKind(t *testing.T) {
 		"couldn't connect SSH: ssh: handshake failed: ssh: unable to authenticate":       "credentials",
 		`Get "https://dav.example.com/": dial tcp: lookup dav.example.com: no such host`: "endpoint",
 		"dial tcp 127.0.0.1:9100: connect: connection refused":                           "endpoint",
+		"the SFTP server's host key could not be read from 10.0.0.9 port 22":             "endpoint",
 		"directory is not empty": "",
 	} {
 		if got := rcloneFailureKind(msg); got != want {
