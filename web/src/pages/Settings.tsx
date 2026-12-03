@@ -1,3 +1,7 @@
+import { formatBytes as bytes, formatUptime as uptime } from '@/lib/format'
+// Settings shows "Unknown" for a value nOS didn't give.
+const formatBytes = (n: number) => (n ? bytes(n) : 'Unknown')
+const formatUptime = (s: number) => (s ? uptime(s) : 'Unknown')
 import { useEffect, useState } from 'react'
 import { formatDateTime } from '@/lib/datetime'
 import { useNavigate } from 'react-router-dom'
@@ -357,20 +361,6 @@ function AccountSection() {
     </div>
   )
 }
-
-function formatBytes(n: number): string {
-  if (!n) return 'Unknown'
-  const gib = n / 1024 ** 3
-  return gib >= 1 ? `${gib.toFixed(1)} GiB` : `${Math.round(n / 1024 ** 2)} MiB`
-}
-
-function formatUptime(seconds: number): string {
-  if (!seconds) return 'Unknown'
-  const d = Math.floor(seconds / 86400)
-  const h = Math.floor((seconds % 86400) / 3600)
-  return d > 0 ? `${d} d ${h} h` : `${h} h ${Math.floor((seconds % 3600) / 60)} min`
-}
-
 function AboutSection() {
   const { data, isLoading, error, refetch } = useAbout()
   const rows: Array<[string, string]> = data

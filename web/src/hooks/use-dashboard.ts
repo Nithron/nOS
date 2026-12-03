@@ -110,30 +110,6 @@ export function useRefreshDashboard() {
     queryClient.invalidateQueries({ queryKey: ['dashboard'] })
   }
 }
-
-// Helper functions
-export function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${(bytes / Math.pow(k, i)).toFixed(2)} ${sizes[i]}`
-}
-
-export function formatUptime(seconds: number): string {
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  
-  if (days > 0) {
-    return `${days}d ${hours}h ${minutes}m`
-  } else if (hours > 0) {
-    return `${hours}h ${minutes}m`
-  } else {
-    return `${minutes}m`
-  }
-}
-
 export function formatTimestamp(iso: string): string {
   const date = new Date(iso)
   const now = new Date()
@@ -184,3 +160,6 @@ export function getHealthBadgeVariant(status: 'ok' | 'degraded' | 'critical'): '
       return 'default'
   }
 }
+
+// One copy of each, in lib/format (pre-v1 issue 112).
+export { formatBytes, formatUptime } from '@/lib/format'

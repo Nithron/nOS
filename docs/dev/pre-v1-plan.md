@@ -2552,6 +2552,15 @@ described above.
 111. **Dead link** to `/docs/dev/observability`; fields nosd never sends
      (`changelog_url`, `repository`). Reported, low.
 112. **Duplicated helpers**: `formatBytes` ×11, `formatUptime` ×4. Reported, low.
+     **Fixed** (branch `revision/issue-112-format-helpers`): one
+     `formatBytes` and one `formatUptime`, in `lib/format.ts` (base 1024,
+     B to PB, one decimal without a trailing ".0", "-" for no value). The
+     modules that exported a copy (`lib/utils`, `api/sync`, `api/updates`,
+     three hooks) re-export it, so their importers didn't change; the pages
+     with their own copy import it; Settings keeps "Unknown" for a value
+     nOS didn't give. Some sizes now read "4.5 GB" where one copy said
+     "4.50 GB". Tests for both; the web app's tests pass, it type-checks,
+     lints and passes `check:ui`.
 113. **Dead files and shims**: `status-pill.tsx`, `textarea.tsx`, the `Toasts`
      shim, unused exports in `api/sync.ts` (15), `api/encryption.ts` (6),
      `api/net.ts` (5). Reported, low.

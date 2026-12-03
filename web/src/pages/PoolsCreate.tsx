@@ -1,3 +1,4 @@
+import { formatBytes } from '@/lib/format'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { storageApi } from '@/api/storage'
@@ -37,19 +38,6 @@ const profiles: Record<Profile, string> = {
   raid1: 'raid1: two copies on different disks',
   raid10: 'raid10: striped mirrors, four disks or more',
 }
-
-function formatBytes(n: number): string {
-  if (!n || Number.isNaN(n)) return '-'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-  let i = 0
-  let v = n
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v.toFixed(1)} ${units[i]}`
-}
-
 /**
  * Creating a pool: choose disks, a name and profile, encryption, then the
  * plan the agent would run. Nothing is erased until the pool's name is

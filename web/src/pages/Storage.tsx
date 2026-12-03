@@ -1,3 +1,4 @@
+import { formatBytes } from '@/lib/format'
 import { useState } from 'react'
 import { formatDateTime } from '@/lib/datetime'
 import { Link } from 'react-router-dom'
@@ -35,15 +36,6 @@ function deviceUse(d: Device): string | null {
   if (d.luks) return 'Encrypted (LUKS)'
   if (d.fsType) return d.fsType
   return null
-}
-
-// Helper functions
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`
 }
 
 // Device columns

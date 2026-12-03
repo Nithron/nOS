@@ -1,3 +1,4 @@
+import { formatBytes } from '@/lib/format'
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { PoolSnapshots } from './PoolSnapshots'
@@ -86,16 +87,6 @@ function Field({ label, value, mono }: { label: string; value: string; mono?: bo
     </div>
   )
 }
-
-function formatBytes(n: number): string {
-  if (!n || Number.isNaN(n as any)) return '-'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-  let i = 0
-  let v = n
-  while (v >= 1024 && i < units.length - 1) { v/=1024; i++ }
-  return `${v.toFixed(1)} ${units[i]}`
-}
-
 function computeDefaultFromPoolDevices(pool: any): string {
   const devices: any[] = pool?.devices || []
   const allSSD = devices.length > 0 ? devices.every(d => d?.rota === false || d?.rota === 0) : false
