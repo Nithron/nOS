@@ -2478,6 +2478,18 @@ described above.
     nosd that is down never shows the banner. Reported, medium.
 99. **PoolDetails** has no error or not-found state (loads forever); leftover
     `(api as any)` check. Reported, medium.
+    **Fixed** (branch `revision/issue-99-pool-details`).
+    - **Before:** confirmed with tests on the old page: a failed pool list,
+      or an id no pool has, left "Loading the pool" for good; mount
+      options that couldn't be read left a spinner (the error was
+      swallowed, behind an `(api as any)` check that was always true).
+    - **Fix:** the page says it couldn't load the pools (nOS's reason, Try
+      again), or that there is no such pool (with the way back to
+      Storage); the mount options say they couldn't be read and why; no
+      `api` cast; the toasts are imported, not loaded on the fly inside a
+      `try` that hid a failure.
+    - **After:** three tests, which fail on the old page; the web app's
+      tests pass (63), it type-checks and lints.
 100. **Login error codes don't match nosd** (`setup.incomplete` vs
      `setup.required`; 423 never sent; `retryAfterSec` not parsed). With 1.
      **Fixed** with 1. Before: confirmed in `Login.tsx`/`auth.tsx` against

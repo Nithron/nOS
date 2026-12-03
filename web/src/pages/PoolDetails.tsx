@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { PoolSnapshots } from './PoolSnapshots'
-import http from '@/lib/nos-client'
+import http, { getErrorMessage } from '@/lib/nos-client'
+import { toast } from '@/components/ui/toast'
 import type { TxLogResponse } from '@/types/api'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -11,15 +12,46 @@ import { FailedIcon, WarningIcon } from '@/components/icons'
 
 export function PoolDetails() {
   const { id } = useParams()
-  const [pools, setPools] = useState<any[]>([])
-  const pool = useMemo(() => pools.find((p) => p.id === id || p.mount === id || p.uuid === id), [pools, id])
+  const [pools, setPools] = useState<any[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const pool = useMemo(() => pools?.find((p) => p.id === id || p.mount === id || p.uuid === id), [pools, id])
   const [tab, setTab] = useState<'overview'|'snapshots'|'devices'>('overview')
 
-  useEffect(() => {
-    http.pools.list().then((data: any) => setPools(data))
-  }, [])
+  // pre-v1 #99: a failed list, or a pool that isn't there, left "Loading
+  // the pool" for good.
+  const load = () => {
+    setLoadError(null)
+    http.pools.list()
+      .then((data: any) => setPools(Array.isArray(data) ? data : []))
+      .catch((e) => setLoadError(getErrorMessage(e)))
+  }
+  useEffect(load, [])
 
   if (!id) return <div className="p-4">Missing id</div>
+
+  if (loadError) {
+    return (
+      <div role="alert" className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-2">
+          <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
+          <div>
+            <p>Could not load the pool.</p>
+            <p className="mt-1 text-sm text-ink-2">{loadError}</p>
+          </div>
+        </div>
+        <Button variant="outline" size="sm" onClick={load}>Try again</Button>
+      </div>
+    )
+  }
+  if (pools && !pool) {
+    return (
+      <div className="space-y-3">
+        <h1 className="screen-title">No pool {id}</h1>
+        <p className="text-ink-2">nOS has no pool with this name or id. It may have been removed, or not be mounted.</p>
+        <Link to="/storage" className="underline decoration-ink-2 underline-offset-4 hover:decoration-ink">Storage</Link>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -126,6 +158,7 @@ function validateTokens(s: string): string | null {
 
 function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSaved: () => void }) {
   const [current, setCurrent] = useState<string>('')
+  const [readError, setReadError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState('')
   const [saving, setSaving] = useState(false)
@@ -133,10 +166,9 @@ function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSave
 
   useEffect(() => {
     let ignore = false
-    Promise
-      .resolve(http.pools.getMountOptions(id))
+    http.pools.getMountOptions(id)
       .then((r: any) => { if (!ignore && r && typeof r.mountOptions === 'string') setCurrent(r.mountOptions) })
-      .catch(()=>{})
+      .catch((e) => { if (!ignore) setReadError(getErrorMessage(e)) })
     return () => { ignore = true }
   }, [id])
 
@@ -147,7 +179,7 @@ function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSave
       setValue((r as any).mountOptions)
       setOpen(true)
     } catch (e:any) {
-      try { const { toast } = await import('@/components/ui/toast'); toast.error(e?.message || 'Failed to load') } catch {}
+      toast.error(getErrorMessage(e))
     }
   }
 
@@ -161,12 +193,9 @@ function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSave
       setCurrent(r.mountOptions)
       setOpen(false)
       onSaved()
-      try {
-        const { toast } = await import('@/components/ui/toast')
-        toast.success(r.rebootRequired ? 'Saved. Will take effect after reboot or remount.' : 'Saved and applied.')
-      } catch {}
-    } catch (e:any) {
-      try { const { toast } = await import('@/components/ui/toast'); toast.error(e?.message || 'Save failed') } catch {}
+      toast.success(r.rebootRequired ? 'Saved. Will take effect after reboot or remount.' : 'Saved and applied.')
+    } catch (e) {
+      toast.error(getErrorMessage(e))
     } finally { setSaving(false) }
   }
 
@@ -176,7 +205,14 @@ function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSave
         <h2 className="text-xl font-[560]">Mount options</h2>
         <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
       </div>
-      <p className="break-all font-mono text-sm">{current || <Working />}</p>
+      {readError ? (
+        <p role="alert" className="flex items-start gap-2 text-sm">
+          <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
+          Could not read the mount options: {readError}
+        </p>
+      ) : (
+        <p className="break-all font-mono text-sm">{current || <Working />}</p>
+      )}
 
       <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
         <DialogContent>
