@@ -2466,7 +2466,21 @@ described above.
      `O_NOFOLLOW`: someone who can make links in the share (a shell or an
      SMB user) could swap the file for a link between the check and the
      open, and nosd would read or write the link's target. Found by the
-     review of 82, confirmed in the source. Open.
+     review of 82, confirmed in the source. **Fixed** (branch
+     `revision/found-136-nofollow`): `OpenInShare` opens a share's file
+     with every part of its path resolved inside the share by the kernel
+     in the same call (`openat2` with `RESOLVE_BENEATH`; on a kernel
+     without it, the last part isn't followed, `O_NOFOLLOW`). WebDAV's
+     file opens and the delta upload use it; the conflict resolution (82)
+     already opened without following. A link inside the share that stays
+     inside still works. Before: a plain `os.OpenFile` after the check
+     follows whatever is there by then. After: tests: a file and an
+     inside link open; a link out, as the file or as a folder on the path,
+     and `..` are refused; and with the check passed and the folder then
+     made a link out, the open itself refuses it and the file outside is
+     untouched. nosd tests pass, lint clean. Left as they are: WebDAV's
+     mkdir, delete and rename still act on the checked path (a narrower
+     window, on names, not contents).
 134. **A sync-core test failed on Windows, so main's Windows job did.**
      `TestSaveIsAtomic` (78) wanted the configuration file at mode 0600;
      Windows has no Unix permission bits and reports 0666. The file is
