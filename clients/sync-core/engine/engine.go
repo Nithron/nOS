@@ -1127,9 +1127,7 @@ func (e *Engine) handleConflict(shareID, path string, localModTime time.Time, lo
 		// downloaded over it: the conflict stays recorded for the user.
 		// (A failed rename used to be ignored and the download overwrote
 		// the local edits.)
-		ext := filepath.Ext(path)
-		base := strings.TrimSuffix(path, ext)
-		conflictPath := fmt.Sprintf("%s (Conflict %s)%s", base, time.Now().Format("2006-01-02 15-04-05"), ext)
+		conflictPath := freeConflictName(sharePath, path, time.Now())
 		conflictLocalPath := filepath.Join(sharePath, conflictPath)
 		if err := os.Rename(localPath, conflictLocalPath); err != nil {
 			kind = db.ConflictNotResolved

@@ -348,6 +348,13 @@ func (c *Config) GetDeviceToken() string {
 	return c.DeviceToken
 }
 
+// GetRefreshToken returns the refresh token.
+func (c *Config) GetRefreshToken() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.RefreshToken
+}
+
 // SetTokens stores a refreshed device token and its refresh token.
 func (c *Config) SetTokens(deviceToken, refreshToken string) error {
 	return c.Update(func(cfg *Config) {
