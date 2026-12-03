@@ -1,5 +1,6 @@
+import { HttpsCard } from '@/components/network/certificate/HttpsCard'
 import { useState } from 'react'
-import { formatDate, formatDateTime, formatTime } from '@/lib/datetime'
+import { formatDateTime, formatTime } from '@/lib/datetime'
 import { confirmAction } from '@/components/ui/confirm'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -28,7 +29,6 @@ import {
   InternetIcon,
   KeyIcon,
   OkIcon,
-  OpenExternalIcon,
   SettingsIcon,
   TimeIcon,
   WarningIcon,
@@ -38,7 +38,6 @@ import {
   useNetworkStatus,
   useFirewallState,
   useWireGuardState,
-  useHTTPSConfig,
   useConfirmFirewall,
   useRollbackFirewall,
   useAddWireGuardPeer,
@@ -61,7 +60,6 @@ export function NetworkSettings() {
   const networkStatus = useNetworkStatus()
   const firewallState = useFirewallState()
   const wgState = useWireGuardState()
-  const httpsConfig = useHTTPSConfig()
   const confirmFirewall = useConfirmFirewall()
   const rollbackFirewall = useRollbackFirewall()
   const addPeer = useAddWireGuardPeer()
@@ -434,78 +432,7 @@ export function NetworkSettings() {
 
   const renderHTTPS = () => (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>HTTPS configuration</CardTitle>
-          <CardDescription>SSL/TLS certificate and domain settings</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label className="text-muted-foreground">Mode</Label>
-              <div className="mt-1">
-                <Badge>
-                  {httpsConfig.data?.mode === 'self_signed' && 'Self-Signed'}
-                  {httpsConfig.data?.mode === 'http_01' && "Let's Encrypt (HTTP-01)"}
-                </Badge>
-              </div>
-            </div>
-            <div>
-              <Label className="text-muted-foreground">Status</Label>
-              <div className="mt-1">
-                <Badge
-                  variant={
-                    httpsConfig.data?.status === 'active'
-                      ? 'default'
-                      : httpsConfig.data?.status === 'renewing'
-                        ? 'secondary'
-                        : 'outline'
-                  }
-                >
-                  {httpsConfig.data?.status || 'Unknown'}
-                </Badge>
-              </div>
-            </div>
-          </div>
-
-          {httpsConfig.data?.domain && (
-            <div>
-              <Label className="text-muted-foreground">Domain</Label>
-              <div className="mt-1 flex items-center gap-2">
-                <span className="font-mono">{httpsConfig.data.domain}</span>
-                <Button aria-label="Open the site"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => window.open(`https://${httpsConfig.data.domain}`, '_blank')}
-                >
-                  <OpenExternalIcon className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {httpsConfig.data?.expiry && (
-            <div>
-              <Label className="text-muted-foreground">Certificate expiry</Label>
-              <div className="mt-1">
-                {formatDate(httpsConfig.data.expiry)}
-                {httpsConfig.data.next_renewal && (
-                  <span className="text-sm text-muted-foreground ml-2">
-                    (Renewal: {formatDate(httpsConfig.data.next_renewal)})
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-
-          {httpsConfig.data?.error_message && (
-            <Alert variant="destructive">
-              <WarningIcon className="h-4 w-4" />
-              <AlertDescription>{httpsConfig.data.error_message}</AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
+      <HttpsCard />
     </div>
   )
 

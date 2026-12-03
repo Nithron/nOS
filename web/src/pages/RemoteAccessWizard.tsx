@@ -16,7 +16,9 @@ import {
   useWizardNext,
   useCompleteWizard,
 } from '@/api/net';
-import type { AccessMode, HTTPSMode } from '@/api/net.types';
+import type { AccessMode } from '@/api/net.types';
+import { CertificateFields } from '@/components/network/certificate/CertificateFields';
+import { certProblems, certRequest, newCertForm, type CertForm } from '@/components/network/certificate/certModel';
 
 const WIZARD_STEPS = [
   { id: 1, title: 'Access mode', icon: SecurityIcon },
@@ -36,15 +38,11 @@ export function RemoteAccessWizard() {
       endpoint_hostname: '',
       dns: ['1.1.1.1', '1.0.0.1'],
     },
-    https: {
-      // The HTTPS step is only for public HTTPS: Let's Encrypt, HTTP challenge.
-      mode: 'http_01' as HTTPSMode,
-      domain: '',
-      email: '',
-      dns_provider: '',
-      dns_api_key: '',
-    },
   });
+
+  // The certificate's settings (F-12): the DNS or the HTTP challenge.
+  const [certForm, setCertForm] = useState<CertForm>(newCertForm());
+  const [certTried, setCertTried] = useState(false);
 
   const startWizard = useStartWizard();
   const wizardState = useWizardState();
@@ -66,10 +64,15 @@ export function RemoteAccessWizard() {
   }, [wizardState.data]);
 
   const handleNext = async () => {
+    const onCertStep = currentStep === 3 && formData.access_mode === 'public_https';
+    if (onCertStep) {
+      setCertTried(true);
+      if (Object.keys(certProblems(certForm)).length > 0) return;
+    }
     const stepData = {
       access_mode: formData.access_mode,
       ...(formData.access_mode === 'wireguard' ? formData.wireguard : 
-          formData.access_mode === 'public_https' ? formData.https : {}),
+          formData.access_mode === 'public_https' ? certRequest(certForm) : {}),
     };
 
     try {
@@ -259,51 +262,7 @@ export function RemoteAccessWizard() {
               <CardDescription>Configure domain and SSL certificate</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="https-domain">Domain name</Label>
-                <Input
-                  id="https-domain"
-                  value={formData.https.domain}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    https: { ...formData.https, domain: e.target.value }
-                  })}
-                  placeholder="nas.example.com"
-                  required
-                />
-                <p className="text-sm text-muted-foreground mt-1">
-                  Must point to this server's IP address
-                </p>
-              </div>
-
-              <div>
-                <Label htmlFor="https-email">Email address</Label>
-                <Input
-                  id="https-email"
-                  type="email"
-                  value={formData.https.email}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    https: { ...formData.https, email: e.target.value }
-                  })}
-                  placeholder="admin@example.com"
-                  required
-                />
-                <p className="text-sm text-muted-foreground mt-1">
-                  For Let's Encrypt notifications
-                </p>
-              </div>
-
-              <div>
-                <Label>Certificate method</Label>
-                <p className="text-sm text-muted-foreground">
-                  A free Let's Encrypt certificate, obtained with the HTTP challenge: ports 80 and 443 must be
-                  reachable from the internet, and the domain must point to this system. (The DNS challenge
-                  needs Caddy plugins Debian's Caddy doesn't include.)
-                </p>
-              </div>
-
-              
+              <CertificateFields form={certForm} set={setCertForm} problems={certTried ? certProblems(certForm) : {}} />
             </CardContent>
           </Card>
         </div>
@@ -422,9 +381,9 @@ export function RemoteAccessWizard() {
               <h4 className="font-medium">HTTPS settings</h4>
               <dl className="grid grid-cols-2 gap-2 text-sm">
                 <dt className="text-muted-foreground">Domain:</dt>
-                <dd>{formData.https.domain}</dd>
+                <dd>{certForm.domain}</dd>
                 <dt className="text-muted-foreground">Email:</dt>
-                <dd>{formData.https.email}</dd>
+                <dd>{certForm.email}</dd>
                 <dt className="text-muted-foreground">Method:</dt>
                 <dd>Let's Encrypt (HTTP challenge)</dd>
               </dl>
