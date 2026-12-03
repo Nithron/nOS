@@ -3370,6 +3370,46 @@ Besides found 143:
     threshold then freed. Each must reach the SMTP sink and the webhook
     receiver once when raised and once when resolved.
 
+**Built (2026-12-03/04, #143; secrets fixed first as found 143, #142):**
+- `pkg/alerts`:
+  - `Raise`/`Resolve` with one open alert per kind and key;
+  - `active.json`, `settings.json` and `events.json` written on every
+    change (through a temporary file);
+  - a send queue with tries after 1 s, 10 s and 60 s, a channel's last
+    result recorded under the lock;
+  - quiet hours hold a notice until they end;
+  - the rate limit counts the last hour and drops past it;
+  - mail through `sendSMTP` (15 s dial, 60 s in all, TLS on connect or
+    STARTTLS that must happen, PLAIN or LOGIN, multipart with a Date);
+  - webhooks with 10 s and no redirect.
+- Sources:
+  - the job manager's `OnDone` (backups, copies, restores);
+  - the update service's `OnResult`;
+  - the audit hook on `auth.login` 401s (`signinWatch`, swept every
+    minute);
+  - `alertWatch` every 10 minutes over SMART (failing, or the last
+    self-test failed, F-2), `/v1/btrfs/health` (new in nos-agent: a
+    missing device, device error counters), the last scrub and each
+    pool's space.
+- API:
+  - `GET /monitor/alerts/active`;
+  - `GET/PUT /monitor/alerts/settings`;
+  - `POST /monitor/alerts/check`;
+  - `POST /monitor/alerts/channels/test` (the form's values; a secret
+    sent as `***` is the saved one);
+  - a secret sent empty is removed.
+- Removed:
+  - the default metric rules that could never fire;
+  - `/api/v1/alerts` and `/health/scan`.
+  The four metric rules left start off, so they get no UI in v1.
+- Web, drawn and approved by the site session:
+  - the bell's panel of open alerts;
+  - Settings > Notifications: channels, what nOS watches, recent alerts.
+- Still open:
+  - the collector's own btrfs metrics (charts) run `btrfs` as `nos` and
+    stay empty; the alerts no longer depend on them;
+  - per-channel routing and snoozing are later.
+
 ### F-12. ACME DNS-01 (Cloudflare, Route53)
 **Now:** returns "unsupported"; docs describe it. **Plan:** DNS-01 through
 Caddy's DNS provider modules or lego, credentials stored root-only; tested with

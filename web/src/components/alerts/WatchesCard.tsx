@@ -108,7 +108,7 @@ export function WatchesCard() {
   )
 
   const sentence: Record<string, ReactNode> = {
-    'disk.smart': 'SMART reports that the disk will fail.',
+    'disk.smart': 'SMART reports that the disk will fail, or its last self-test failed.',
     'pool.degraded':
       'A device is missing (critical), or a device has read, write or checksum errors (warning).',
     'pool.scrub': "The pool's last scrub found errors.",

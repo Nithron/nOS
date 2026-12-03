@@ -96,21 +96,26 @@ func (w *alertWatch) resolveGone(kind string, seen map[string]bool, detail strin
 func (w *alertWatch) checkDisks(ctx context.Context) {
 	seen := map[string]bool{}
 	for _, d := range w.smart(ctx) {
-		passed, known := d.Attributes["passed"].(bool)
-		if !known {
+		passed, knownHealth := d.Attributes["passed"].(bool)
+		selfTest, _ := d.Attributes["last_self_test"].(string) // F-2
+		if !knownHealth && selfTest == "" {
 			seen[d.Device] = true // can't tell: leave it as it is
 			continue
 		}
-		if passed {
-			continue
-		}
-		seen[d.Device] = true
 		name := d.Device
 		if d.Model != "" {
 			name += " (" + d.Model + ")"
 		}
-		w.engine.Raise(alerts.KindDiskSMART, d.Device, alerts.SeverityCritical, "Disk "+d.Device+" is failing",
-			"SMART says "+name+" is failing. Copy what is on it elsewhere and replace it.")
+		switch {
+		case knownHealth && !passed:
+			seen[d.Device] = true
+			w.engine.Raise(alerts.KindDiskSMART, d.Device, alerts.SeverityCritical, "Disk "+d.Device+" is failing",
+				"SMART says "+name+" is failing. Copy what is on it elsewhere and replace it.")
+		case selfTest == "failed":
+			seen[d.Device] = true
+			w.engine.Raise(alerts.KindDiskSMART, d.Device, alerts.SeverityCritical, "Disk "+d.Device+" failed its self-test",
+				"The last SMART self-test of "+name+" failed. Copy what is on it elsewhere and replace it.")
+		}
 	}
 	w.resolveGone(alerts.KindDiskSMART, seen, "SMART no longer says this disk is failing.")
 }
