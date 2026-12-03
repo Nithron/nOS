@@ -62,6 +62,10 @@ func (h *MonitorHandler) Routes(adminRequired func(http.Handler) http.Handler) c
 
 		// Events
 		r.Get("/events", h.ListAlertEvents)
+		// Alerts as events (F-11): the open ones, and the settings.
+		r.Get("/active", h.ListActiveAlerts)
+		r.Get("/settings", h.GetAlertSettings)
+		r.Put("/settings", h.PutAlertSettings)
 	})
 
 	return r
@@ -330,4 +334,29 @@ func (h *MonitorHandler) ListAlertEvents(w http.ResponseWriter, r *http.Request)
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"events": events,
 	})
+}
+
+// ListActiveAlerts answers the open alerts, the most severe first (F-11).
+func (h *MonitorHandler) ListActiveAlerts(w http.ResponseWriter, r *http.Request) {
+	respondJSON(w, http.StatusOK, map[string]interface{}{"alerts": h.alertEngine.ActiveAlerts()})
+}
+
+// GetAlertSettings answers which kinds are on and the thresholds, with
+// the kinds there are.
+func (h *MonitorHandler) GetAlertSettings(w http.ResponseWriter, r *http.Request) {
+	respondJSON(w, http.StatusOK, map[string]interface{}{"settings": h.alertEngine.GetSettings(), "kinds": alerts.Kinds})
+}
+
+// PutAlertSettings replaces them; a kind turned off drops its open alerts.
+func (h *MonitorHandler) PutAlertSettings(w http.ResponseWriter, r *http.Request) {
+	var s alerts.Settings
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&s); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if err := h.alertEngine.SetSettings(s); err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{"settings": h.alertEngine.GetSettings(), "kinds": alerts.Kinds})
 }

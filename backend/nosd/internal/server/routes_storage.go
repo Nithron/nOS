@@ -61,9 +61,6 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 
 	pr.With(adminRequired).Post("/api/v1/pools/plan-create", handlePlanCreateV1)
 
-	// Health: alerts and manual SMART scan
-	pr.Get("/api/v1/alerts", handleAlertsGet(cfg))
-
 	// Services health endpoints
 	pr.Get("/api/v1/health/services", handleServicesHealth(cfg))
 	pr.Get("/api/v1/health/services/{service}", handleServiceHealth(cfg))
@@ -101,7 +98,6 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 		// Delegate to existing devices handler
 		handleListDevices(w, r)
 	})
-	pr.With(adminRequired).Post("/api/v1/health/scan", handleHealthScan(cfg))
 	pr.With(adminRequired).Post("/api/v1/pools/apply-create", handleApplyCreate(cfg))
 	pr.With(adminRequired).Get("/api/v1/pools/discover", handlePoolsDiscover)
 	pr.With(adminRequired).Post("/api/v1/pools/import", handlePoolsImport(cfg))

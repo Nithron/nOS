@@ -19,19 +19,6 @@
         ]
       }
     },
-    "/api/v1/alerts": {
-      "get": {
-        "operationId": "getAlerts",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "alerts"
-        ]
-      }
-    },
     "/api/v1/apps/catalog": {
       "get": {
         "operationId": "getAppsCatalog",
@@ -1323,19 +1310,6 @@
         ]
       }
     },
-    "/api/v1/health/scan": {
-      "post": {
-        "operationId": "postHealthScan",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "health"
-        ]
-      }
-    },
     "/api/v1/health/services": {
       "get": {
         "operationId": "getHealthServices",
@@ -1477,6 +1451,19 @@
         },
         "tags": [
           "metrics"
+        ]
+      }
+    },
+    "/api/v1/monitor/alerts/active": {
+      "get": {
+        "operationId": "getMonitorAlertsActive",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "monitor"
         ]
       }
     },
@@ -1684,6 +1671,30 @@
             }
           }
         ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "monitor"
+        ]
+      }
+    },
+    "/api/v1/monitor/alerts/settings": {
+      "get": {
+        "operationId": "getMonitorAlertsSettings",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "monitor"
+        ]
+      },
+      "put": {
+        "operationId": "putMonitorAlertsSettings",
         "responses": {
           "default": {
             "description": "See docs/api/versioning-and-errors.md for the error format."

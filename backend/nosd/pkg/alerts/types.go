@@ -164,7 +164,9 @@ type NotificationMessage struct {
 	URL      string            `json:"url,omitempty"`
 }
 
-// PredefinedRules returns common alert rules
+// PredefinedRules are the metric rules a new system has. Disk space,
+// SMART, Btrfs errors and failed backups are event alerts now (F-11);
+// their old rules read metrics that were never there.
 func PredefinedRules() []AlertRule {
 	return []AlertRule{
 		{
@@ -188,17 +190,6 @@ func PredefinedRules() []AlertRule {
 			Cooldown:    15 * time.Minute,
 		},
 		{
-			Name:        "Disk Space Critical",
-			Description: "Root filesystem usage exceeds 85%",
-			Metric:      "disk_space",
-			Operator:    ">",
-			Threshold:   85,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityCritical,
-			Cooldown:    30 * time.Minute,
-			Filters:     map[string]string{"mountpoint": "/"},
-		},
-		{
 			Name:        "Service Down",
 			Description: "Critical service is not running",
 			Metric:      "service_health",
@@ -209,16 +200,6 @@ func PredefinedRules() []AlertRule {
 			Cooldown:    5 * time.Minute,
 		},
 		{
-			Name:        "SMART Failure",
-			Description: "Disk SMART health check failed",
-			Metric:      "disk_smart",
-			Operator:    "==",
-			Threshold:   0,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityCritical,
-			Cooldown:    60 * time.Minute,
-		},
-		{
 			Name:        "High Disk Temperature",
 			Description: "Disk temperature exceeds 60°C",
 			Metric:      "disk_temp",
@@ -227,27 +208,6 @@ func PredefinedRules() []AlertRule {
 			Duration:    5 * time.Minute,
 			Severity:    SeverityWarning,
 			Cooldown:    30 * time.Minute,
-		},
-		{
-			Name:        "Backup Job Failed",
-			Description: "Backup job has failed",
-			Metric:      "backup_jobs",
-			Operator:    "==",
-			Threshold:   0,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityWarning,
-			Cooldown:    60 * time.Minute,
-			Filters:     map[string]string{"state": "failed"},
-		},
-		{
-			Name:        "Btrfs Errors",
-			Description: "Btrfs filesystem has errors",
-			Metric:      "btrfs_errors",
-			Operator:    ">",
-			Threshold:   0,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityCritical,
-			Cooldown:    60 * time.Minute,
 		},
 	}
 }
