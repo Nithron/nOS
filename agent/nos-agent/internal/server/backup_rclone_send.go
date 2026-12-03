@@ -93,26 +93,36 @@ func (r rcloneReceiveRequest) validate() string {
 	return ""
 }
 
-// rcloneReceiveCommand receives each stream in order into a folder of its
-// own in the share's .snapshots, deleting each one received only on the way
-// once the next is in, then moves the target into .snapshots. Snapshots of
-// the chain that are still here are left alone, and the folder goes again
-// whatever happens. $1 config, $2 remote:share/, $3 .snapshots, $4 the
-// job's folder, $5... the files.
+// rcloneReceiveCommand receives each stream in order into the share's
+// .snapshots. A snapshot of the chain that is already here is not received
+// again: btrfs finds it by its UUID as the next increment's parent. Those
+// received only on the way are deleted once the next one is in, and on a
+// failure all it received go. (A received snapshot is read-only, so it
+// can't be moved from a folder of its own: renaming it is refused.)
+// $1 config, $2 remote:share/, $3 .snapshots, $4... the files.
 func rcloneReceiveCommand(req rcloneReceiveRequest) []string {
-	script := `set -e; cfg="$1"; src="$2"; into="$3"; tmp="$4"; shift 4
+	script := `set -e; cfg="$1"; src="$2"; into="$3"; shift 3
 last=""; for f in "$@"; do last="${f%%.*}"; done
 mkdir -p "$into"
 if [ -e "$into/$last" ]; then echo "$last is already here" >&2; exit 1; fi
-mkdir "$tmp"
-clean() { for s in "$tmp"/*; do [ -e "$s" ] && btrfs subvolume delete "$s" >/dev/null; done; rmdir "$tmp"; }
-trap clean EXIT
-prev=""; for f in "$@"; do rclone --config "$cfg" cat "$src$f" | btrfs receive "$tmp"
-  if [ -n "$prev" ]; then btrfs subvolume delete "$tmp/$prev" >/dev/null; fi; prev="${f%%.*}"; done
-mv "$tmp/$last" "$into/$last"`
-	snaps := filepath.Join(req.Into, ".snapshots")
+ours=()
+clean() { [ "$ok" = 1 ] && return; for s in "${ours[@]}"; do btrfs subvolume delete "$into/$s" >/dev/null 2>&1 || true; done; }
+ok=0; trap clean EXIT
+prev=""; prevOurs=0
+for f in "$@"; do
+  name="${f%%.*}"; received=0
+  if [ "$name" != "$last" ] && [ -e "$into/$name" ]; then
+    echo "$name is here: not received again"
+  else
+    rclone --config "$cfg" cat "$src$f" | btrfs receive "$into"
+    ours+=("$name"); received=1
+  fi
+  if [ "$prevOurs" = 1 ]; then btrfs subvolume delete "$into/$prev" >/dev/null; fi
+  prevOurs=$received; prev="$name"
+done
+ok=1`
 	args := append(unitHead(req.Job, "restore"), script, "nos-restore", rcloneConf, req.Remote+":"+req.Share+"/",
-		snaps, filepath.Join(snaps, ".receiving-"+req.Job))
+		filepath.Join(req.Into, ".snapshots"))
 	return append(args, req.Files...)
 }
 

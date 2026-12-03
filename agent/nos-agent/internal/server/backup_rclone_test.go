@@ -149,8 +149,8 @@ func TestRcloneReceiveChain(t *testing.T) {
 	}
 	b, _ := os.ReadFile(log)
 	got := string(b)
-	if !strings.Contains(got, "rclone --config "+rcloneConf+" cat cloud:family/20261201-180000-daily.full.btrfs") {
-		t.Errorf("no cat of the whole stream:\n%s", got)
+	if !strings.Contains(got, "rclone --config "+rcloneConf+" cat cloud:family/20261203-180000-daily.from-20261202-180000-daily.btrfs") {
+		t.Errorf("no cat of the target's stream:\n%s", got)
 	}
 	entries, _ := os.ReadDir(snaps)
 	var names []string
@@ -167,8 +167,27 @@ func TestRcloneReceiveChain(t *testing.T) {
 	if out, err := run(req); err == nil || !strings.Contains(out, "is already here") {
 		t.Fatalf("received over a snapshot here: %v %s", err, out)
 	}
-	if _, err := os.Stat(filepath.Join(snaps, ".receiving-"+req.Job)); !os.IsNotExist(err) {
-		t.Fatal("the job's folder was left")
+	if strings.Contains(got, "cat cloud:family/20261201-180000-daily.full.btrfs") {
+		t.Fatalf("received the snapshot that was here again:\n%s", got)
+	}
+	// Nothing here: the whole chain comes, and only the target stays; a
+	// failure on the way leaves nothing it received.
+	_ = os.RemoveAll(filepath.Join(snaps, "20261203-180000-daily"))
+	_ = os.RemoveAll(filepath.Join(snaps, "20261201-180000-daily"))
+	if out, err := run(req); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	entries, _ = os.ReadDir(snaps)
+	if len(entries) != 1 || entries[0].Name() != "20261203-180000-daily" {
+		t.Fatalf("after the whole chain: %v", entries)
+	}
+	_ = os.RemoveAll(filepath.Join(snaps, "20261203-180000-daily"))
+	_ = os.WriteFile(filepath.Join(bin, "rclone"), []byte("#!/bin/bash\nf=\"$4\"; case \"$f\" in *20261203*) exit 1;; esac; echo \"${f##*/}\"\n"), 0o755)
+	if _, err := run(req); err == nil {
+		t.Fatal("a failing stream succeeded")
+	}
+	if entries, _ = os.ReadDir(snaps); len(entries) != 0 {
+		t.Fatalf("a failed chain left %v", entries)
 	}
 }
 
