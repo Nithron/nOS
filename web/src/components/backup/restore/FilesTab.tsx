@@ -231,6 +231,7 @@ export function FilesTab({ snapshot, shareName, picks, setPicks, busy }: FilesTa
                   <input
                     id={id}
                     type="checkbox"
+                    aria-label={e.name}
                     className="h-5 w-5 justify-self-center sm:h-4 sm:w-4"
                     checked={checked}
                     disabled={!!covering}
