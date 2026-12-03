@@ -43,6 +43,11 @@ export default function NetworkKeep() {
 
   const keep = useCallback(async () => {
     const token = window.location.hash.slice(1)
+    if (!token) {
+      // Opened without the link's token: there is nothing to keep with.
+      setState('other')
+      return
+    }
     setState('confirming')
     try {
       await keepWithToken(token)
