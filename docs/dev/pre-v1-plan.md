@@ -3161,6 +3161,66 @@ when:** export → fresh install → import reproduces the configuration in the
 live test.
 
 ### F-10. Backups: cloud targets (rclone), file-level restore, real remote restore points
+**Analysis (2026-12-03):**
+- A backup today is a read-only Btrfs snapshot in the share's
+  `.snapshots`. A replication is a manual `btrfs send` to SSH or a local
+  disk.
+- Gaps found while mapping it:
+  - schedules have no destination, so nothing replicates on its own;
+  - the remote restore points are made up (one per destination, dated
+    now; 34);
+  - restoring from SSH is refused;
+  - nothing lists the files in a snapshot, and the restore dialog's
+    default, "File-level restore", was refused every time;
+  - retention was wrong (below);
+  - rclone isn't packaged or used anywhere.
+- Three parts:
+  - **a)** retention rebuilt, and file-level restore from local snapshots
+    (browse a snapshot, restore into a new folder);
+  - **b)** a schedule replicates to its destination after each snapshot
+    (incremental with the last parent on the target, and the target's own
+    retention), real remote restore points listed from the target, and a
+    restore from SSH;
+  - **c)** rclone destinations (S3, B2, SFTP, WebDAV), with archives
+    encrypted by rclone crypt and keys in nOS, tested against MinIO and an
+    SFTP container.
+**Status:** part a built (branch `revision/f10a-retention-file-restore`):
+- **Retention** (54) keeps the newest snapshot of each of the last N days,
+  ISO weeks, months and years that have one, plus the newest `min_keep`.
+  Before:
+  - its "week" was the month (Go's `2006-W01` is year-W-month; for
+    2026-12-03, 11-30, 11-29, 11-23 and 11-22 it gave W12, W11, W11, W11,
+    W11, where the ISO weeks are W49, W49, W48, W48, W47);
+  - "days" kept the newest N snapshots whatever their day;
+  - a schedule with no retention set deleted every snapshot;
+  - it deleted through the agent while holding the scheduler's lock.
+  After: tests for days, ISO weeks, months, years, `min_keep`, an empty
+  policy (keeps all) and the input order.
+- **File-level restore:**
+  - nos-agent lists a folder of a local snapshot. Paths are checked: no
+    `..`, no link on the way.
+  - It restores chosen files and folders into a new folder at the share's
+    top, "Restored from snapshot <time>". The folder is root-only while it
+    fills, so no user can swap a link into the path, then it takes the
+    share's owner and mode. Nothing in the share is overwritten, and the
+    copy is a reflink.
+  - nosd: `GET /api/v1/backup/snapshots/{id}/files`,
+    `POST /api/v1/backup/snapshots/{id}/restore`.
+  - Tests: agent (listing, refused paths and links, a restore beside the
+    share's own file, a second restore, the folder's owner, mode and
+    setgid), nosd (the routes, the agent's arguments, a refused path, an
+    unknown snapshot); the live backup test deletes a file and restores it.
+  - The web dialog, "Restore from snapshot", was drawn by the nithron-site
+    session and approved after two rounds of notes. "Files and folders" is
+    a folder browser with picks, a filter and pages of 500, open by default.
+    "Whole share" shows the plan's steps and one tick box. The old modal,
+    whose default always failed, is gone.
+  - A rollback takes one safety snapshot, not two (nosd's own is gone).
+    It is listed, and named in the job; the plan says when nested
+    subvolumes stop the rollback.
+- Overwriting in place is left out. It would write through a tree the
+  share's users can change, and needs directory-fd operations; restoring
+  into a new folder is safe now.
 **Plan:** rclone as a backup destination (encrypted with rclone crypt, keys in
 nOS), with S3, B2, SFTP and WebDAV tested against local servers (MinIO, an
 SFTP container); file-level restore by mounting a read-only snapshot and

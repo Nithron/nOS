@@ -13,7 +13,7 @@ import type {
   CreateDestinationRequest,
   ReplicateRequest,
   RestorePlanRequest,
-  StoreSSHKeyRequest,
+  StoreSSHKeyRequest, SnapshotFolder
 } from './backup.types';
 
 export const backupApi = {
@@ -38,6 +38,12 @@ export const backupApi = {
     create: (data: CreateSnapshotRequest) => http.post<BackupJob>('/v1/backup/snapshots/create', data),
     delete: (id: string) => http.del<{ status: string }>(`/v1/backup/snapshots/${id}`),
     stats: () => http.get<SnapshotStats>('/v1/backup/snapshots/stats'),
+    /** A folder of a local snapshot (F-10). */
+    files: (id: string, path: string) =>
+      http.get<SnapshotFolder>(`/v1/backup/snapshots/${encodeURIComponent(id)}/files`, { path }),
+    /** Restores the paths into a new folder of the share; all or nothing. */
+    restoreFiles: (id: string, paths: string[]) =>
+      http.post<{ folder: string; restored: number }>(`/v1/backup/snapshots/${encodeURIComponent(id)}/restore`, { paths }),
   },
   
   // Destinations

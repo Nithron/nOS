@@ -94,6 +94,9 @@ export interface BackupJob {
   source_type?: string;
   restore_type?: string;
   restore_path?: string;
+  /** The snapshot taken of the share before a rollback, and its id. */
+  safety_snapshot?: string;
+  safety_snapshot_id?: string;
   
   // Common fields
   started_at: string;
@@ -123,6 +126,22 @@ export interface RestorePlan {
   estimated_time_seconds: number;
   dry_run: boolean;
   actions: RestoreAction[];
+  /** Subvolumes at the top of the target: a full rollback is refused. */
+  nested?: string[];
+}
+
+/** An entry of a snapshot's folder (F-10). */
+export interface SnapshotEntry {
+  name: string;
+  dir: boolean;
+  link?: boolean;
+  size: number;
+  mtime: string;
+}
+
+export interface SnapshotFolder {
+  entries: SnapshotEntry[];
+  truncated: boolean;
 }
 
 export interface RestoreAction {

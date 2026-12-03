@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -35,7 +36,12 @@ type AgentClient interface {
 	// .snapshots folder; the agent names it <time>-<tag>.
 	CreateSnapshot(subvolume, tag string) (SnapshotInfo, error)
 	DeleteSnapshot(snap *Snapshot) error
-	RollbackSnapshot(snap *Snapshot, stopServices []string) error
+	// RollbackSnapshot puts snap back in place of its subvolume and returns
+	// the name of the safety snapshot the agent took of it first.
+	RollbackSnapshot(snap *Snapshot, stopServices []string) (string, error)
+	// NestedSubvolumes lists the subvolumes at the top of path, which a
+	// rollback of the whole of it refuses.
+	NestedSubvolumes(path string) ([]string, error)
 	Send(req SendRequest) error
 	SendStatus(job string) (SendStatus, error)
 }
@@ -299,6 +305,35 @@ func (s *Scheduler) CreateSnapshot(subvolumes []string, tag string) (*BackupJob,
 }
 
 // DeleteSnapshot deletes a snapshot
+// AddSnapshot records a snapshot the agent made outside a schedule (the
+// safety snapshot of a rollback), so it is listed like the others.
+func (s *Scheduler) AddSnapshot(subvolume, agentID string, created time.Time, tag string) Snapshot {
+	snap := &Snapshot{
+		ID: uuid.New().String(), AgentID: agentID, Subvolume: subvolume,
+		Path:      filepath.Join(subvolume, ".snapshots", agentID),
+		CreatedAt: created, ReadOnly: true, Tags: []string{tag},
+	}
+	s.mu.Lock()
+	s.snapshots[subvolume] = append(s.snapshots[subvolume], snap)
+	s.mu.Unlock()
+	_ = s.saveState()
+	return *snap
+}
+
+// FindSnapshot returns a copy of the snapshot with this id.
+func (s *Scheduler) FindSnapshot(id string) (Snapshot, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, snaps := range s.snapshots {
+		for _, snap := range snaps {
+			if snap.ID == id {
+				return *snap, true
+			}
+		}
+	}
+	return Snapshot{}, false
+}
+
 func (s *Scheduler) DeleteSnapshot(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -604,135 +639,6 @@ func (s *Scheduler) runSnapshotJob(job *BackupJob, subvolumes []string, tag stri
 	_ = s.saveState()
 
 	s.logger.Info().Int("count", len(createdSnapshots)).Msg("Snapshots created successfully")
-}
-
-func (s *Scheduler) applyRetention(schedule *Schedule) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	retention := schedule.Retention
-
-	for _, subvol := range schedule.Subvolumes {
-		snapshots := s.snapshots[subvol]
-
-		// Filter snapshots created by this schedule
-		var scheduleSnapshots []*Snapshot
-		for _, snap := range snapshots {
-			if snap.ScheduleID == schedule.ID {
-				scheduleSnapshots = append(scheduleSnapshots, snap)
-			}
-		}
-
-		// Sort by age (newest first)
-		sort.Slice(scheduleSnapshots, func(i, j int) bool {
-			return scheduleSnapshots[i].CreatedAt.After(scheduleSnapshots[j].CreatedAt)
-		})
-
-		// Apply GFS retention
-		toKeep := s.selectGFSSnapshots(scheduleSnapshots, retention)
-
-		// Delete snapshots not in toKeep
-		for _, snap := range scheduleSnapshots {
-			keep := false
-			for _, keepSnap := range toKeep {
-				if snap.ID == keepSnap.ID {
-					keep = true
-					break
-				}
-			}
-
-			if !keep {
-				s.logger.Info().Str("id", snap.ID).Str("path", snap.Path).Msg("Deleting snapshot per retention policy")
-				if err := s.agentClient.DeleteSnapshot(snap); err != nil {
-					s.logger.Error().Err(err).Str("path", snap.Path).Msg("Failed to delete snapshot")
-				} else {
-					s.removeSnapshot(snap)
-				}
-			}
-		}
-	}
-}
-
-func (s *Scheduler) selectGFSSnapshots(snapshots []*Snapshot, retention RetentionPolicy) []*Snapshot {
-	if len(snapshots) == 0 {
-		return snapshots
-	}
-
-	// Always keep minimum number
-	if len(snapshots) <= retention.MinKeep {
-		return snapshots
-	}
-
-	toKeep := make(map[string]*Snapshot)
-	now := time.Now()
-
-	// Keep daily snapshots
-	for i := 0; i < retention.Days && i < len(snapshots); i++ {
-		age := now.Sub(snapshots[i].CreatedAt)
-		if age < time.Duration(retention.Days)*24*time.Hour {
-			toKeep[snapshots[i].ID] = snapshots[i]
-		}
-	}
-
-	// Keep weekly snapshots
-	weeklyCount := 0
-	for _, snap := range snapshots {
-		age := now.Sub(snap.CreatedAt)
-		if age < time.Duration(retention.Weeks)*7*24*time.Hour {
-			// Keep one per week
-			week := snap.CreatedAt.Format("2006-W01")
-			if _, exists := toKeep["weekly-"+week]; !exists && weeklyCount < retention.Weeks {
-				toKeep["weekly-"+week] = snap
-				toKeep[snap.ID] = snap
-				weeklyCount++
-			}
-		}
-	}
-
-	// Keep monthly snapshots
-	monthlyCount := 0
-	for _, snap := range snapshots {
-		age := now.Sub(snap.CreatedAt)
-		if age < time.Duration(retention.Months)*30*24*time.Hour {
-			// Keep one per month
-			month := snap.CreatedAt.Format("2006-01")
-			if _, exists := toKeep["monthly-"+month]; !exists && monthlyCount < retention.Months {
-				toKeep["monthly-"+month] = snap
-				toKeep[snap.ID] = snap
-				monthlyCount++
-			}
-		}
-	}
-
-	// Keep yearly snapshots
-	yearlyCount := 0
-	for _, snap := range snapshots {
-		age := now.Sub(snap.CreatedAt)
-		if age < time.Duration(retention.Years)*365*24*time.Hour {
-			// Keep one per year
-			year := snap.CreatedAt.Format("2006")
-			if _, exists := toKeep["yearly-"+year]; !exists && yearlyCount < retention.Years {
-				toKeep["yearly-"+year] = snap
-				toKeep[snap.ID] = snap
-				yearlyCount++
-			}
-		}
-	}
-
-	// Ensure we keep at least MinKeep
-	if len(toKeep) < retention.MinKeep {
-		for i := 0; i < retention.MinKeep && i < len(snapshots); i++ {
-			toKeep[snapshots[i].ID] = snapshots[i]
-		}
-	}
-
-	// Convert map to slice
-	result := make([]*Snapshot, 0, len(toKeep))
-	for _, snap := range toKeep {
-		result = append(result, snap)
-	}
-
-	return result
 }
 
 func (s *Scheduler) removeSnapshot(snapshot *Snapshot) {

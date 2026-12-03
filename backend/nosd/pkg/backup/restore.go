@@ -102,14 +102,17 @@ func (r *Restorer) CreateRestorePlan(sourceType string, sourceID string, restore
 	// Build restore actions based on type
 	switch restoreType {
 	case "full":
-		// Full subvolume restore
-		plan.Actions = append(plan.Actions, RestoreAction{
-			Type:        "snapshot",
-			Target:      targetPath,
-			Description: fmt.Sprintf("Create safety snapshot of %s", targetPath),
-		})
-
-		// Determine services that need to be stopped
+		// Full subvolume restore, in the order nos-agent does it: the
+		// services that may hold its files stop, the subvolume is kept as
+		// it is now in a safety snapshot, its content is replaced by the
+		// snapshot's, the services start again.
+		if sourceType == "local" {
+			nested, err := r.agentClient.NestedSubvolumes(targetPath)
+			if err != nil {
+				return nil, fmt.Errorf("check %s for nested subvolumes: %w", targetPath, err)
+			}
+			plan.Nested = nested
+		}
 		services := r.getAffectedServices(targetPath)
 		for _, service := range services {
 			plan.RequiresStop = append(plan.RequiresStop, service)
@@ -119,15 +122,16 @@ func (r *Restorer) CreateRestorePlan(sourceType string, sourceID string, restore
 				Description: fmt.Sprintf("Stop service %s", service),
 			})
 		}
-
-		// Main restore action
+		plan.Actions = append(plan.Actions, RestoreAction{
+			Type:        "snapshot",
+			Target:      targetPath,
+			Description: fmt.Sprintf("Keep %s as it is now in a safety snapshot", targetPath),
+		})
 		plan.Actions = append(plan.Actions, RestoreAction{
 			Type:        "rollback",
 			Target:      targetPath,
-			Description: fmt.Sprintf("Replace %s with snapshot %s", targetPath, sourceSnapshot),
+			Description: fmt.Sprintf("Replace the content of %s with the snapshot's", targetPath),
 		})
-
-		// Restart services
 		for _, service := range services {
 			plan.Actions = append(plan.Actions, RestoreAction{
 				Type:        "start_service",
@@ -135,9 +139,7 @@ func (r *Restorer) CreateRestorePlan(sourceType string, sourceID string, restore
 				Description: fmt.Sprintf("Start service %s", service),
 			})
 		}
-
 		plan.EstimatedTime = 60 + len(services)*10
-
 	case "files":
 		// File-level restore
 		plan.Actions = append(plan.Actions, RestoreAction{
@@ -252,13 +254,21 @@ func (r *Restorer) runRestore(job *BackupJob, plan *RestorePlan) {
 		var err error
 		switch action.Type {
 		case "snapshot":
-			err = r.createSafetySnapshot(action.Target)
+			// nos-agent takes it within the rollback, after the services
+			// stopped and right before the swap (one, not two).
 		case "stop_service":
 			err = r.stopService(action.Target)
 		case "start_service":
 			err = r.startService(action.Target)
 		case "rollback":
-			err = r.rollbackSubvolume(plan, action.Target)
+			var safety string
+			safety, err = r.rollbackSubvolume(plan, action.Target)
+			if safety != "" {
+				// Listed with the others, and named in the job.
+				snap := r.scheduler.AddSnapshot(action.Target, safety, time.Now(), "pre-rollback")
+				job.SafetySnapshot, job.SafetySnapshotID = safety, snap.ID
+				r.jobManager.UpdateJob(job)
+			}
 		case "mount":
 			err = r.mountSnapshot(action.Target)
 		case "copy":
@@ -302,11 +312,6 @@ func (r *Restorer) getAffectedServices(targetPath string) []string {
 	return []string{"smbd", "nfs-server"}
 }
 
-func (r *Restorer) createSafetySnapshot(targetPath string) error {
-	_, err := r.agentClient.CreateSnapshot(targetPath, "pre-restore")
-	return err
-}
-
 // Services are stopped and started by the agent around the rollback.
 func (r *Restorer) stopService(service string) error  { return nil }
 func (r *Restorer) startService(service string) error { return nil }
@@ -315,19 +320,19 @@ func (r *Restorer) startService(service string) error { return nil }
 // (nos-agent keeps the current state in .rollback first). Restoring from an
 // SSH destination is not supported yet: receive the snapshot on this system
 // and restore it from there.
-func (r *Restorer) rollbackSubvolume(plan *RestorePlan, targetPath string) error {
+func (r *Restorer) rollbackSubvolume(plan *RestorePlan, targetPath string) (string, error) {
 	if plan.SourceType != "local" {
-		return fmt.Errorf("restoring from a remote destination is not supported; restore a local snapshot")
+		return "", fmt.Errorf("restoring from a remote destination is not supported; restore a local snapshot")
 	}
 	for _, snap := range r.scheduler.ListSnapshots() {
 		if snap.ID == plan.SourceID {
 			if snap.Subvolume != targetPath {
-				return fmt.Errorf("snapshot %s is of %s, not %s", snap.ID, snap.Subvolume, targetPath)
+				return "", fmt.Errorf("snapshot %s is of %s, not %s", snap.ID, snap.Subvolume, targetPath)
 			}
 			return r.agentClient.RollbackSnapshot(snap, r.getAffectedServices(targetPath))
 		}
 	}
-	return fmt.Errorf("snapshot not found: %s", plan.SourceID)
+	return "", fmt.Errorf("snapshot not found: %s", plan.SourceID)
 }
 
 // File-level restore isn't done by nOS: snapshots of a share are in its

@@ -14,6 +14,7 @@ type fakeAgent struct {
 	sent     []SendRequest
 	deleted  []string
 	statuses []SendStatus
+	nested   []string
 }
 
 func (f *fakeAgent) CreateSnapshot(subvolume, tag string) (SnapshotInfo, error) {
@@ -25,7 +26,10 @@ func (f *fakeAgent) DeleteSnapshot(s *Snapshot) error {
 	f.deleted = append(f.deleted, s.AgentID)
 	return nil
 }
-func (f *fakeAgent) RollbackSnapshot(*Snapshot, []string) error { return nil }
+func (f *fakeAgent) RollbackSnapshot(*Snapshot, []string) (string, error) {
+	return "20261126-120500-pre-rollback", nil
+}
+func (f *fakeAgent) NestedSubvolumes(string) ([]string, error) { return f.nested, nil }
 func (f *fakeAgent) Send(req SendRequest) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

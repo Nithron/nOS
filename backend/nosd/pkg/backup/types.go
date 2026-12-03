@@ -103,6 +103,10 @@ type BackupJob struct {
 	SourceType  string `json:"source_type,omitempty"`  // "local", "ssh", "rclone"
 	RestoreType string `json:"restore_type,omitempty"` // "full", "files"
 	RestorePath string `json:"restore_path,omitempty"`
+	// SafetySnapshot: the snapshot of the target taken before a rollback,
+	// its name and its id in the snapshot list (F-10).
+	SafetySnapshot   string `json:"safety_snapshot,omitempty"`
+	SafetySnapshotID string `json:"safety_snapshot_id,omitempty"`
 
 	// Common fields
 	StartedAt  time.Time  `json:"started_at"`
@@ -143,6 +147,9 @@ type RestorePlan struct {
 	EstimatedTime int             `json:"estimated_time_seconds"`
 	DryRun        bool            `json:"dry_run"`
 	Actions       []RestoreAction `json:"actions"`
+	// Nested: subvolumes at the top of the target, for which a full
+	// rollback is refused (F-10).
+	Nested []string `json:"nested,omitempty"`
 }
 
 // RestoreAction represents a single restore action
