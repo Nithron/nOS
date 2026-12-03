@@ -33,11 +33,15 @@ type Replicator struct {
 	agent     AgentClient
 	snapshot  func(id string) (*Snapshot, bool)
 	pollEvery time.Duration
+	snapshots func() []*Snapshot
+	// marked records that a destination holds a snapshot (the scheduler).
+	marked func(snapID, destID string)
 }
 
 // Connect gives the replicator the agent and the scheduler's snapshots.
 func (r *Replicator) Connect(agent AgentClient, snapshots func() []*Snapshot) {
 	r.agent = agent
+	r.snapshots = snapshots
 	r.pollEvery = 3 * time.Second
 	r.snapshot = func(id string) (*Snapshot, bool) {
 		for _, s := range snapshots() {
@@ -282,6 +286,9 @@ func (r *Replicator) Replicate(destID string, snapshotID string, baseSnapshotID 
 	return job, nil
 }
 
+// SetMarker gives the replicator what records a successful replication.
+func (r *Replicator) SetMarker(f func(snapID, destID string)) { r.marked = f }
+
 // Private methods
 
 // The same rules as nos-agent's /v1/backup/send: these values reach ssh and
@@ -388,7 +395,31 @@ func (r *Replicator) runReplication(job *BackupJob, dest *Destination, snapshotI
 	r.jobManager.UpdateJob(job)
 	r.jobManager.AddLogEntry(job.ID, "info", fmt.Sprintf("Starting replication to %s", dest.Name))
 
+	auto := false
+	if baseSnapshotID == "" && r.snapshots != nil {
+		// Incremental from the newest snapshot already there (F-10).
+		if snap, ok := r.snapshot(snapshotID); ok {
+			if p := parentFor(r.snapshots(), snap, dest.ID); p != nil {
+				baseSnapshotID, auto = p.ID, true
+				job.Incremental, job.BaseSnapshot = true, p.ID
+				r.jobManager.AddLogEntry(job.ID, "info", "Sending only what changed since "+filepath.Base(p.Path))
+			}
+		}
+	}
+	if baseSnapshotID == "" {
+		job.WholeReason = "no earlier snapshot of this share was there"
+	}
 	err := r.send(job, dest, snapshotID, baseSnapshotID)
+	if err != nil && auto {
+		// The parent may be gone from the destination: send it whole once.
+		r.jobManager.AddLogEntry(job.ID, "info", "The incremental send failed; sending the whole snapshot")
+		job.Incremental, job.BaseSnapshot = false, ""
+		job.WholeReason = "the earlier snapshot was no longer there"
+		err = r.send(job, dest, snapshotID, "")
+	}
+	if err == nil && r.marked != nil {
+		r.marked(snapshotID, dest.ID)
+	}
 
 	now := time.Now()
 	job.FinishedAt = &now
@@ -416,7 +447,8 @@ func (r *Replicator) send(job *BackupJob, dest *Destination, snapshotID, baseSna
 	if !ok {
 		return fmt.Errorf("snapshot not found: %s", snapshotID)
 	}
-	req := SendRequest{Job: job.ID, Snapshot: snap.Path, Path: dest.Path}
+	// One folder per share on the destination (F-10).
+	req := SendRequest{Job: job.ID, Snapshot: snap.Path, Path: filepath.Join(dest.Path, ShareFolder(snap.Subvolume))}
 	if baseSnapshotID != "" {
 		base, ok := r.snapshot(baseSnapshotID)
 		if !ok {

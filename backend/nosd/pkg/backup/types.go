@@ -31,12 +31,15 @@ type Schedule struct {
 	Subvolumes []string          `json:"subvolumes"`
 	Frequency  ScheduleFrequency `json:"frequency"`
 	Retention  RetentionPolicy   `json:"retention"`
-	PreHooks   []string          `json:"pre_hooks,omitempty"`
-	PostHooks  []string          `json:"post_hooks,omitempty"`
-	LastRun    *time.Time        `json:"last_run,omitempty"`
-	NextRun    *time.Time        `json:"next_run,omitempty"`
-	CreatedAt  time.Time         `json:"created_at"`
-	UpdatedAt  time.Time         `json:"updated_at"`
+	// DestinationID: where each snapshot of the schedule is replicated
+	// after it is made (F-10); none when empty.
+	DestinationID string     `json:"destination_id,omitempty"`
+	PreHooks      []string   `json:"pre_hooks,omitempty"`
+	PostHooks     []string   `json:"post_hooks,omitempty"`
+	LastRun       *time.Time `json:"last_run,omitempty"`
+	NextRun       *time.Time `json:"next_run,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 // Snapshot represents a Btrfs snapshot
@@ -51,6 +54,8 @@ type Snapshot struct {
 	Tags       []string  `json:"tags,omitempty"`
 	ReadOnly   bool      `json:"read_only"`
 	Parent     string    `json:"parent,omitempty"` // For incremental backups
+	// ReplicatedTo: the destinations that hold this snapshot (F-10).
+	ReplicatedTo []string `json:"replicated_to,omitempty"`
 }
 
 // Destination represents a backup destination
@@ -98,6 +103,8 @@ type BackupJob struct {
 	SnapshotID    string `json:"snapshot_id,omitempty"`
 	Incremental   bool   `json:"incremental,omitempty"`
 	BaseSnapshot  string `json:"base_snapshot,omitempty"`
+	// WholeReason: why a replication sent the whole snapshot (F-10).
+	WholeReason string `json:"whole_reason,omitempty"`
 
 	// For restore jobs
 	SourceType  string `json:"source_type,omitempty"`  // "local", "ssh", "rclone"

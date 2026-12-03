@@ -88,7 +88,7 @@ func backupCommand(req BackupSendRequest) []string {
 		key = filepath.Join(backupKeyDir, req.Key)
 	}
 	return append(head,
-		send+` | `+ssh+` ${6:+-i "$6"} -- "$5" "btrfs receive $3"`,
+		send+` | `+ssh+` ${6:+-i "$6"} -- "$5" "mkdir -p $3 && btrfs receive $3"`,
 		"nos-backup", req.Snapshot, req.Parent, req.Path, strconv.Itoa(req.Port), req.User+"@"+req.Host, key)
 }
 

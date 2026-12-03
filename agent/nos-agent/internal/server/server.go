@@ -110,6 +110,8 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/snapshot/nested", handleSnapshotNested)
 	mux.HandleFunc("/v1/backup/send", handleBackupSend)
 	mux.HandleFunc("/v1/backup/status", handleBackupStatus)
+	mux.HandleFunc("/v1/backup/remote/list", handleBackupRemoteList)
+	mux.HandleFunc("/v1/backup/receive", handleBackupReceive)
 	mux.HandleFunc("/v1/updates/plan", handleUpdatesPlan)
 	mux.HandleFunc("/v1/updates/apply", handleUpdatesApply)
 	mux.HandleFunc("/v1/updates/status", handleUpdatesStatus)

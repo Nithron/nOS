@@ -48,7 +48,7 @@ func TestBackupCommandPipeline(t *testing.T) {
 		Target: "ssh", Host: "backup.lan", Port: 2222, User: "nos", Path: "/backups/media", Key: "id_ed25519"})
 	for _, want := range []string{
 		"btrfs [send] [-p] [/srv/shares/media/.snapshots/20261125-120000-daily] [/srv/shares/media/.snapshots/20261126-120000-daily]",
-		"[-p] [2222] [-i] [/etc/nos/backup/keys/id_ed25519] [--] [nos@backup.lan] [btrfs receive /backups/media]",
+		"[-p] [2222] [-i] [/etc/nos/backup/keys/id_ed25519] [--] [nos@backup.lan] [mkdir -p /backups/media && btrfs receive /backups/media]",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)

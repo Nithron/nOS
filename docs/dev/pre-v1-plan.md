@@ -2838,6 +2838,16 @@ described above.
      `npm run check:ui` fails on both ("InterfaceDialog.tsx:70" and
      "FilesTab.tsx:231: <input> has no label"). After: "labels: every
      form field has a name", and the whole check passes.
+141. **A backup schedule couldn't be switched on or off.** The Backup >
+     Schedules switch sends `{"enabled": false}` with PATCH, and nosd took
+     the body as the whole schedule: without a name or shares it was
+     refused as invalid, every time. Found doing F-10 part b (a schedule's
+     destination is set the same way). **Fixed** (branch
+     `revision/f10b-replication`): the body's fields go over the schedule
+     as it is. Before: `TestScheduleUpdateIsAPatch` answers `switch off:
+     500 {"error":"invalid schedule: schedule name is required"}`. After:
+     the switch and the destination each change only themselves; an
+     unknown schedule answers 404.
 140. **A failing disk showed no SMART data at all.** smartctl's exit
      status is a bit mask: bits 0 and 1 mean it couldn't run or open the
      device, the others report the disk's own state (failing, attributes
@@ -3324,6 +3334,70 @@ live test.
   - A rollback takes one safety snapshot, not two (nosd's own is gone).
     It is listed, and named in the job; the plan says when nested
     subvolumes stop the rollback.
+**Part b** (branch `revision/f10b-replication`, backend):
+- **Layout:** replicas go into a folder per share on the destination,
+  `<path>/<share>/<snapshot>`. Two shares' snapshots of the same second
+  collided before.
+- **Incremental sends:** a replication sends only what changed since the
+  newest snapshot of the share already on that destination. nosd records
+  which destinations hold each snapshot. If the parent turns out to be gone,
+  the snapshot goes whole once more. Retention keeps each destination's
+  newest snapshot as the next parent.
+- **Schedules:** a schedule may name a destination; each new snapshot is
+  sent there. Nothing replicated on its own before.
+- **Restore points** on a destination are its real snapshots, listed by
+  nos-agent over SSH or on the local disk (34: one made-up point per
+  destination, dated now).
+- **Fetch:** `POST /api/v1/backup/restore/fetch` brings one back as a local
+  snapshot of its share, through `btrfs send` on the destination into the
+  share's `.snapshots`. The restore dialog then opens it.
+- **Tests:**
+  - agent: the remote listing (local, SSH, refused names), the receive
+    pipeline with stub btrfs and ssh, the receive's validation;
+  - nosd: the share folder, an incremental send and the fallback,
+    retention keeping the parent, real restore points, a fetch that lists
+    the snapshot, another share's snapshot refused;
+  - the live test: a second snapshot goes as an increment, the first is
+    deleted here and fetched back, and its file is found in it.
+- **Web** (drawn by the nithron-site session, approved after one round of
+  notes):
+  - Backup > Schedules has "Send each snapshot to", and a row says where it
+    sends, or that its destination was removed.
+  - Off-site copies has "Snapshots there": each destination is asked on its
+    own, grouped by share, with "Here too" and "Restore from it", or "Bring
+    back" (confirmed, progress in the row).
+  - A copy's job says whether it sent only what changed, or the whole
+    snapshot and why.
+  - The destinations table and the schedules list stack under 640 px; both
+    were wider than a phone.
+  - Left for later, by the site's note: the schedule form is still a
+    hand-made modal. It moves to the shared Dialog the next time it is
+    worked on.
+**Part c (design, next):** rclone destinations (S3, B2, SFTP, WebDAV).
+- **Package:** rclone is Debian's (`rclone` 1.60.1 in trixie): the ISO's
+  list and the nos package depend on it.
+- **Keys:**
+  - nos-agent keeps the rclone config root-only
+    (`/etc/nos/backup/rclone.conf`, 0600). Each destination is a backend
+    remote wrapped by a `crypt` remote.
+  - nOS generates the crypt password and salt; the API never returns them.
+  - The admin can download them once, as a recovery file, at creation.
+    Without it, a lost NAS's cloud copies can't be read.
+  - nosd stores only the remote's name.
+- **Format:**
+  - Each snapshot is a `btrfs send` stream stored as a file:
+    `<share>/<snapshot>.full.btrfs`, or `<snapshot>.from-<parent>.btrfs`
+    (an increment from the newest snapshot already there).
+  - There is a full stream at least every 10 sends, so a restore never
+    needs a long chain.
+  - Writes go through `rclone rcat`; listing is `rclone lsf`.
+- **Restore:** a snapshot comes back by receiving its last full stream and
+  the increments after it, in order (`rclone cat | btrfs receive`). Only
+  the target is kept; the received intermediates are deleted.
+- **Retention there:** none yet, as with SSH (stated in the UI).
+- **Tests:** CI runs MinIO and an SFTP server in containers. The live backup
+  test sends twice (full, then increment), deletes the local snapshots,
+  brings the second back through the chain, and restores a file.
 - Overwriting in place is left out. It would write through a tree the
   share's users can change, and needs directory-fd operations; restoring
   into a new folder is safe now.

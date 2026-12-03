@@ -1,7 +1,16 @@
 import { useState } from 'react'
 import { formatDateTime } from '@/lib/datetime'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AddIcon, CloseIcon, ConnectionIcon, DeleteIcon, DiskIcon, KeyIcon, SendTestIcon, ServerIcon } from '@/components/icons'
+import {
+  AddIcon,
+  CloseIcon,
+  ConnectionIcon,
+  DeleteIcon,
+  DiskIcon,
+  KeyIcon,
+  SendTestIcon,
+  ServerIcon,
+} from '@/components/icons'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card } from '@/components/ui/card-enhanced'
 import { Button } from '@/components/ui/button'
@@ -27,6 +36,7 @@ import {
 import { toast } from '@/components/ui/toast'
 import { getErrorMessage } from '@/lib/nos-client'
 import { backupApi } from '@/api/backup'
+import { DestinationSnapshots } from '@/components/backup/DestinationSnapshots'
 import type { BackupJob, CreateDestinationRequest, Destination, JobState } from '@/api/backup.types'
 
 // The backend's rules (pkg/backup/replication.go).
@@ -365,6 +375,40 @@ function DestinationsCard() {
     onError: (e) => toast.error(getErrorMessage(e)),
   })
   const list = data?.destinations ?? []
+  const actions = (d: Destination) => (
+    <div className="flex flex-wrap justify-end gap-1">
+      <Button variant="outline" size="sm" onClick={() => setCopyTo(d)}>
+        <SendTestIcon className="mr-1 h-4 w-4" aria-hidden />
+        Copy now
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => test.mutate(d)}
+        disabled={test.isPending}
+        title="Check the connection"
+      >
+        <ConnectionIcon className="h-4 w-4" aria-hidden />
+        <span className="sr-only">Check the connection to {d.name}</span>
+      </Button>
+      {d.type === 'ssh' && (
+        <Button variant="ghost" size="sm" onClick={() => setKeyFor(d)} title="Replace the SSH key">
+          <KeyIcon className="h-4 w-4" aria-hidden />
+          <span className="sr-only">Replace the SSH key of {d.name}</span>
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => remove.mutate(d)}
+        disabled={remove.isPending}
+        title="Remove"
+      >
+        <DeleteIcon className="h-4 w-4 text-ink" aria-hidden />
+        <span className="sr-only">Remove {d.name}</span>
+      </Button>
+    </div>
+  )
 
   return (
     <Card
@@ -386,66 +430,43 @@ function DestinationsCard() {
           your snapshots off this one.
         </p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Where</TableHead>
-              <TableHead>Last check</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <>
+          {/* Under 640 px each destination stacks: name and where, the last check, the actions. */}
+          <ul className="divide-y divide-hairline sm:hidden">
             {list.map((d) => (
-              <TableRow key={d.id}>
-                <TableCell className="font-medium">{d.name}</TableCell>
-                <TableCell className="font-mono text-xs">{target(d)}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  {d.last_test ? formatDateTime(d.last_test) : 'Never'}
-                </TableCell>
-                <TableCell>
-                  <div className="flex justify-end gap-1">
-                    <Button variant="outline" size="sm" onClick={() => setCopyTo(d)}>
-                      <SendTestIcon className="mr-1 h-4 w-4" aria-hidden />
-                      Copy now
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => test.mutate(d)}
-                      disabled={test.isPending}
-                      title="Check the connection"
-                    >
-                      <ConnectionIcon className="h-4 w-4" aria-hidden />
-                      <span className="sr-only">Check the connection to {d.name}</span>
-                    </Button>
-                    {d.type === 'ssh' && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setKeyFor(d)}
-                        title="Replace the SSH key"
-                      >
-                        <KeyIcon className="h-4 w-4" aria-hidden />
-                        <span className="sr-only">Replace the SSH key of {d.name}</span>
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => remove.mutate(d)}
-                      disabled={remove.isPending}
-                      title="Remove"
-                    >
-                      <DeleteIcon className="h-4 w-4 text-destructive" aria-hidden />
-                      <span className="sr-only">Remove {d.name}</span>
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
+              <li key={d.id} className="space-y-1 py-3">
+                <p className="font-medium">{d.name}</p>
+                <p className="break-all font-mono text-xs">{target(d)}</p>
+                <p className="text-sm text-muted-foreground">
+                  Last check {d.last_test ? formatDateTime(d.last_test) : 'never'}
+                </p>
+                {actions(d)}
+              </li>
             ))}
-          </TableBody>
-        </Table>
+          </ul>
+          <Table className="hidden sm:table">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Where</TableHead>
+                <TableHead>Last check</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell className="font-medium">{d.name}</TableCell>
+                  <TableCell className="font-mono text-xs">{target(d)}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {d.last_test ? formatDateTime(d.last_test) : 'Never'}
+                  </TableCell>
+                  <TableCell>{actions(d)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </>
       )}
       <AddDestinationDialog open={adding} onOpenChange={setAdding} />
       <SSHKeyDialog dest={keyFor} onClose={() => setKeyFor(null)} />
@@ -510,8 +531,15 @@ function CopiesCard() {
                     {j.state}
                   </StatusMark>
                   {j.state === 'running' && (
-                    <Meter className="mt-1" value={j.progress} kind="progress" blocks={10} label="Copy progress" />
+                    <Meter
+                      className="mt-1"
+                      value={j.progress}
+                      kind="progress"
+                      blocks={10}
+                      label="Copy progress"
+                    />
                   )}
+                  {j.type === 'replicate' && <SendLine job={j} />}
                   {j.error && <p className="mt-1 text-xs text-status-failed-text">{j.error}</p>}
                 </TableCell>
                 <TableCell className="text-right">
@@ -542,6 +570,36 @@ function CopiesCard() {
  * /remote/jobs; it now uses the backup service's destinations and
  * replication.)
  */
+/** The snapshots on each destination, each asked on its own (F-10). */
+function DestinationSnapshotsCard() {
+  const { data } = useQuery({ queryKey: keys.destinations, queryFn: backupApi.destinations.list })
+  const list = data?.destinations ?? []
+  if (list.length === 0) return null
+  return (
+    <Card title="Snapshots there" description="What each destination holds, asked there now">
+      <div className="space-y-6">
+        {list.map((d) => (
+          <DestinationSnapshots key={d.id} dest={d} />
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+/** How a replication sent: only what changed, or whole and why (F-10). */
+function SendLine({ job }: { job: BackupJob }) {
+  const { data } = useQuery({ queryKey: ['snapshots'], queryFn: () => backupApi.snapshots.list() })
+  const base = data?.snapshots.find((s) => s.id === job.base_snapshot)
+  const since = base ? formatDateTime(base.created_at) : 'the last copy'
+  const done = job.state === 'succeeded'
+  const text = job.incremental
+    ? `${done ? 'Sent' : 'Sending'} only what changed since ${since}`
+    : done
+      ? `Sent whole${job.whole_reason ? `: ${job.whole_reason}.` : ''}`
+      : 'Sending the whole snapshot'
+  return <p className="mt-1 text-xs text-muted-foreground">{text}</p>
+}
+
 export function Remote() {
   return (
     <div className="space-y-6">
@@ -552,6 +610,7 @@ export function Remote() {
       {/* One ruled group: the two panels share their border. */}
       <div className="[&>*+*]:-mt-px">
         <DestinationsCard />
+        <DestinationSnapshotsCard />
         <CopiesCard />
       </div>
     </div>

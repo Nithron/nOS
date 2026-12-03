@@ -26,6 +26,8 @@ type Scheduler struct {
 	mu          sync.RWMutex
 	agentClient AgentClient
 	jobManager  *JobManager
+	// replicate sends a new snapshot of a schedule to its destination.
+	replicate func(destID, snapID string)
 }
 
 // AgentClient is what backups need from nos-agent (nosd can't snapshot,
@@ -42,6 +44,10 @@ type AgentClient interface {
 	// NestedSubvolumes lists the subvolumes at the top of path, which a
 	// rollback of the whole of it refuses.
 	NestedSubvolumes(path string) ([]string, error)
+	// ListRemote lists the snapshots on a destination; Receive brings one
+	// back (followed with SendStatus, like a send).
+	ListRemote(dest RemoteRequest) ([]RemoteSnapshot, error)
+	Receive(req ReceiveRequest) error
 	Send(req SendRequest) error
 	SendStatus(job string) (SendStatus, error)
 }
@@ -319,6 +325,24 @@ func (s *Scheduler) AddSnapshot(subvolume, agentID string, created time.Time, ta
 	_ = s.saveState()
 	return *snap
 }
+
+// MarkReplicated records that destID holds the snapshot (F-10).
+func (s *Scheduler) MarkReplicated(snapID, destID string) {
+	s.mu.Lock()
+	for _, snaps := range s.snapshots {
+		for _, snap := range snaps {
+			if snap.ID == snapID && !hasDest(snap, destID) {
+				snap.ReplicatedTo = append(snap.ReplicatedTo, destID)
+			}
+		}
+	}
+	s.mu.Unlock()
+	_ = s.saveState()
+}
+
+// SetReplicate gives the scheduler what replicates a schedule's new
+// snapshots to its destination (the replicator; F-10).
+func (s *Scheduler) SetReplicate(f func(destID, snapID string)) { s.replicate = f }
 
 // FindSnapshot returns a copy of the snapshot with this id.
 func (s *Scheduler) FindSnapshot(id string) (Snapshot, bool) {
@@ -621,6 +645,13 @@ func (s *Scheduler) runSnapshotJob(job *BackupJob, subvolumes []string, tag stri
 		// Update progress
 		job.Progress = (len(createdSnapshots) * 100) / len(subvolumes)
 		s.jobManager.UpdateJob(job)
+	}
+
+	// A schedule with a destination sends each new snapshot there (F-10).
+	if schedule != nil && schedule.DestinationID != "" && s.replicate != nil {
+		for _, snap := range createdSnapshots {
+			s.replicate(schedule.DestinationID, snap.ID)
+		}
 	}
 
 	// Apply retention if this was a scheduled backup

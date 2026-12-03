@@ -72,6 +72,11 @@ func (s *Scheduler) applyRetention(schedule *Schedule) {
 			}
 		}
 		keep := keepByRetention(mine, schedule.Retention, time.Local)
+		// The newest snapshot on each destination stays: the next
+		// incremental send starts from it.
+		for id := range replicaParents(mine) {
+			keep[id] = true
+		}
 		for _, snap := range mine {
 			if !keep[snap.ID] {
 				drop = append(drop, snap)
