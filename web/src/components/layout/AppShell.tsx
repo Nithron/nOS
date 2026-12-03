@@ -236,7 +236,7 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
       </div>
 
       {/* Alerts panel: a dialog at the right, with its focus trapped and
-          returned, and Escape to close (pre-v1 #102). */}
+          returned, and Escape to close (pre-v1 issue 102). */}
       <DialogPrimitive.Root open={alertsOpen} onOpenChange={setAlertsOpen}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-page/70" />

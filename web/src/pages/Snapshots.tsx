@@ -257,7 +257,16 @@ function CreateSnapshotDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !isCreating) onClose(); }}>
-      <DialogContent className="block max-w-md" aria-describedby={undefined}>
+      <DialogContent
+        className="block max-w-md"
+        aria-describedby={undefined}
+        // The shares load after it opens: start on the dialog, so the
+        // first Tab reaches the first share, not the last field.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement | null)?.focus();
+        }}
+      >
         <DialogTitle className="text-lg font-[560] mb-4">Create snapshot</DialogTitle>
         
         <div className="space-y-4">
