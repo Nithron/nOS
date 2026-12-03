@@ -109,14 +109,17 @@ export function withProvider(f: CertForm, p: Provider): CertForm {
   return { ...f, provider: p, ...providerDefaults(p) }
 }
 
-/** The saved settings as the Change dialog shows them: secrets as set. Only
- * the provider's non-secret values nOS keeps (none today) are known. */
+/** The saved settings as the Change dialog shows them: the provider's
+ * values nOS keeps, its secrets as set. */
 export function formFromConfig(c: HTTPSConfig): CertForm {
   const f = newCertForm()
   const provider = (PROVIDERS.find((p) => p.value === c.dns_provider)?.value ??
     'cloudflare') as Provider
   const withP = withProvider(f, provider)
   for (const k of Object.keys(withP.secrets)) withP.secrets[k] = { state: 'set' }
+  for (const [k, v] of Object.entries(c.dns_settings ?? {})) {
+    if (k in withP.values) withP.values[k] = k === 'RFC2136_TSIG_KEY' ? v.replace(/\.$/, '') : v
+  }
   return {
     ...withP,
     method: c.mode === 'http_01' ? 'http_01' : 'dns_01',

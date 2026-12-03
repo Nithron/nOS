@@ -16,8 +16,26 @@ import (
 
 var dnsProviders = map[string]bool{"cloudflare": true, "route53": true, "rfc2136": true}
 
-// How the job is followed; tests shorten them.
-var (
+// dnsSecrets are the credentials never kept or answered by nosd.
+var dnsSecrets = map[string]bool{"CLOUDFLARE_DNS_API_TOKEN": true, "AWS_SECRET_ACCESS_KEY": true, "RFC2136_TSIG_SECRET": true}
+
+// dnsSettings are the credentials that aren't secrets, to keep.
+func dnsSettings(creds map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range creds {
+		if !dnsSecrets[k] && v != "" && v != "***" && len(v) <= 512 {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// How the job is followed (HTTPSManager.pollEvery and jobLimit; tests
+// shorten them).
+const (
 	dnsPollEvery = 3 * time.Second
 	dnsJobLimit  = 10 * time.Minute
 )
@@ -63,6 +81,7 @@ func (hm *HTTPSManager) startDNS01Locked(next *HTTPSConfig, req ConfigureHTTPSRe
 		return fmt.Errorf("the certificate could not be asked for: %w", err)
 	}
 	next.DNSProvider, next.Directory, next.Job, next.Status = provider, dir, job, "pending"
+	next.DNSSettings = dnsSettings(creds)
 	go hm.followDNS01(job, next.Domain)
 	return nil
 }
@@ -70,10 +89,10 @@ func (hm *HTTPSManager) startDNS01Locked(next *HTTPSConfig, req ConfigureHTTPSRe
 // followDNS01 waits for lego, then serves the certificate. Only the job of
 // the current configuration changes it.
 func (hm *HTTPSManager) followDNS01(job, domain string) {
-	deadline := time.Now().Add(dnsJobLimit)
+	deadline := time.Now().Add(hm.jobLimit)
 	var st acmeUnit
 	for {
-		time.Sleep(dnsPollEvery)
+		time.Sleep(hm.pollEvery)
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		err := hm.agent.GetJSON(ctx, "/v1/acme/status?job="+job, &st)
 		cancel()
@@ -81,7 +100,7 @@ func (hm *HTTPSManager) followDNS01(job, domain string) {
 			break
 		}
 		if time.Now().After(deadline) {
-			hm.finishDNS01(job, fmt.Errorf("no certificate after %s", dnsJobLimit), nil)
+			hm.finishDNS01(job, fmt.Errorf("no certificate after %s", hm.jobLimit), nil)
 			return
 		}
 	}
@@ -189,5 +208,6 @@ func (hm *HTTPSManager) Retry() error {
 	if c.Mode == HTTPSModeSelfSigned {
 		return fmt.Errorf("there is no certificate to ask for: the self-signed one needs none")
 	}
-	return hm.Configure(ConfigureHTTPSRequest{Mode: c.Mode, Domain: c.Domain, Email: c.Email, DNSProvider: c.DNSProvider, Directory: c.Directory})
+	return hm.Configure(ConfigureHTTPSRequest{Mode: c.Mode, Domain: c.Domain, Email: c.Email, DNSProvider: c.DNSProvider,
+		Directory: c.Directory, DNSCredentials: c.DNSSettings})
 }

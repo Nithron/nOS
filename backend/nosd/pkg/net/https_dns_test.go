@@ -58,11 +58,11 @@ func (a *acmeAgent) sent(path string) []map[string]any {
 	return a.posts[path]
 }
 
-func fastDNSPolling(t *testing.T) {
+func newFastManager(t *testing.T, agent AgentJSON) *HTTPSManager {
 	t.Helper()
-	p, l := dnsPollEvery, dnsJobLimit
-	dnsPollEvery, dnsJobLimit = time.Millisecond, time.Second
-	t.Cleanup(func() { dnsPollEvery, dnsJobLimit = p, l })
+	hm := NewHTTPSManager(filepath.Join(t.TempDir(), "https.json"), agent)
+	hm.pollEvery, hm.jobLimit = time.Millisecond, time.Second
+	return hm
 }
 
 func waitStatus(t *testing.T, hm *HTTPSManager, want string) *HTTPSConfig {
@@ -80,9 +80,8 @@ func waitStatus(t *testing.T, hm *HTTPSManager, want string) *HTTPSConfig {
 }
 
 func TestDNS01(t *testing.T) {
-	fastDNSPolling(t)
 	agent := &acmeAgent{states: []acmeUnit{{State: "running"}, {State: "succeeded"}}}
-	hm := NewHTTPSManager(filepath.Join(t.TempDir(), "https.json"), agent)
+	hm := newFastManager(t, agent)
 	err := hm.Configure(ConfigureHTTPSRequest{Mode: HTTPSModeDNS01, Domain: "NAS.example.org", Email: "me@example.org",
 		DNSProvider: "cloudflare", DNSCredentials: map[string]string{"CLOUDFLARE_DNS_API_TOKEN": "tok"}, Directory: "staging"})
 	if err != nil {
@@ -101,15 +100,17 @@ func TestDNS01(t *testing.T) {
 		t.Fatalf("config: %+v", c)
 	}
 	b, _ := json.Marshal(c)
+	if c.DNSSettings != nil {
+		t.Fatalf("a token-only provider kept settings: %v", c.DNSSettings)
+	}
 	if strings.Contains(string(b), "tok") {
 		t.Fatalf("the token is in the settings: %s", b)
 	}
 }
 
 func TestDNS01Failure(t *testing.T) {
-	fastDNSPolling(t)
 	agent := &acmeAgent{states: []acmeUnit{{State: "failed", Log: []string{"a", "acme: error presenting token: cloudflare: failed to find zone example.org", "b"}}}}
-	hm := NewHTTPSManager(filepath.Join(t.TempDir(), "https.json"), agent)
+	hm := newFastManager(t, agent)
 	if err := hm.Configure(ConfigureHTTPSRequest{Mode: HTTPSModeDNS01, Domain: "nas.example.org", Email: "me@example.org", DNSProvider: "cloudflare"}); err != nil {
 		t.Fatal(err)
 	}
@@ -130,11 +131,10 @@ func TestDNS01Failure(t *testing.T) {
 // A newer configuration supersedes the job being followed; the live test's
 // directory comes from nosd's environment only.
 func TestDNS01SupersededAndTestDirectory(t *testing.T) {
-	fastDNSPolling(t)
 	t.Setenv("NOS_ACME_DIRECTORY", "https://localhost:14000/dir")
 	t.Setenv("NOS_ACME_CA_FILE", "/run/pebble-root.pem")
 	agent := &acmeAgent{states: []acmeUnit{{State: "running"}}}
-	hm := NewHTTPSManager(filepath.Join(t.TempDir(), "https.json"), agent)
+	hm := newFastManager(t, agent)
 	if err := hm.Configure(ConfigureHTTPSRequest{Mode: HTTPSModeDNS01, Domain: "nas.example.org", Email: "me@example.org", DNSProvider: "rfc2136"}); err != nil {
 		t.Fatal(err)
 	}
@@ -156,9 +156,8 @@ func TestDNS01SupersededAndTestDirectory(t *testing.T) {
 // A failed renewal shows while the certificate is still valid; a retry
 // asks again with the saved settings and no credentials.
 func TestDNS01RenewalAndRetry(t *testing.T) {
-	fastDNSPolling(t)
 	agent := &acmeAgent{states: []acmeUnit{{State: "succeeded"}}}
-	hm := NewHTTPSManager(filepath.Join(t.TempDir(), "https.json"), agent)
+	hm := newFastManager(t, agent)
 	if err := hm.Configure(ConfigureHTTPSRequest{Mode: HTTPSModeDNS01, Domain: "nas.example.org", Email: "me@example.org", DNSProvider: "cloudflare",
 		DNSCredentials: map[string]string{"CLOUDFLARE_DNS_API_TOKEN": "tok"}}); err != nil {
 		t.Fatal(err)
@@ -180,4 +179,26 @@ func TestDNS01RenewalAndRetry(t *testing.T) {
 		t.Fatalf("the retry asked: %v", asks)
 	}
 	waitStatus(t, hm, "active")
+}
+
+// The provider's values that aren't secrets are kept for a change and a
+// retry; the secret never is.
+func TestDNS01KeepsSettings(t *testing.T) {
+	agent := &acmeAgent{states: []acmeUnit{{State: "succeeded"}}}
+	hm := newFastManager(t, agent)
+	creds := map[string]string{"RFC2136_NAMESERVER": "192.168.1.2:53", "RFC2136_TSIG_KEY": "nos-acme.", "RFC2136_TSIG_SECRET": "c2VjcmV0", "RFC2136_TSIG_ALGORITHM": "hmac-sha256."}
+	if err := hm.Configure(ConfigureHTTPSRequest{Mode: HTTPSModeDNS01, Domain: "nas.example.org", Email: "me@example.org", DNSProvider: "rfc2136", DNSCredentials: creds}); err != nil {
+		t.Fatal(err)
+	}
+	c := waitStatus(t, hm, "active")
+	if c.DNSSettings["RFC2136_NAMESERVER"] != "192.168.1.2:53" || c.DNSSettings["RFC2136_TSIG_SECRET"] != "" {
+		t.Fatalf("settings: %v", c.DNSSettings)
+	}
+	if err := hm.Retry(); err != nil {
+		t.Fatal(err)
+	}
+	asked := agent.sent("/v1/acme/dns")[1]["credentials"].(map[string]any)
+	if asked["RFC2136_NAMESERVER"] != "192.168.1.2:53" || asked["RFC2136_TSIG_SECRET"] != nil {
+		t.Fatalf("the retry asked: %v", asked)
+	}
 }

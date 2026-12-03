@@ -145,6 +145,9 @@ type HTTPSConfig struct {
 	// RenewalError: the renewal timer's last run failed (while the
 	// certificate is still valid); LastRenewal is when it ran.
 	RenewalError string `json:"renewal_error,omitempty"`
+	// DNSSettings: the provider's values that aren't secrets (a server, a
+	// key name, a region), so a change needn't type them again.
+	DNSSettings map[string]string `json:"dns_settings,omitempty"`
 }
 
 // TOTPConfig represents TOTP configuration for a user

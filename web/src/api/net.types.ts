@@ -116,6 +116,8 @@ export interface HTTPSConfig {
    * that failed while the certificate is still valid. */
   directory?: 'production' | 'staging';
   renewal_error?: string;
+  /** The provider's values that aren't secrets (a server, a key name). */
+  dns_settings?: Record<string, string>;
 }
 
 /** POST /v1/net/https/configure (F-12 adds the DNS-01 fields). */

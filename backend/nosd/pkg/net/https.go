@@ -34,11 +34,13 @@ type HTTPSManager struct {
 	config    *HTTPSConfig
 	statePath string
 	agent     AgentJSON
+	// DNS-01: how often the job is read, and for how long (F-12).
+	pollEvery, jobLimit time.Duration
 }
 
 // NewHTTPSManager loads the saved settings; none means self-signed only.
 func NewHTTPSManager(statePath string, agent AgentJSON) *HTTPSManager {
-	hm := &HTTPSManager{statePath: statePath, agent: agent}
+	hm := &HTTPSManager{statePath: statePath, agent: agent, pollEvery: dnsPollEvery, jobLimit: dnsJobLimit}
 	if data, err := os.ReadFile(statePath); err == nil {
 		var c HTTPSConfig
 		if json.Unmarshal(data, &c) == nil {
