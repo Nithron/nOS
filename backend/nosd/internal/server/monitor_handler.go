@@ -58,6 +58,7 @@ func (h *MonitorHandler) Routes(adminRequired func(http.Handler) http.Handler) c
 		// Channels
 		r.Get("/channels", h.ListChannels)
 		r.Post("/channels", h.CreateChannel)
+		r.Post("/channels/test", h.TestChannelForm)
 		r.Get("/channels/{id}", h.GetChannel)
 		r.Patch("/channels/{id}", h.UpdateChannel)
 		r.Delete("/channels/{id}", h.DeleteChannel)
@@ -374,4 +375,19 @@ func (h *MonitorHandler) CheckAlertsNow(w http.ResponseWriter, r *http.Request) 
 	}
 	h.checkNow(r.Context())
 	h.ListActiveAlerts(w, r)
+}
+
+// TestChannelForm sends a test with a channel's settings as the form has
+// them, before they are saved (F-11).
+func (h *MonitorHandler) TestChannelForm(w http.ResponseWriter, r *http.Request) {
+	var ch alerts.NotificationChannel
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&ch); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if err := h.alertEngine.TestChannelConfig(&ch); err != nil {
+		respondJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{"success": true})
 }

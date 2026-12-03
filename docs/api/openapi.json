@@ -1491,6 +1491,19 @@
         ]
       }
     },
+    "/api/v1/monitor/alerts/channels/test": {
+      "post": {
+        "operationId": "postMonitorAlertsChannelsTest",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "monitor"
+        ]
+      }
+    },
     "/api/v1/monitor/alerts/channels/{id}": {
       "delete": {
         "operationId": "deleteMonitorAlertsChannelsId",

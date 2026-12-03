@@ -91,3 +91,29 @@ func keepSecrets(existing, update *NotificationChannel) {
 		}
 	}
 }
+
+// TestChannelConfig sends a test through a channel as the form has it, not
+// yet saved. Editing a saved channel (ch.ID set), a secret sent back as
+// Masked or left out is the saved one. Nothing is recorded.
+func (e *Engine) TestChannelConfig(ch *NotificationChannel) error {
+	if _, ok := secretKeys[ch.Type]; !ok {
+		return errorf("unsupported channel type: %s", ch.Type)
+	}
+	test := copyChannel(ch)
+	if ch.ID != "" {
+		e.mu.RLock()
+		existing, ok := e.channels[ch.ID]
+		if ok {
+			existing = copyChannel(existing)
+		}
+		e.mu.RUnlock()
+		if !ok {
+			return errorf("channel not found: %s", ch.ID)
+		}
+		keepSecrets(existing, test)
+	}
+	return e.send(test, NotificationMessage{
+		Title: "Test alert", Body: "A test from nOS: this channel works.", Severity: SeverityInfo,
+		Timestamp: e.now(), Hostname: e.hostname, State: "test",
+	})
+}
