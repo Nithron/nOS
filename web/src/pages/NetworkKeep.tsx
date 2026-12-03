@@ -32,7 +32,7 @@ function Line({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 }
 
 const signInLink = (
-  <Link to="/login" className="underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
+  <Link to="/login" className="btn btn-line">
     Sign in
   </Link>
 )

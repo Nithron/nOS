@@ -6,6 +6,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { NoticeIcon, OpenExternalIcon, WarningIcon } from '@/components/icons'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Working } from '@/components/ui/pixel'
 import { addressURL, bareAddress, keepPageURL, minutesSeconds } from '@/api/network'
 import { useSecondsLeft, type ChangeState } from './useNetworkChange'
 
@@ -85,6 +86,15 @@ export function WaitingBanner({
   )
 }
 
+/** The page's own state while nOS doesn't answer here. */
+function Waiting() {
+  return (
+    <p>
+      <Working className="text-sm">Waiting for nOS here</Working>
+    </p>
+  )
+}
+
 /** Focus on the panel's heading when it appears, so it is read first. */
 function useFocusHeading() {
   const ref = useRef<HTMLHeadingElement>(null)
@@ -109,6 +119,7 @@ function MovedPanel({ state }: { state: Extract<ChangeState, { kind: 'moved' }> 
           offers Keep. If nobody keeps it within <TimeLeft revertAt={state.revertAt} />, the
           previous settings come back.
         </p>
+        <Waiting />
       </section>
     )
   }
@@ -146,6 +157,7 @@ function MovedPanel({ state }: { state: Extract<ChangeState, { kind: 'moved' }> 
           <OpenExternalIcon className="ml-2 h-4 w-4" />
         </a>
       )}
+      <Waiting />
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <NoticeIcon className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
         <span>

@@ -59,7 +59,8 @@ interface FieldProps {
 
 function Field({ id, label, hint, error, editable, value, placeholder, onChange }: FieldProps) {
   const describedBy =
-    [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+    [hint && editable && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') ||
+    undefined
   return (
     <div>
       <Label htmlFor={editable ? id : undefined} className="mb-1 block">
@@ -82,7 +83,13 @@ function Field({ id, label, hint, error, editable, value, placeholder, onChange 
         </p>
       )}
       {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-sm text-muted-foreground">
+        // Under a value nobody can type into, the hint keeps its room but
+        // not its words: the dialog's height doesn't move.
+        <p
+          id={`${id}-hint`}
+          className={`mt-1 text-sm text-muted-foreground ${editable ? '' : 'invisible'}`}
+          aria-hidden={editable ? undefined : true}
+        >
           {hint}
         </p>
       )}

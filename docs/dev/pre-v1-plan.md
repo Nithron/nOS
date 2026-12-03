@@ -2641,7 +2641,9 @@ described above.
      way. Before: `configureInterface` in the web client had one caller
      (setup), whose change would now be reverted after 90 seconds. After:
      unit tests for the address checks and the token; contract and UI
-     checks pass; captures sent to the site session for sign-off.
+     checks pass; the captures (every state, light and dark, 1280 and
+     400, and the setup step at 400) approved by the site session after
+     its four notes were made.
      - The installer's late command moves the interface the installer set up
        (DHCP, or a static address with its netmask, gateway and DNS) into
        its `/etc/systemd/network/10-<iface>.network`, keeps only the
