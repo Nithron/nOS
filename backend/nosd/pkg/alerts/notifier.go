@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/smtp"
 	"strconv"
 	"strings"
 	"text/template"
@@ -28,8 +26,13 @@ type Notifier struct {
 func NewNotifier(logger zerolog.Logger) *Notifier {
 	return &Notifier{
 		logger: logger.With().Str("component", "notifier").Logger(),
+		// A webhook gets 10 s and no redirect is followed (F-11): a
+		// redirect would carry the signed alert somewhere not chosen.
 		httpClient: &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout: 10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
 		},
 	}
 }
@@ -66,99 +69,13 @@ func (n *Notifier) sendEmail(channel *NotificationChannel, msg NotificationMessa
 		subject = msg.Title
 	}
 
-	message := emailMessage(config.From, config.To, subject, n.formatEmailBody(msg))
-
-	// Connect to SMTP server
-	addr := fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)
-
-	var auth smtp.Auth
-	if config.SMTPUser != "" && config.SMTPPassword != "" {
-		auth = smtp.PlainAuth("", config.SMTPUser, config.SMTPPassword, config.SMTPHost)
-	}
-
-	// Send email
-	var err error
-	if config.UseTLS || config.SMTPPort == 465 {
-		// TLS connection
-		err = n.sendEmailTLS(addr, auth, config.From, config.To, message)
-	} else if config.UseSTARTTLS || config.SMTPPort == 587 {
-		// STARTTLS
-		err = smtp.SendMail(addr, auth, config.From, config.To, message)
-	} else {
-		// Plain SMTP
-		err = smtp.SendMail(addr, nil, config.From, config.To, message)
-	}
-
-	return err
+	message := emailMessage(config.From, config.To, subject, emailText(msg), n.formatEmailBody(msg), msg.Timestamp)
+	return sendSMTP(config, message)
 }
 
 // headerValue keeps a header on one line: a line break in a rule name or an
 // address would otherwise start a header of its own.
 var headerValue = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
-
-// emailMessage builds an alert mail: its headers, one line each, then the
-// HTML body.
-func emailMessage(from string, to []string, subject, body string) []byte {
-	var message bytes.Buffer
-	message.WriteString("From: " + headerValue.Replace(from) + "\r\n")
-	message.WriteString("To: " + headerValue.Replace(strings.Join(to, ", ")) + "\r\n")
-	message.WriteString("Subject: " + headerValue.Replace(subject) + "\r\n")
-	message.WriteString("MIME-Version: 1.0\r\n")
-	message.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
-	message.WriteString("\r\n")
-	message.WriteString(body)
-	return message.Bytes()
-}
-
-// sendEmailTLS sends email over TLS
-func (n *Notifier) sendEmailTLS(addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
-	tlsConfig := &tls.Config{
-		ServerName: strings.Split(addr, ":")[0],
-	}
-
-	conn, err := tls.Dial("tcp", addr, tlsConfig)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	client, err := smtp.NewClient(conn, tlsConfig.ServerName)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
-
-	if auth != nil {
-		if err := client.Auth(auth); err != nil {
-			return err
-		}
-	}
-
-	if err := client.Mail(from); err != nil {
-		return err
-	}
-
-	for _, recipient := range to {
-		if err := client.Rcpt(recipient); err != nil {
-			return err
-		}
-	}
-
-	w, err := client.Data()
-	if err != nil {
-		return err
-	}
-
-	if _, err := w.Write(msg); err != nil {
-		return err
-	}
-
-	if err := w.Close(); err != nil {
-		return err
-	}
-
-	return client.Quit()
-}
 
 // formatEmailBody formats the email body
 func (n *Notifier) formatEmailBody(msg NotificationMessage) string {
@@ -171,7 +88,7 @@ func (n *Notifier) formatEmailBody(msg NotificationMessage) string {
 	}
 
 	stateIcon := "⚠️"
-	if msg.State == "cleared" {
+	if msg.State == "cleared" || msg.State == "resolved" {
 		stateIcon = "✅"
 		severityColor = "#28a745"
 	}
@@ -357,7 +274,7 @@ func (n *Notifier) sendNtfy(channel *NotificationChannel, msg NotificationMessag
 	tags := config.Tags
 	if len(tags) == 0 {
 		tags = []string{string(msg.Severity)}
-		if msg.State == "cleared" {
+		if msg.State == "cleared" || msg.State == "resolved" {
 			tags = append(tags, "white_check_mark")
 		} else {
 			tags = append(tags, "warning")

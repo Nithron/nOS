@@ -110,15 +110,18 @@ type AlertEvent struct {
 
 // EmailConfig holds email channel configuration
 type EmailConfig struct {
-	SMTPHost     string   `json:"smtp_host"`
-	SMTPPort     int      `json:"smtp_port"`
-	SMTPUser     string   `json:"smtp_user,omitempty"`
-	SMTPPassword string   `json:"smtp_password,omitempty"`
-	UseTLS       bool     `json:"use_tls"`
-	UseSTARTTLS  bool     `json:"use_starttls"`
-	From         string   `json:"from"`
-	To           []string `json:"to"`
-	Subject      string   `json:"subject,omitempty"`
+	SMTPHost     string `json:"smtp_host"`
+	SMTPPort     int    `json:"smtp_port"`
+	SMTPUser     string `json:"smtp_user,omitempty"`
+	SMTPPassword string `json:"smtp_password,omitempty"`
+	UseTLS       bool   `json:"use_tls"`
+	UseSTARTTLS  bool   `json:"use_starttls"`
+	// Security: "tls" (on connect), "starttls" (required) or "none"; older
+	// channels have only the flags above (F-11).
+	Security string   `json:"security,omitempty"`
+	From     string   `json:"from"`
+	To       []string `json:"to"`
+	Subject  string   `json:"subject,omitempty"`
 }
 
 // WebhookConfig holds webhook channel configuration
