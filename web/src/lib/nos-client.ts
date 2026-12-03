@@ -271,12 +271,8 @@ export const http = {
     setNTP: (data: any) => httpCore.post('/v1/system/ntp', data),
   },
   
-  // Network endpoints
-  network: {
-    getInterfaces: () => httpCore.get('/v1/network/interfaces'),
-    configureInterface: (iface: string, config: any) => httpCore.post(`/v1/network/interfaces/${iface}`, config),
-  },
-  
+  // (Network interfaces: src/api/network.ts.)
+
   // Telemetry endpoints
   telemetry: {
     setConsent: (data: any) => httpCore.post('/v1/telemetry/consent', data),

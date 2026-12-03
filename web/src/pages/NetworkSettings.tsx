@@ -1,16 +1,39 @@
-import { useState } from 'react';
+import { useState } from 'react'
 import { formatDate, formatDateTime, formatTime } from '@/lib/datetime'
 import { confirmAction } from '@/components/ui/confirm'
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { AddIcon, ConnectionIcon, CopyIcon, DeleteIcon, DownloadIcon, FailedIcon, FirewallIcon, InternetIcon, KeyIcon, OkIcon, OpenExternalIcon, SettingsIcon, TimeIcon, WarningIcon, WorkingIcon } from '@/components/icons'
+import { useNavigate } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  AddIcon,
+  ConnectionIcon,
+  CopyIcon,
+  DeleteIcon,
+  DownloadIcon,
+  FailedIcon,
+  FirewallIcon,
+  InternetIcon,
+  KeyIcon,
+  OkIcon,
+  OpenExternalIcon,
+  SettingsIcon,
+  TimeIcon,
+  WarningIcon,
+  WorkingIcon,
+} from '@/components/icons'
 import {
   useNetworkStatus,
   useFirewallState,
@@ -21,93 +44,105 @@ import {
   useAddWireGuardPeer,
   useRemoveWireGuardPeer,
   useTestHTTPS,
-} from '@/api/net';
-import type { WireGuardPeer, WireGuardPeerConfig } from '@/api/net.types';
+} from '@/api/net'
+import type { WireGuardPeer, WireGuardPeerConfig } from '@/api/net.types'
+import { useAuth } from '@/lib/auth'
+import { useInterfaceEditing } from '@/components/network/InterfaceEditing'
 
 export function NetworkSettings() {
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('overview');
-  const [showAddPeerDialog, setShowAddPeerDialog] = useState(false);
-  const [showPeerConfigDialog, setShowPeerConfigDialog] = useState(false);
-  const [selectedPeerConfig, setSelectedPeerConfig] = useState<WireGuardPeerConfig | null>(null);
-  const [newPeerName, setNewPeerName] = useState('');
+  const navigate = useNavigate()
+  const [activeTab, setActiveTab] = useState('overview')
+  const [showAddPeerDialog, setShowAddPeerDialog] = useState(false)
+  const [showPeerConfigDialog, setShowPeerConfigDialog] = useState(false)
+  const [selectedPeerConfig, setSelectedPeerConfig] = useState<WireGuardPeerConfig | null>(null)
+  const [newPeerName, setNewPeerName] = useState('')
 
   // API hooks
-  const networkStatus = useNetworkStatus();
-  const firewallState = useFirewallState();
-  const wgState = useWireGuardState();
-  const httpsConfig = useHTTPSConfig();
-  const confirmFirewall = useConfirmFirewall();
-  const rollbackFirewall = useRollbackFirewall();
-  const addPeer = useAddWireGuardPeer();
-  const removePeer = useRemoveWireGuardPeer();
-  const testHTTPS = useTestHTTPS();
+  const networkStatus = useNetworkStatus()
+  const firewallState = useFirewallState()
+  const wgState = useWireGuardState()
+  const httpsConfig = useHTTPSConfig()
+  const confirmFirewall = useConfirmFirewall()
+  const rollbackFirewall = useRollbackFirewall()
+  const addPeer = useAddWireGuardPeer()
+  const removePeer = useRemoveWireGuardPeer()
+  const testHTTPS = useTestHTTPS()
+  const { session } = useAuth()
+  const net = useInterfaceEditing(!!session?.user?.roles?.includes('admin'))
 
   const handleConfirmFirewall = async () => {
     try {
-      await confirmFirewall.mutateAsync();
+      await confirmFirewall.mutateAsync()
     } catch (error) {
-      console.error('Failed to confirm firewall:', error);
+      console.error('Failed to confirm firewall:', error)
     }
-  };
+  }
 
   const handleRollbackFirewall = async () => {
     try {
-      await rollbackFirewall.mutateAsync();
+      await rollbackFirewall.mutateAsync()
     } catch (error) {
-      console.error('Failed to rollback firewall:', error);
+      console.error('Failed to rollback firewall:', error)
     }
-  };
+  }
 
   const handleAddPeer = async () => {
-    if (!newPeerName) return;
+    if (!newPeerName) return
 
     try {
-      const config = await addPeer.mutateAsync({ name: newPeerName });
-      setSelectedPeerConfig(config);
-      setShowAddPeerDialog(false);
-      setShowPeerConfigDialog(true);
-      setNewPeerName('');
+      const config = await addPeer.mutateAsync({ name: newPeerName })
+      setSelectedPeerConfig(config)
+      setShowAddPeerDialog(false)
+      setShowPeerConfigDialog(true)
+      setNewPeerName('')
     } catch (error) {
-      console.error('Failed to add peer:', error);
+      console.error('Failed to add peer:', error)
     }
-  };
+  }
 
   const handleRemovePeer = async (peerId: string) => {
-    if (!(await confirmAction({ title: 'Remove this WireGuard peer?', description: 'The device can no longer connect until it is added again.', action: 'Remove peer' }))) return;
+    if (
+      !(await confirmAction({
+        title: 'Remove this WireGuard peer?',
+        description: 'The device can no longer connect until it is added again.',
+        action: 'Remove peer',
+      }))
+    )
+      return
 
     try {
-      await removePeer.mutateAsync(peerId);
+      await removePeer.mutateAsync(peerId)
     } catch (error) {
-      console.error('Failed to remove peer:', error);
+      console.error('Failed to remove peer:', error)
     }
-  };
+  }
 
   const handleTestHTTPS = async () => {
     try {
-      const result = await testHTTPS.mutateAsync();
-      alert(result.message);
+      const result = await testHTTPS.mutateAsync()
+      alert(result.message)
     } catch (error) {
-      console.error('HTTPS test failed:', error);
+      console.error('HTTPS test failed:', error)
     }
-  };
+  }
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-  };
+    navigator.clipboard.writeText(text)
+  }
 
   const downloadConfig = (config: string, filename: string) => {
-    const blob = new Blob([config], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+    const blob = new Blob([config], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   const renderOverview = () => (
     <div className="space-y-6">
+      {net.card}
       <Card>
         <CardHeader>
           <CardTitle>Network status</CardTitle>
@@ -210,20 +245,13 @@ export function NetworkSettings() {
           <CardTitle>Quick actions</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => navigate('/settings/network/wizard')}
-          >
+          <Button variant="outline" onClick={() => navigate('/settings/network/wizard')}>
             <SettingsIcon className="h-4 w-4 mr-2" />
             Run setup wizard
           </Button>
-          
+
           {networkStatus.data?.access_mode === 'public_https' && (
-            <Button
-              variant="outline"
-              onClick={handleTestHTTPS}
-              disabled={testHTTPS.isPending}
-            >
+            <Button variant="outline" onClick={handleTestHTTPS} disabled={testHTTPS.isPending}>
               {testHTTPS.isPending ? (
                 <WorkingIcon className="h-4 w-4 mr-2 animate-spin" />
               ) : (
@@ -235,7 +263,7 @@ export function NetworkSettings() {
         </CardContent>
       </Card>
     </div>
-  );
+  )
 
   const renderFirewall = () => (
     <div className="space-y-6">
@@ -244,7 +272,7 @@ export function NetworkSettings() {
           <TimeIcon className="h-4 w-4" />
           <AlertDescription className="flex items-center justify-between">
             <span>
-              Firewall changes pending confirmation. 
+              Firewall changes pending confirmation.
               {firewallState.data.rollback_at && (
                 <> Auto-rollback at {formatTime(firewallState.data.rollback_at)}</>
               )}
@@ -264,9 +292,7 @@ export function NetworkSettings() {
       <Card>
         <CardHeader>
           <CardTitle>Firewall status</CardTitle>
-          <CardDescription>
-            Current firewall rules and configuration
-          </CardDescription>
+          <CardDescription>Current firewall rules and configuration</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between">
@@ -318,16 +344,14 @@ export function NetworkSettings() {
         </CardContent>
       </Card>
     </div>
-  );
+  )
 
   const renderWireGuard = () => (
     <div className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle>WireGuard VPN</CardTitle>
-          <CardDescription>
-            Manage VPN server and client configurations
-          </CardDescription>
+          <CardDescription>Manage VPN server and client configurations</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!wgState.data?.enabled ? (
@@ -389,11 +413,7 @@ export function NetworkSettings() {
                         <Badge variant={peer.enabled ? 'default' : 'secondary'}>
                           {peer.enabled ? 'Active' : 'Disabled'}
                         </Badge>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleRemovePeer(peer.id)}
-                        >
+                        <Button size="sm" variant="ghost" onClick={() => handleRemovePeer(peer.id)}>
                           <DeleteIcon className="h-4 w-4" />
                         </Button>
                       </div>
@@ -406,16 +426,14 @@ export function NetworkSettings() {
         </CardContent>
       </Card>
     </div>
-  );
+  )
 
   const renderHTTPS = () => (
     <div className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle>HTTPS configuration</CardTitle>
-          <CardDescription>
-            SSL/TLS certificate and domain settings
-          </CardDescription>
+          <CardDescription>SSL/TLS certificate and domain settings</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -424,7 +442,7 @@ export function NetworkSettings() {
               <div className="mt-1">
                 <Badge>
                   {httpsConfig.data?.mode === 'self_signed' && 'Self-Signed'}
-                  {httpsConfig.data?.mode === 'http_01' && 'Let\'s Encrypt (HTTP-01)'}
+                  {httpsConfig.data?.mode === 'http_01' && "Let's Encrypt (HTTP-01)"}
                 </Badge>
               </div>
             </div>
@@ -436,8 +454,8 @@ export function NetworkSettings() {
                     httpsConfig.data?.status === 'active'
                       ? 'default'
                       : httpsConfig.data?.status === 'renewing'
-                      ? 'secondary'
-                      : 'outline'
+                        ? 'secondary'
+                        : 'outline'
                   }
                 >
                   {httpsConfig.data?.status || 'Unknown'}
@@ -485,7 +503,7 @@ export function NetworkSettings() {
         </CardContent>
       </Card>
     </div>
-  );
+  )
 
   return (
     <div className="container mx-auto p-6">
@@ -496,28 +514,34 @@ export function NetworkSettings() {
         </p>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="firewall">Firewall</TabsTrigger>
-          <TabsTrigger value="wireguard">WireGuard</TabsTrigger>
-          <TabsTrigger value="https">HTTPS/TLS</TabsTrigger>
-        </TabsList>
+      <div className="space-y-4">
+        {net.banners}
+        {net.moved ? (
+          net.panel
+        ) : (
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+            <TabsList>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="firewall">Firewall</TabsTrigger>
+              <TabsTrigger value="wireguard">WireGuard</TabsTrigger>
+              <TabsTrigger value="https">HTTPS/TLS</TabsTrigger>
+            </TabsList>
 
-        <TabsContent value="overview">{renderOverview()}</TabsContent>
-        <TabsContent value="firewall">{renderFirewall()}</TabsContent>
-        <TabsContent value="wireguard">{renderWireGuard()}</TabsContent>
-        <TabsContent value="https">{renderHTTPS()}</TabsContent>
-      </Tabs>
+            <TabsContent value="overview">{renderOverview()}</TabsContent>
+            <TabsContent value="firewall">{renderFirewall()}</TabsContent>
+            <TabsContent value="wireguard">{renderWireGuard()}</TabsContent>
+            <TabsContent value="https">{renderHTTPS()}</TabsContent>
+          </Tabs>
+        )}
+      </div>
+      {net.dialog}
 
       {/* Add Peer Dialog */}
       <Dialog open={showAddPeerDialog} onOpenChange={setShowAddPeerDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add WireGuard peer</DialogTitle>
-            <DialogDescription>
-              Create a new VPN client configuration
-            </DialogDescription>
+            <DialogDescription>Create a new VPN client configuration</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -554,7 +578,11 @@ export function NetworkSettings() {
           {selectedPeerConfig && (
             <div className="space-y-4">
               <div className="flex justify-center">
-                <img src={selectedPeerConfig.qr_code} alt="WireGuard QR Code" className="w-64 h-64" />
+                <img
+                  src={selectedPeerConfig.qr_code}
+                  alt="WireGuard QR Code"
+                  className="w-64 h-64"
+                />
               </div>
               <div>
                 <Label>Configuration file</Label>
@@ -588,5 +616,5 @@ export function NetworkSettings() {
         </DialogContent>
       </Dialog>
     </div>
-  );
+  )
 }

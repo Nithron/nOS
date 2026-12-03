@@ -77,7 +77,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (err instanceof APIError && err.status === 401) {
         // Not authenticated
         setSession(null)
-        if (location.pathname !== '/login' && location.pathname !== '/setup' && !location.pathname.startsWith('/help')) {
+        // Pages that need no session: sign-in, setup, help, and keeping a
+        // new address (opened there, where no sign-in cookie is).
+        if (location.pathname !== '/login' && location.pathname !== '/setup' && !location.pathname.startsWith('/help') && location.pathname !== '/network/keep') {
           navigate('/login', { replace: true })
         }
       } else if (err instanceof ProxyMisconfiguredError) {

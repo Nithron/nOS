@@ -2799,9 +2799,23 @@ described above.
      systemd-networkd, which then runs beside ifupdown's DHCP client until
      the next boot, when it stays disabled and the setting is gone. The
      first-boot guide names `/etc/systemd/network/*.network` as the network
-     configuration. Found doing 55. **Part 1 fixed** (branch
-     `revision/found-131-networkd`, D-16, D-19); part 2, the Settings page,
-     is next, drawn with the nithron-site session.
+     configuration. Found doing 55. **Fixed** in two parts (D-16, D-19):
+     the system (branch `revision/found-131-networkd`) and the web UI
+     (branch `revision/found-131-networkd-ui`, drawn by the nithron-site
+     session). The web UI had no way to change an interface: Network and
+     remote access now opens with "Network interfaces" (each interface's
+     state, address, DHCP or static, MAC, gateway, DNS; Edit for admins),
+     a dialog for DHCP or a static address, a banner while a change waits
+     (Keep, Revert now, the time left), and, when the change took the
+     page's address, a panel saying where nOS is now with a link to
+     `/network/keep` there, a public page that keeps it with the page's
+     token. The first-time setup's network step keeps its change the same
+     way. Before: `configureInterface` in the web client had one caller
+     (setup), whose change would now be reverted after 90 seconds. After:
+     unit tests for the address checks and the token; contract and UI
+     checks pass; the captures (every state, light and dark, 1280 and
+     400, and the setup step at 400) approved by the site session after
+     its four notes were made.
      - The installer's late command moves the interface the installer set up
        (DHCP, or a static address with its netmask, gateway and DNS) into
        its `/etc/systemd/network/10-<iface>.network`, keeps only the
