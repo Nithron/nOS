@@ -71,6 +71,7 @@ func (h *BackupHandler) Routes() chi.Router {
 		r.Delete("/{id}", h.DeleteDestination)
 		r.Post("/{id}/test", h.TestDestination)
 		r.Post("/{id}/key", h.StoreSSHKey)
+		r.Post("/{id}/recovery-saved", h.ConfirmRecovery)
 		r.Get("/{id}/snapshots", h.ListDestinationSnapshots)
 	})
 
@@ -252,6 +253,15 @@ func (h *BackupHandler) CreateDestination(w http.ResponseWriter, r *http.Request
 
 	if err := h.replicator.CreateDestination(&dest); err != nil {
 		h.logger.Error().Err(err).Msg("Failed to create destination")
+		var failure *backup.RcloneFailure
+		if errors.As(err, &failure) {
+			code := map[string]string{"credentials": "destination.credentials", "endpoint": "destination.unreachable"}[failure.Kind]
+			if code == "" {
+				code = "destination.failed"
+			}
+			httpx.WriteTypedError(w, http.StatusBadGateway, code, agentErrorMessage(failure.Err), 0)
+			return
+		}
 		respondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -369,6 +379,10 @@ func (h *BackupHandler) StartReplication(w http.ResponseWriter, r *http.Request)
 
 	job, err := h.replicator.Replicate(req.DestinationID, req.SnapshotID, req.BaseSnapshotID)
 	if err != nil {
+		if errors.Is(err, backup.ErrRecoveryNotConfirmed) {
+			httpx.WriteTypedError(w, http.StatusConflict, "destination.recovery_unconfirmed", err.Error(), 0)
+			return
+		}
 		h.logger.Error().Err(err).Msg("Failed to start replication")
 		respondError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -511,4 +525,15 @@ func respondError(w http.ResponseWriter, status int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"error": message,
 	})
+}
+
+// ConfirmRecovery: the admin saved a cloud destination's recovery text, so
+// snapshots may go there now.
+func (h *BackupHandler) ConfirmRecovery(w http.ResponseWriter, r *http.Request) {
+	dest, err := h.replicator.ConfirmRecovery(chi.URLParam(r, "id"))
+	if err != nil {
+		respondError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, dest)
 }

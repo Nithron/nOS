@@ -125,6 +125,8 @@ func (r *Replicator) CreateDestination(dest *Destination) error {
 			return fmt.Errorf("rclone destinations need nos-agent")
 		}
 		dest.RemoteName = rcloneRemoteName(dest.ID)
+		dest.Host, dest.Provider = rcloneDisplay(dest.Backend, dest.Params)
+		dest.RecoveryConfirmed = false
 		recovery, err := r.agent.RcloneSetup(dest)
 		if err != nil {
 			return fmt.Errorf("set up the rclone destination: %w", err)
@@ -133,9 +135,11 @@ func (r *Replicator) CreateDestination(dest *Destination) error {
 		// goes again. An empty or missing folder is fine (made on the first send).
 		if _, err := r.agent.RcloneList(dest.RemoteName); err != nil && !strings.Contains(err.Error(), "directory not found") {
 			_ = r.agent.RcloneDelete(dest.RemoteName)
-			return fmt.Errorf("the destination can't be reached: %w", err)
+			return &RcloneFailure{Kind: rcloneFailureKind(err.Error()), Err: err}
 		}
 		dest.Recovery = recovery
+		given := time.Now().UTC()
+		dest.RecoveryGivenAt = &given
 		copy := *dest
 		copy.Params, copy.Recovery = nil, ""
 		stored = &copy
@@ -161,6 +165,18 @@ func (r *Replicator) UpdateDestination(id string, update *Destination) error {
 	existing, ok := r.destinations[id]
 	if !ok {
 		return fmt.Errorf("destination not found: %s", id)
+	}
+
+	// A cloud destination's backend lives in nos-agent: what names it here
+	// can't change, and no type changes to or from it.
+	if existing.Type == "rclone" || update.Type == "rclone" {
+		if update.Type != existing.Type {
+			return fmt.Errorf("a destination's kind can't change; add a new one")
+		}
+		update.RemoteName, update.Backend, update.RemotePath = existing.RemoteName, existing.Backend, existing.RemotePath
+		update.Host, update.Provider = existing.Host, existing.Provider
+		update.RecoveryGivenAt, update.RecoveryConfirmed = existing.RecoveryGivenAt, existing.RecoveryConfirmed
+		update.Params, update.Recovery = nil, ""
 	}
 
 	// Preserve immutable fields
@@ -193,6 +209,13 @@ func (r *Replicator) DeleteDestination(id string) error {
 	dest, ok := r.destinations[id]
 	if !ok {
 		return fmt.Errorf("destination not found: %s", id)
+	}
+
+	// A cloud destination's settings and keys go from nos-agent too.
+	if dest.Type == "rclone" && r.agent != nil {
+		if err := r.agent.RcloneDelete(dest.RemoteName); err != nil {
+			r.logger.Warn().Err(err).Str("remote", dest.RemoteName).Msg("Failed to delete the rclone remote")
+		}
 	}
 
 	// Delete associated SSH key if exists
@@ -257,6 +280,8 @@ func (r *Replicator) TestDestination(id string) error {
 		err = r.testSSHDestination(dest)
 	case "local":
 		err = r.testLocalDestination(dest)
+	case "rclone":
+		err = r.testRcloneDestination(dest)
 	default:
 		err = fmt.Errorf("unsupported destination type: %s", dest.Type)
 	}
@@ -289,6 +314,9 @@ func (r *Replicator) Replicate(destID string, snapshotID string, baseSnapshotID 
 
 	if !dest.Enabled {
 		return nil, fmt.Errorf("destination is disabled")
+	}
+	if dest.Type == "rclone" && !dest.RecoveryConfirmed {
+		return nil, ErrRecoveryNotConfirmed
 	}
 
 	// Create job

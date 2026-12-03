@@ -79,10 +79,16 @@ type Destination struct {
 	RemoteName string `json:"remote_name,omitempty"`
 	// rclone: the backend (s3, b2, sftp, webdav). Params go to nos-agent
 	// and are never stored here; Recovery is answered once, at creation.
-	Backend    string            `json:"backend,omitempty"`
-	Params     map[string]string `json:"params,omitempty"`
-	Recovery   string            `json:"recovery,omitempty"`
-	RemotePath string            `json:"remote_path,omitempty"`
+	Backend  string            `json:"backend,omitempty"`
+	Params   map[string]string `json:"params,omitempty"`
+	Recovery string            `json:"recovery,omitempty"`
+	// Provider: the S3 provider or the WebDAV vendor, shown with the path.
+	Provider string `json:"provider,omitempty"`
+	// RecoveryGivenAt: when the recovery text was answered; nothing is sent
+	// there until RecoveryConfirmed (the admin said it is saved).
+	RecoveryGivenAt   *time.Time `json:"recovery_given_at,omitempty"`
+	RecoveryConfirmed bool       `json:"recovery_confirmed,omitempty"`
+	RemotePath        string     `json:"remote_path,omitempty"`
 
 	// Common options
 	BandwidthLimit int `json:"bandwidth_limit,omitempty"` // KB/s

@@ -31,9 +31,27 @@ func TestRcloneDestination(t *testing.T) {
 		t.Fatalf("created: %+v", d)
 	}
 	stored := r.ListDestinations()[0]
-	if stored.Params != nil || stored.Recovery != "" {
-		t.Fatalf("a secret kept here: %+v", stored)
+	if stored.Params != nil || stored.Recovery != "" || stored.Provider != "" || stored.RecoveryGivenAt == nil {
+		t.Fatalf("a secret kept here, or no date: %+v", stored)
 	}
+	// Nothing goes there until the recovery text is said to be saved.
+	if _, err := r.Replicate(stored.ID, "x", ""); !errors.Is(err, ErrRecoveryNotConfirmed) {
+		t.Fatalf("sent before the recovery was saved: %v", err)
+	}
+	if _, err := r.ConfirmRecovery(stored.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A change keeps what names the remote and the confirmation.
+	if err := r.UpdateDestination(stored.ID, &Destination{Name: "cloud 2", Type: "rclone", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.GetDestination(stored.ID); got.RemoteName != d.RemoteName || got.RemotePath != "nos-backups/office" || !got.RecoveryConfirmed || got.Name != "cloud 2" {
+		t.Fatalf("after a change: %+v", got)
+	}
+	if err := r.UpdateDestination(stored.ID, &Destination{Name: "x", Type: "local", Path: "/mnt/x", Enabled: true}); err == nil {
+		t.Fatal("a cloud destination became a local one")
+	}
+	stored, _ = r.GetDestination(stored.ID)
 	t0 := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
 	var ids []string
 	for i := 0; i < 11; i++ {
@@ -101,5 +119,38 @@ func TestRcloneDestinationChecked(t *testing.T) {
 	agent.listErr = errors.New(`agent http 502: {"error":"rclone lsf: directory not found"}`)
 	if err := r.CreateDestination(&Destination{Name: "cloud", Type: "rclone", Backend: "s3", RemotePath: "b/x", Enabled: true}); err != nil {
 		t.Fatalf("a missing folder: %v", err)
+	}
+}
+
+func TestRcloneFailureKind(t *testing.T) {
+	for msg, want := range map[string]string{
+		"rclone lsf: AccessDenied: Access Denied. status code: 403":                      "credentials",
+		"rclone lsf: InvalidAccessKeyId: The access key ID you provided does not exist":  "credentials",
+		"couldn't connect SSH: ssh: handshake failed: ssh: unable to authenticate":       "credentials",
+		`Get "https://dav.example.com/": dial tcp: lookup dav.example.com: no such host`: "endpoint",
+		"dial tcp 127.0.0.1:9100: connect: connection refused":                           "endpoint",
+		"directory is not empty": "",
+	} {
+		if got := rcloneFailureKind(msg); got != want {
+			t.Errorf("%q: %q, want %q", msg, got, want)
+		}
+	}
+	if h, p := rcloneDisplay("webdav", map[string]string{"url": "https://cloud.example.com/remote.php/dav/files/alex", "vendor": "nextcloud"}); h != "cloud.example.com" || p != "nextcloud" {
+		t.Fatalf("webdav: %s %s", h, p)
+	}
+}
+
+func TestRcloneDestinationDeleted(t *testing.T) {
+	dir := t.TempDir()
+	agent := &fakeAgent{}
+	s := NewScheduler(zerolog.Nop(), filepath.Join(dir, "schedules.json"), agent)
+	r := NewReplicator(zerolog.Nop(), filepath.Join(dir, "dest.json"), filepath.Join(dir, "keys"), s.GetJobManager())
+	r.Connect(agent, s.ListSnapshots)
+	d := &Destination{Name: "cloud", Type: "rclone", Backend: "b2", RemotePath: "bucket/nos", Enabled: true}
+	if err := r.CreateDestination(d); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DeleteDestination(d.ID); err != nil || len(agent.deletedRemotes) != 1 || agent.deletedRemotes[0] != d.RemoteName {
+		t.Fatalf("%v %v", err, agent.deletedRemotes)
 	}
 }

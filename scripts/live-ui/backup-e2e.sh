@@ -140,13 +140,24 @@ log "an rclone destination on S3 (MinIO)"
 in_box "docker run -d --name e2e-minio -p 127.0.0.1:9100:9000 -e MINIO_ROOT_USER=e2eminio -e MINIO_ROOT_PASSWORD=e2e-minio-secret minio/minio server /data >/dev/null" ||
 	fail "start MinIO"
 for _ in $(seq 1 30); do in_box "curl -fsS -o /dev/null http://127.0.0.1:9100/minio/health/live" && break; sleep 2; done
-cloud="$(api POST /api/v1/backup/destinations "$(jq -nc '{name:"e2e cloud", type:"rclone", backend:"s3", remote_path:"nos-e2e/office", enabled:true,
-	params:{provider:"Minio", access_key_id:"e2eminio", secret_access_key:"e2e-minio-secret", endpoint:"http://127.0.0.1:9100"}}')")" ||
-	fail "create the rclone destination: $(cat "$API_BODY_FILE")"
+cloud_req() {
+	jq -nc --arg secret "$1" '{name:"e2e cloud", type:"rclone", backend:"s3", remote_path:"nos-e2e/office", enabled:true,
+		params:{provider:"Minio", access_key_id:"e2eminio", secret_access_key:$secret, endpoint:"http://127.0.0.1:9100"}}'
+}
+# A wrong secret is refused when the destination is added, and said so.
+code="$(api_status POST /api/v1/backup/destinations "$(cloud_req wrong-secret)")"
+[ "$code" = 502 ] && jq -e '.error.code == "destination.credentials"' "$API_BODY_FILE" >/dev/null ||
+	fail "a wrong S3 secret: $code $(cat "$API_BODY_FILE")"
+code="$(api_status POST /api/v1/backup/destinations "$(cloud_req e2e-minio-secret)")"
+[ "$code" = 201 ] || fail "create the rclone destination: $code $(cat "$API_BODY_FILE")"
+cloud="$(cat "$API_BODY_FILE")"
 cid="$(jq -r .id <<<"$cloud")"
 jq -e '.recovery | test("Crypt password")' <<<"$cloud" >/dev/null || fail "no recovery text for the new destination"
 in_box "! grep -rq e2e-minio-secret /var/lib/nos/backup/" || fail "nosd keeps the S3 secret"
-in_box "rclone --config /etc/nos/backup/rclone.conf mkdir $(jq -r .remote_name <<<"$cloud"):" >/dev/null 2>&1 || true
+code="$(api_status POST /api/v1/backup/replicate "$(jq -nc --arg d "$cid" --arg s "$snap2" '{destination_id:$d, snapshot_id:$s}')")"
+[ "$code" = 409 ] && jq -e '.error.code == "destination.recovery_unconfirmed"' "$API_BODY_FILE" >/dev/null ||
+	fail "a send before the recovery text was confirmed as saved: $code $(cat "$API_BODY_FILE")"
+api POST "/api/v1/backup/destinations/$cid/recovery-saved" '{}' | jq -e .recovery_confirmed >/dev/null || fail "confirm the recovery text"
 for sid in "$snap2" "$back"; do
 	jc="$(api POST /api/v1/backup/replicate "$(jq -nc --arg d "$cid" --arg s "$sid" '{destination_id:$d, snapshot_id:$s}')" | jq -r .id)" || fail "send to S3"
 	[ "$(wait_job "$jc")" = succeeded ] || fail "the send to S3: $(api GET "/api/v1/backup/jobs/$jc" | jq -c '{error, log: [.log_entries[].message]}')"
@@ -159,8 +170,9 @@ log "ok: sent to S3, encrypted, no secret kept by nosd"
 last="$(api GET "/api/v1/backup/destinations/$cid/snapshots" | jq -c '[.snapshots[]] | max_by(.time)')"
 api DELETE "/api/v1/backup/snapshots/$(api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq -r --arg n "$(jq -r .name <<<"$last")" '.snapshots[] | select(.path | endswith("/" + $n)) | .id')" >/dev/null ||
 	fail "delete the snapshot here"
-fc="$(api POST /api/v1/backup/restore/fetch "$(jq -nc --arg d "$cid" --argjson p "$last" --arg s "$SRC/data" '{destination_id:$d, share:$p.share, name:$p.name, subvolume:$s}')" | jq -r .id)" ||
-	fail "fetch from S3: $(cat "$API_BODY_FILE")"
+code="$(api_status POST /api/v1/backup/restore/fetch "$(jq -nc --arg d "$cid" --argjson p "$last" --arg s "$SRC/data" '{destination_id:$d, share:$p.share, name:$p.name, subvolume:$s}')")"
+[ "$code" = 202 ] || fail "fetch from S3: $code $(cat "$API_BODY_FILE")"
+fc="$(jq -r .id "$API_BODY_FILE")"
 [ "$(wait_job "$fc")" = succeeded ] || fail "the fetch from S3: $(api GET "/api/v1/backup/jobs/$fc" | jq -c '{error, log: [.log_entries[].message]}')"
 back2="$(api GET "/api/v1/backup/jobs/$fc" | jq -r .snapshot_id)"
 api GET "/api/v1/backup/snapshots/$back2/files?path=" | jq -e '.entries[] | select(.name == "note.txt")' >/dev/null || fail "the snapshot from S3 has no note.txt"

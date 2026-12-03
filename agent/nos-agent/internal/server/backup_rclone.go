@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // rclone destinations (pre-v1 F-10, part c): S3, B2, SFTP and WebDAV, each
@@ -49,6 +50,12 @@ var rcloneParams = map[string]map[string]bool{
 	"webdav": {"url": false, "vendor": false, "user": false, "pass": true},
 }
 
+// rcloneSecret: values left out of the recovery text (the admin has them).
+var rcloneSecret = map[string]bool{"secret_access_key": true, "key": true, "pass": true}
+
+// recoveryDoc is where the steps to read the copies without nOS are written.
+const recoveryDoc = "docs/backup/cloud-recovery.md"
+
 // rcloneRemote is one destination: the backend and its crypt keys.
 type rcloneRemote struct {
 	Name     string            `json:"name"`
@@ -57,6 +64,8 @@ type rcloneRemote struct {
 	Path     string            `json:"path"` // bucket and folder, or folder
 	Password string            `json:"password"`
 	Salt     string            `json:"salt"`
+	// Label is the destination's name in nOS, for the recovery text.
+	Label string `json:"label,omitempty"`
 }
 
 func (r rcloneRemote) validate() error {
@@ -68,6 +77,8 @@ func (r rcloneRemote) validate() error {
 		return errors.New("backend must be s3, b2, sftp or webdav")
 	case !reRemotePath.MatchString(r.Path) || strings.Contains(r.Path, ".."):
 		return errors.New("invalid path")
+	case len(r.Label) > 64 || strings.ContainsAny(r.Label, "\r\n\x00\""):
+		return errors.New("invalid label")
 	}
 	for k, v := range r.Params {
 		if _, ok := allowed[k]; !ok {
@@ -166,11 +177,43 @@ func saveRcloneRemotes(remotes map[string]rcloneRemote) error {
 	return writeRootFileMode(rcloneConf, conf, 0o600)
 }
 
-// recoveryConfig is what the admin keeps offline: the remote's config with
-// its keys in the clear, enough for rclone on any machine to read the copies.
-func recoveryConfig(r rcloneRemote) string {
-	return fmt.Sprintf("# nOS backup destination %q: keep this file offline.\n# rclone reads the copies with it; nOS can't make it again.\n"+
-		"# Crypt password: %s\n# Crypt salt (password2): %s\n# Remote: %s-base:%s (%s)\n", r.Name, r.Password, r.Salt, r.Name, r.Path, r.Backend)
+// recoveryConfig is what the admin keeps offline: what it is in plain
+// words, then the crypt keys in the clear and an rclone config that reads
+// the copies on any machine once the backend's secret is added back.
+func recoveryConfig(r rcloneRemote, day string) (string, error) {
+	label := r.Label
+	if label == "" {
+		label = r.Name
+	}
+	pw, err := obscure(r.Password)
+	if err != nil {
+		return "", err
+	}
+	salt, err := obscure(r.Salt)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "nOS recovery text for the backup destination %q, given on %s.\n", label, day)
+	b.WriteString("Keep it somewhere that is not the NAS: a password manager, or on paper.\n\n")
+	b.WriteString("The copies on this destination are encrypted. With this text and rclone\n")
+	b.WriteString("(rclone.org), they can be read on any computer, without the NAS.\n")
+	fmt.Fprintf(&b, "The steps are in the nOS documentation, %s.\n\n", recoveryDoc)
+	fmt.Fprintf(&b, "Crypt password: %s\nCrypt salt (password2): %s\nWhere: %s, %s\n\n", r.Password, r.Salt, r.Backend, r.Path)
+	b.WriteString("# An rclone config for it. Add the access key or password of the\n# service to the first section; nOS does not put it here.\n")
+	fmt.Fprintf(&b, "[nos-recovery-base]\ntype = %s\n", r.Backend)
+	keys := make([]string, 0, len(r.Params))
+	for k := range r.Params {
+		if !rcloneSecret[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s = %s\n", k, r.Params[k])
+	}
+	fmt.Fprintf(&b, "\n[nos-recovery]\ntype = crypt\nremote = nos-recovery-base:%s\nfilename_encryption = standard\ndirectory_name_encryption = true\npassword = %s\npassword2 = %s\n", r.Path, pw, salt)
+	return b.String(), nil
 }
 
 func handleRcloneRemote(w http.ResponseWriter, r *http.Request) {
@@ -224,7 +267,12 @@ func handleRcloneRemote(w http.ResponseWriter, r *http.Request) {
 	logAuthPriv("backup.rclone.remote " + rr.Name + " " + rr.Backend)
 	ans := map[string]any{"ok": true}
 	if fresh {
-		ans["recovery"] = recoveryConfig(rr) // shown once
+		text, err := recoveryConfig(rr, time.Now().UTC().Format("2006-01-02"))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		ans["recovery"] = text // shown once
 	}
 	writeJSON(w, http.StatusOK, ans)
 }

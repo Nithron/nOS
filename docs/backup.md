@@ -148,10 +148,22 @@ Replicate snapshots to remote servers via SSH:
      }'
    ```
 
-### Cloud destinations (not available yet)
+### Cloud destinations
 
-Backing up to cloud storage (S3, B2 and others, through rclone) is planned
-for nOS 1.0; nOS refuses rclone destinations until then.
+nOS also sends snapshots to S3 or compatible storage (Amazon S3, Cloudflare
+R2, MinIO, Wasabi), Backblaze B2, SFTP and WebDAV, through rclone. There the
+copies are encrypted files, so the destination needs no Btrfs:
+
+- nos-agent keeps the service's settings and secrets and the encryption keys
+  in `/etc/nos/backup/`, readable by root only. nosd keeps none of them.
+- When the destination is added, nOS tests the connection and shows the
+  **recovery text** once. Nothing is sent there until you confirm it is
+  saved. How to read the copies with it is in
+  [Reading cloud copies without nOS](backup/cloud-recovery.md).
+- Each snapshot is one file: only what changed since the newest one there,
+  and a whole one at least every tenth time. A snapshot is brought back the
+  same way as from an SSH destination, under **Backup > Off-site copies**.
+- nOS does not remove files there; the service's own lifecycle rules can.
 
 ### Incremental Replication
 

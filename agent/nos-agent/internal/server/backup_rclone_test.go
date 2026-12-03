@@ -36,14 +36,20 @@ func postRemote(body string) *httptest.ResponseRecorder {
 // files hold them, secrets are stored obscured.
 func TestRcloneRemoteConfig(t *testing.T) {
 	withRcloneHome(t)
-	rec := postRemote(`{"name":"cloud","backend":"webdav","path":"nos","params":{"url":"https://dav.example.com","user":"alex","pass":"s3cret"}}`)
+	rec := postRemote(`{"name":"cloud","label":"Office cloud","backend":"webdav","path":"nos","params":{"url":"https://dav.example.com","user":"alex","pass":"s3cret"}}`)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	var ans struct{ Recovery string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &ans)
-	if !strings.Contains(ans.Recovery, "Crypt password: ") {
-		t.Fatalf("no recovery text: %s", rec.Body)
+	for _, want := range []string{`nOS recovery text for the backup destination "Office cloud", given on `, "Crypt password: ", "docs/backup/cloud-recovery.md",
+		"[nos-recovery-base]\ntype = webdav\nurl = https://dav.example.com\nuser = alex\n", "remote = nos-recovery-base:nos\n", "password = OBSCURED("} {
+		if !strings.Contains(ans.Recovery, want) {
+			t.Errorf("recovery text lacks %q:\n%s", want, ans.Recovery)
+		}
+	}
+	if strings.Contains(ans.Recovery, "s3cret") {
+		t.Fatal("the service password is in the recovery text")
 	}
 	conf, _ := os.ReadFile(rcloneConf)
 	for _, want := range []string{"[cloud-base]\ntype = webdav\n", "pass = OBSCURED(s3cret)", "[cloud]\ntype = crypt\nremote = cloud-base:nos\n"} {
@@ -72,6 +78,7 @@ func TestRcloneRemoteConfig(t *testing.T) {
 		`{"name":"x","backend":"s3","path":"b/../c"}`,
 		`{"name":"x","backend":"s3","path":"b","params":{"env_auth":"true"}}`,
 		`{"name":"x","backend":"s3","path":"b","params":{"region":"a\nb = c"}}`,
+		`{"name":"x","label":"a\nb","backend":"s3","path":"b"}`,
 	} {
 		if rec := postRemote(bad); rec.Code != 400 {
 			t.Errorf("%s: %d", bad, rec.Code)

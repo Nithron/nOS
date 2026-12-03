@@ -102,7 +102,7 @@ func (b backupAgent) RcloneSetup(dest *backup.Destination) (string, error) {
 		Recovery string `json:"recovery"`
 	}
 	err := b.agent.PostJSON(ctx, "/v1/backup/rclone/remote", map[string]any{
-		"name": dest.RemoteName, "backend": dest.Backend, "params": dest.Params, "path": dest.RemotePath,
+		"name": dest.RemoteName, "label": dest.Name, "backend": dest.Backend, "params": dest.Params, "path": dest.RemotePath,
 	}, &out)
 	return out.Recovery, err
 }

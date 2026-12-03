@@ -1,10 +1,13 @@
 package backup
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // rclone destinations (pre-v1 F-10, part c). nos-agent keeps the backend's
@@ -155,4 +158,79 @@ func (r *Restorer) rcloneSnapshots(dest *Destination) ([]RemoteSnapshot, []Rclon
 		}
 	}
 	return out, streams, nil
+}
+
+// ErrRecoveryNotConfirmed: nothing goes to a cloud destination until the
+// admin said its recovery text is saved, since nobody else holds its keys.
+var ErrRecoveryNotConfirmed = errors.New("the recovery text of this destination was not confirmed as saved; nothing is sent there until it is")
+
+// RcloneFailure is a cloud destination that couldn't be reached when added.
+// Kind is "credentials" (refused), "endpoint" (no answer) or "" (other).
+type RcloneFailure struct {
+	Kind string
+	Err  error
+}
+
+func (f *RcloneFailure) Error() string { return "the destination can't be reached: " + f.Err.Error() }
+func (f *RcloneFailure) Unwrap() error { return f.Err }
+
+var (
+	reCredentialsRefused = regexp.MustCompile(`(?i)AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|bad_auth_token|unauthorized|\b401\b|\b403\b|unable to authenticate|permission denied|authentication failed`)
+	reEndpointSilent     = regexp.MustCompile(`(?i)no such host|connection refused|i/o timeout|timed out|network is unreachable|no route to host|dial tcp|connection reset|server misbehaving`)
+)
+
+func rcloneFailureKind(msg string) string {
+	switch {
+	case reCredentialsRefused.MatchString(msg):
+		return "credentials"
+	case reEndpointSilent.MatchString(msg):
+		return "endpoint"
+	}
+	return ""
+}
+
+// rcloneDisplay is what the destination's row shows next to the path: the
+// SFTP host or the WebDAV server, and the S3 provider or WebDAV vendor.
+func rcloneDisplay(backend string, params map[string]string) (host, provider string) {
+	switch backend {
+	case "s3":
+		return "", params["provider"]
+	case "sftp":
+		return params["host"], ""
+	case "webdav":
+		if u, err := url.Parse(params["url"]); err == nil {
+			host = u.Host
+		}
+		return host, params["vendor"]
+	}
+	return "", ""
+}
+
+func (r *Replicator) testRcloneDestination(dest *Destination) error {
+	if r.agent == nil {
+		return fmt.Errorf("rclone destinations need nos-agent")
+	}
+	if _, err := r.agent.RcloneList(dest.RemoteName); err != nil && !strings.Contains(err.Error(), "directory not found") {
+		return err
+	}
+	return nil
+}
+
+// ConfirmRecovery records that the admin saved the recovery text.
+func (r *Replicator) ConfirmRecovery(id string) (*Destination, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	dest, ok := r.destinations[id]
+	if !ok {
+		return nil, fmt.Errorf("destination not found: %s", id)
+	}
+	if dest.Type != "rclone" {
+		return nil, fmt.Errorf("only a cloud destination has a recovery text")
+	}
+	dest.RecoveryConfirmed = true
+	dest.UpdatedAt = time.Now()
+	if err := r.saveStateLocked(); err != nil {
+		return nil, fmt.Errorf("failed to save state: %w", err)
+	}
+	return dest, nil
 }
