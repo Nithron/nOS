@@ -3313,8 +3313,20 @@ live test.
     the snapshot, another share's snapshot refused;
   - the live test: a second snapshot goes as an increment, the first is
     deleted here and fetched back, and its file is found in it.
-- The web side (a schedule's destination, the destination's snapshots
-  with "Bring back") comes next, drawn with the nithron-site session.
+- **Web** (drawn by the nithron-site session, approved after one round of
+  notes):
+  - Backup > Schedules has "Send each snapshot to", and a row says where it
+    sends, or that its destination was removed.
+  - Off-site copies has "Snapshots there": each destination is asked on its
+    own, grouped by share, with "Here too" and "Restore from it", or "Bring
+    back" (confirmed, progress in the row).
+  - A copy's job says whether it sent only what changed, or the whole
+    snapshot and why.
+  - The destinations table and the schedules list stack under 640 px; both
+    were wider than a phone.
+  - Left for later, by the site's note: the schedule form is still a
+    hand-made modal. It moves to the shared Dialog the next time it is
+    worked on.
 - Overwriting in place is left out. It would write through a tree the
   share's users can change, and needs directory-fd operations; restoring
   into a new folder is safe now.
