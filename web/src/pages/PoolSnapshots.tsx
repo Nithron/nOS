@@ -51,9 +51,15 @@ export function PoolSnapshots({ mount }: { mount?: string }) {
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <div className="grid gap-2 md:grid-cols-3">
-          <input className="field font-mono" aria-label="Subvolume path" placeholder={`Subvolume path, for example ${mount}/data`} value={subvol} onChange={(e) => setSubvol(e.target.value)} />
-          <input className="field font-mono" aria-label="Snapshot name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-1 basis-64">
+            <span className="mb-1 block text-sm font-medium">Subvolume path</span>
+            <input className="field font-mono" placeholder={`${mount}/data`} value={subvol} onChange={(e) => setSubvol(e.target.value)} />
+          </label>
+          <label className="min-w-0 flex-1 basis-48">
+            <span className="mb-1 block text-sm font-medium">Name</span>
+            <input className="field font-mono" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
           <button className="btn btn-primary" onClick={createSnap} disabled={creating}>
             {creating ? 'Starting' : 'Create snapshot'}
           </button>
@@ -75,19 +81,30 @@ export function PoolSnapshots({ mount }: { mount?: string }) {
       ) : snaps.length === 0 ? (
         <p className="text-sm text-ink-2">No snapshots of this pool&apos;s subvolumes yet.</p>
       ) : (
-        <table className="w-full text-sm">
-          <thead className="text-left font-mono text-[0.8125rem] text-ink-2">
-            <tr className="border-b border-hairline"><th className="py-2 font-normal">Name</th><th className="py-2 font-normal">Path</th></tr>
-          </thead>
-          <tbody>
+        <>
+          {/* Narrow: one column, the path under the name (the picker's pattern). */}
+          <ul className="divide-y divide-hairline border-y border-hairline sm:hidden">
             {snaps.map((s) => (
-              <tr key={s.id} className="border-b border-hairline">
-                <td className="py-3 font-mono">{s.agent_id || s.id}</td>
-                <td className="font-mono text-xs">{s.path}</td>
-              </tr>
+              <li key={s.id} className="py-3">
+                <span className="block break-all font-mono text-sm">{s.agent_id || s.id}</span>
+                <span className="mt-1 block break-all font-mono text-xs text-ink-2">{s.path}</span>
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+          <table className="hidden w-full text-sm sm:table">
+            <thead className="text-left font-mono text-[0.8125rem] text-ink-2">
+              <tr className="border-b border-hairline"><th className="py-2 font-normal">Name</th><th className="py-2 font-normal">Path</th></tr>
+            </thead>
+            <tbody>
+              {snaps.map((s) => (
+                <tr key={s.id} className="border-b border-hairline">
+                  <td className="py-3 pr-4 font-mono">{s.agent_id || s.id}</td>
+                  <td className="break-all font-mono text-xs">{s.path}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </div>
   )

@@ -2468,6 +2468,12 @@ described above.
     - **After:** both checks pass with nothing listed as a known gap; the
       web app type-checks and its tests pass; the client contract file is
       regenerated (it was stale before this change too).
+      UI review by the nithron-site session: approved, with its notes
+      made: below 640 px each snapshot is one column, the name with its
+      path under it, the path free to break (no sideways scroll at 360 px
+      with a 31-character subvolume name); the two fields have labels
+      over them and a path as the placeholder; the button is its own
+      width.
 98. **Focus pollers** in `globalNotice.tsx` multiply on each window focus; a
     nosd that is down never shows the banner. Reported, medium.
 99. **PoolDetails** has no error or not-found state (loads forever); leftover
