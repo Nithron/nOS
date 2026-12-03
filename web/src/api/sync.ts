@@ -65,15 +65,6 @@ export interface SyncShare {
   exclude_patterns?: string[];
 }
 
-export interface SyncConfig {
-  device_id: string;
-  sync_shares: string[];
-  selective_paths?: string[];
-  bandwidth_limit_kbps?: number;
-  pause_sync: boolean;
-  sync_on_mobile_data?: boolean;
-}
-
 export type FileChangeType = 'create' | 'modify' | 'delete' | 'rename';
 
 export interface FileChange {
@@ -288,20 +279,6 @@ export async function updateDevice(deviceId: string, updates: { device_name?: st
  */
 export async function listSyncShares(): Promise<{ shares: SyncShare[]; count: number }> {
   return http.get<{ shares: SyncShare[]; count: number }>(`${BASE_PATH}/shares`);
-}
-
-/**
- * Get sync configuration for the current device
- */
-export async function getSyncConfig(): Promise<SyncConfig> {
-  return http.get<SyncConfig>(`${BASE_PATH}/config`);
-}
-
-/**
- * Update sync configuration
- */
-export async function updateSyncConfig(config: Partial<SyncConfig>): Promise<SyncConfig> {
-  return http.put<SyncConfig>(`${BASE_PATH}/config`, config);
 }
 
 /**
@@ -646,7 +623,6 @@ export const syncKeys = {
   devices: () => [...syncKeys.all, 'devices'] as const,
   device: (id: string) => [...syncKeys.devices(), id] as const,
   shares: () => [...syncKeys.all, 'shares'] as const,
-  config: () => [...syncKeys.all, 'config'] as const,
   changes: (shareId: string) => [...syncKeys.all, 'changes', shareId] as const,
   state: (shareId: string) => [...syncKeys.all, 'state', shareId] as const,
   conflicts: () => [...syncKeys.all, 'conflicts'] as const,

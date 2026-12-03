@@ -148,7 +148,6 @@ func (h *SyncHandler) Routes() chi.Router {
 		// Sync configuration
 		pr.Get("/shares", h.ListSyncShares)
 		pr.Get("/config", h.GetSyncConfig)
-		pr.Put("/config", h.UpdateSyncConfig)
 
 		// File operations
 		pr.Get("/changes", h.GetChanges)
@@ -456,25 +455,6 @@ func (h *SyncHandler) GetSyncConfig(w http.ResponseWriter, r *http.Request) {
 			SyncShares: []string{},
 			PauseSync:  false,
 		}
-	}
-
-	writeJSON(w, config)
-}
-
-// UpdateSyncConfig handles PUT /sync/config
-func (h *SyncHandler) UpdateSyncConfig(w http.ResponseWriter, r *http.Request) {
-	deviceID := r.Header.Get("X-Device-ID")
-
-	var config nosync.SyncConfig
-	if err := json.NewDecoder(r.Body).Decode(&config); err != nil {
-		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
-		return
-	}
-
-	config.DeviceID = deviceID
-	if err := h.syncStore.SaveConfig(&config); err != nil {
-		httpx.WriteTypedError(w, http.StatusInternalServerError, "config.save_failed", err.Error(), 0)
-		return
 	}
 
 	writeJSON(w, config)

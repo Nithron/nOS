@@ -43,7 +43,6 @@ var userMayCall = map[string]string{
 	"POST /api/v1/sync/devices/refresh":                                "the user's own device",
 	"PATCH /api/v1/sync/devices/{device_id}":                           "the user's own device",
 	"DELETE /api/v1/sync/devices/{device_id}":                          "the user's own device",
-	"PUT /api/v1/sync/config":                                          "the user's own device's sync settings",
 	"PUT /api/v1/sync/state/{share_id}":                                "the user's own device's sync state, a share they can read",
 	"POST /api/v1/sync/files/{share_id}/hash":                          "a share the user can read",
 	"POST /api/v1/sync/files/{share_id}/metadata":                      "a share the user can read",

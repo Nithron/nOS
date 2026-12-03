@@ -3137,17 +3137,6 @@
         "tags": [
           "sync"
         ]
-      },
-      "put": {
-        "operationId": "putSyncConfig",
-        "responses": {
-          "default": {
-            "description": "See docs/api/versioning-and-errors.md for the error format."
-          }
-        },
-        "tags": [
-          "sync"
-        ]
       }
     },
     "/api/v1/sync/conflicts": {
