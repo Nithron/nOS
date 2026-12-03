@@ -24,25 +24,27 @@ Snapshots can be created manually through the web UI or API:
 curl -X POST https://localhost/api/v1/backup/snapshots/create \
   -H "Content-Type: application/json" \
   -d '{
-    "subvolumes": ["@", "@home"],
+    "subvolumes": ["/srv/shares/Documents"],
     "tag": "before-upgrade"
   }'
 ```
 
 ### Snapshot Storage
 
-Snapshots are stored under the `@snapshots` subvolume:
+A snapshot can be of a share whose folder is a Btrfs subvolume, as shares
+made by nOS on a Btrfs pool are (`GET /api/v1/backup/targets` lists them,
+by name and path; the snapshot and schedule dialogs offer them). Each
+snapshot is a read-only subvolume in the share's own `.snapshots` folder,
+named for its time (UTC) and tag:
 
 ```
-@snapshots/
-├── @/
-│   ├── 20240101-120000
-│   └── 20240102-120000-before-upgrade
-├── @home/
-│   └── 20240101-120000
-└── restore-safety/
-    └── @-20240103-140000
+/srv/shares/Documents/.snapshots/
+├── 20261203-120000-manual
+├── 20261203-180000-before-upgrade
+└── 20261204-093000-pre-restore
 ```
+
+A restore takes a `pre-restore` snapshot of the share first.
 
 ### Snapshot Properties
 
@@ -60,7 +62,7 @@ Schedules define when and what to backup:
 2. Click **Create Schedule**
 3. Configure:
    - **Name**: Descriptive name for the schedule
-   - **Subvolumes**: Which subvolumes to backup
+   - **Shares**: which shares to snapshot (those that are Btrfs subvolumes)
    - **Frequency**: Hourly, daily, weekly, monthly, or custom cron
    - **Retention**: How many snapshots to keep
 

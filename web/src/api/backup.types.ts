@@ -164,6 +164,13 @@ export interface CreateScheduleRequest {
   post_hooks?: string[];
 }
 
+/** Something a snapshot can be of: a share whose folder is a Btrfs subvolume. */
+export interface SnapshotTarget {
+  name: string;
+  path: string;
+  kind: 'share';
+}
+
 export interface CreateSnapshotRequest {
   subvolumes: string[];
   tag?: string;

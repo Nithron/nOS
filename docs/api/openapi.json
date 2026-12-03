@@ -1024,6 +1024,19 @@
         ]
       }
     },
+    "/api/v1/backup/targets": {
+      "get": {
+        "operationId": "getBackupTargets",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "backup"
+        ]
+      }
+    },
     "/api/v1/balance/cancel": {
       "post": {
         "operationId": "postBalanceCancel",
