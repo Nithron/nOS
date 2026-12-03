@@ -2368,7 +2368,13 @@ described above.
       the web app type-checks, passes `check:ui` and its tests. Captures
       with sample data (three shares; none; nOS answering 500) of both
       dialogs in light and dark at 1280 and light at 400: no overflow. UI
-      review by the nithron-site session (D-6).
+      review by the nithron-site session (D-6): approved, with its notes
+      made: with nothing picked the dialog's button looks unavailable
+      (`aria-disabled`, keeping its focus) and a press says "Pick at least
+      one share." at the list (the failed cross, `aria-describedby`); the
+      load error keeps the "Shares" legend, with nOS's reason on a quieter
+      line and "Try again"; the Snapshots lead and the schedule name's
+      example no longer speak of "system" backups.
 96. **Six app mutations fail silently** (no `onError`, no global handler).
     Reported, high.
 97. **The contract check** ignores HTTP methods and matches loosely; it passes

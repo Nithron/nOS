@@ -62,7 +62,7 @@ export default function Snapshots() {
         <div>
           <h1 className="screen-title">Snapshots</h1>
           <p className="text-muted-foreground">
-            Manage system snapshots and restore points
+            Snapshots of your shares, and restoring from them
           </p>
         </div>
         <button
@@ -233,12 +233,13 @@ function CreateSnapshotDialog({
   onSuccess: () => void;
 }) {
   const [subvolumes, setSubvolumes] = useState<string[]>([]);
+  const [pickError, setPickError] = useState('');
   const [tag, setTag] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   
   const handleCreate = async () => {
     if (subvolumes.length === 0) {
-      toast.error('Choose at least one share');
+      setPickError('Pick at least one share.');
       return;
     }
     
@@ -259,7 +260,15 @@ function CreateSnapshotDialog({
         <h2 className="text-lg font-[560] mb-4">Create snapshot</h2>
         
         <div className="space-y-4">
-          <SnapshotTargets selected={subvolumes} onChange={setSubvolumes} />
+          <SnapshotTargets
+            selected={subvolumes}
+            onChange={(paths) => {
+              setSubvolumes(paths);
+              if (paths.length > 0) setPickError('');
+            }}
+            error={pickError}
+            errorId="snapshot-pick-error"
+          />
           
           <div>
             <label htmlFor="tag" className="block text-sm font-medium mb-2">
@@ -288,6 +297,8 @@ function CreateSnapshotDialog({
             onClick={handleCreate}
             className="btn btn-primary"
             disabled={isCreating}
+            aria-disabled={subvolumes.length === 0}
+            aria-describedby={pickError ? 'snapshot-pick-error' : undefined}
           >
             {isCreating ? 'Creating...' : 'Create snapshot'}
           </button>

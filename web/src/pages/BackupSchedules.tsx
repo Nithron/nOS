@@ -242,6 +242,7 @@ function ScheduleDialog({
   const [name, setName] = useState(schedule?.name || '');
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
   const [subvolumes, setSubvolumes] = useState<string[]>(schedule?.subvolumes || []);
+  const [pickError, setPickError] = useState('');
   const [frequencyType, setFrequencyType] = useState(schedule?.frequency.type || 'daily');
   const [frequency, setFrequency] = useState<ScheduleFrequency>(schedule?.frequency || {
     type: 'daily',
@@ -264,7 +265,7 @@ function ScheduleDialog({
     }
     
     if (subvolumes.length === 0) {
-      toast.error('Choose at least one share');
+      setPickError('Pick at least one share.');
       return;
     }
     
@@ -314,7 +315,7 @@ function ScheduleDialog({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Daily System Backup"
+              placeholder="e.g., Nightly Documents"
               className="field"
             />
           </div>
@@ -333,7 +334,15 @@ function ScheduleDialog({
           </div>
           
           {/* What to snapshot */}
-          <SnapshotTargets selected={subvolumes} onChange={setSubvolumes} />
+          <SnapshotTargets
+            selected={subvolumes}
+            onChange={(paths) => {
+              setSubvolumes(paths);
+              if (paths.length > 0) setPickError('');
+            }}
+            error={pickError}
+            errorId="schedule-pick-error"
+          />
           
           {/* Frequency */}
           <div>
@@ -522,6 +531,8 @@ function ScheduleDialog({
             onClick={handleSave}
             className="btn btn-primary"
             disabled={isSaving}
+            aria-disabled={subvolumes.length === 0}
+            aria-describedby={pickError ? 'schedule-pick-error' : undefined}
           >
             {isSaving ? 'Saving...' : (schedule ? 'Update schedule' : 'Create schedule')}
           </button>

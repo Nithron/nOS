@@ -168,7 +168,10 @@
     outline-offset: 4px;
   }
 
-  .btn:disabled {
+  /* aria-disabled: looks unavailable but keeps its focus, so a press can
+     say why (a picker with nothing picked). */
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: 0.5;
   }
