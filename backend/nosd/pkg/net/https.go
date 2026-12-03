@@ -13,7 +13,6 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,9 +21,6 @@ import (
 	"sync"
 	"time"
 )
-
-// ErrDNSChallengeUnsupported: Debian's caddy has no DNS provider plugins.
-var ErrDNSChallengeUnsupported = errors.New("the DNS challenge needs Caddy plugins Debian's caddy doesn't have; use the HTTP challenge (ports 80 and 443 open to the internet)")
 
 var (
 	reDomain = regexp.MustCompile(`^(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+$`)
@@ -65,15 +61,16 @@ func (hm *HTTPSManager) GetConfig() (*HTTPSConfig, error) {
 
 // Configure switches between the LAN's self-signed certificate only and a
 // public domain with a Let's Encrypt certificate.
-func (hm *HTTPSManager) Configure(mode HTTPSMode, domain, email, dnsProvider, _ string) error {
+func (hm *HTTPSManager) Configure(req ConfigureHTTPSRequest) error {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
-	domain = strings.ToLower(strings.TrimSpace(domain))
-	email = strings.TrimSpace(email)
+	mode := req.Mode
+	domain := strings.ToLower(strings.TrimSpace(req.Domain))
+	email := strings.TrimSpace(req.Email)
 	next := &HTTPSConfig{Mode: mode}
 	switch mode {
 	case HTTPSModeSelfSigned:
-	case HTTPSModeHTTP01:
+	case HTTPSModeHTTP01, HTTPSModeDNS01:
 		if !reDomain.MatchString(domain) || len(domain) > 253 {
 			return fmt.Errorf("enter a domain name such as nas.example.org")
 		}
@@ -81,12 +78,17 @@ func (hm *HTTPSManager) Configure(mode HTTPSMode, domain, email, dnsProvider, _ 
 			return fmt.Errorf("enter the email address Let's Encrypt writes to about the certificate")
 		}
 		next.Domain, next.Email = domain, email
-	case HTTPSModeDNS01:
-		return ErrDNSChallengeUnsupported
 	default:
 		return fmt.Errorf("unknown HTTPS mode %q", mode)
 	}
-	_ = dnsProvider
+	if mode == HTTPSModeDNS01 {
+		// lego gets the certificate (D-21); the site follows when it is there.
+		if err := hm.startDNS01Locked(next, req); err != nil {
+			return err
+		}
+		hm.config = next
+		return hm.save()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if err := hm.agent.PostJSON(ctx, "/v1/caddy/public-site", map[string]string{"domain": next.Domain, "email": next.Email}, nil); err != nil {
@@ -118,7 +120,7 @@ func (hm *HTTPSManager) save() error {
 func (hm *HTTPSManager) TestConfiguration() error {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
-	if hm.config.Mode != HTTPSModeHTTP01 {
+	if hm.config.Mode != HTTPSModeHTTP01 && hm.config.Mode != HTTPSModeDNS01 {
 		return nil
 	}
 	dialer := &tls.Dialer{Config: &tls.Config{ServerName: hm.config.Domain}}

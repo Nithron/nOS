@@ -1,0 +1,139 @@
+package net
+
+// DNS-01 certificates (pre-v1 F-12, D-21): nos-agent runs lego as a job;
+// nosd follows it, then has Caddy serve the certificate's files. A newer
+// configuration supersedes the job being followed.
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+var dnsProviders = map[string]bool{"cloudflare": true, "route53": true, "rfc2136": true}
+
+// How the job is followed; tests shorten them.
+var (
+	dnsPollEvery = 3 * time.Second
+	dnsJobLimit  = 10 * time.Minute
+)
+
+type acmeUnit struct {
+	State string   `json:"state"`
+	Log   []string `json:"log"`
+}
+
+func newJobID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return "acme-" + hex.EncodeToString(b)
+}
+
+func (hm *HTTPSManager) startDNS01Locked(next *HTTPSConfig, req ConfigureHTTPSRequest) error {
+	provider := strings.TrimSpace(req.DNSProvider)
+	if !dnsProviders[provider] {
+		return fmt.Errorf("choose the DNS provider: Cloudflare, Route 53, or your own DNS server (RFC 2136)")
+	}
+	dir := req.Directory
+	if dir == "" {
+		dir = "production"
+	}
+	if dir != "production" && dir != "staging" {
+		return fmt.Errorf(`the certificate authority is "production" or "staging"`)
+	}
+	creds := req.DNSCredentials
+	if len(creds) == 0 && req.DNSAPIKey != "" && provider == "cloudflare" {
+		creds = map[string]string{"CLOUDFLARE_DNS_API_TOKEN": req.DNSAPIKey} // the older field
+	}
+	job := newJobID()
+	body := map[string]any{"job": job, "domain": next.Domain, "email": next.Email, "provider": provider,
+		"credentials": creds, "directory": dir}
+	// The live test's own ACME server (pebble) and its CA, from nosd's
+	// environment: never set by the API.
+	if d := os.Getenv("NOS_ACME_DIRECTORY"); d != "" {
+		body["directory"], body["ca_file"] = d, os.Getenv("NOS_ACME_CA_FILE")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := hm.agent.PostJSON(ctx, "/v1/acme/dns", body, nil); err != nil {
+		return fmt.Errorf("the certificate could not be asked for: %w", err)
+	}
+	next.DNSProvider, next.Directory, next.Job, next.Status = provider, dir, job, "pending"
+	go hm.followDNS01(job, next.Domain)
+	return nil
+}
+
+// followDNS01 waits for lego, then serves the certificate. Only the job of
+// the current configuration changes it.
+func (hm *HTTPSManager) followDNS01(job, domain string) {
+	deadline := time.Now().Add(dnsJobLimit)
+	var st acmeUnit
+	for {
+		time.Sleep(dnsPollEvery)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		err := hm.agent.GetJSON(ctx, "/v1/acme/status?job="+job, &st)
+		cancel()
+		if err == nil && (st.State == "succeeded" || st.State == "failed") {
+			break
+		}
+		if time.Now().After(deadline) {
+			hm.finishDNS01(job, fmt.Errorf("no certificate after %s", dnsJobLimit), nil)
+			return
+		}
+	}
+	if st.State == "failed" {
+		hm.finishDNS01(job, fmt.Errorf("lego: %s", lastLines(st.Log, 3)), nil)
+		return
+	}
+	if !hm.current(job) {
+		return // superseded: Caddy stays as the newer settings made it
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := hm.agent.PostJSON(ctx, "/v1/caddy/public-site", map[string]any{"domain": domain, "files": true}, nil); err != nil {
+		hm.finishDNS01(job, fmt.Errorf("failed to configure Caddy: %w", err), nil)
+		return
+	}
+	var info struct {
+		NotAfter time.Time `json:"not_after"`
+	}
+	var exp *time.Time
+	if hm.agent.GetJSON(ctx, "/v1/acme/certificate?domain="+domain, &info) == nil && !info.NotAfter.IsZero() {
+		exp = &info.NotAfter
+	}
+	hm.finishDNS01(job, nil, exp)
+}
+
+func (hm *HTTPSManager) current(job string) bool {
+	hm.mu.RLock()
+	defer hm.mu.RUnlock()
+	return hm.config.Job == job
+}
+
+func (hm *HTTPSManager) finishDNS01(job string, err error, exp *time.Time) {
+	hm.mu.Lock()
+	defer hm.mu.Unlock()
+	if hm.config.Job != job {
+		return // superseded
+	}
+	if err != nil {
+		hm.config.Status, hm.config.ErrorMessage = "failed", err.Error()
+	} else {
+		hm.config.Status, hm.config.ErrorMessage, hm.config.Expiry = "active", "", exp
+	}
+	_ = hm.save()
+}
+
+func lastLines(log []string, n int) string {
+	if len(log) > n {
+		log = log[len(log)-n:]
+	}
+	if len(log) == 0 {
+		return "it failed without a message"
+	}
+	return strings.Join(log, " / ")
+}

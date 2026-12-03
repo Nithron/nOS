@@ -282,7 +282,7 @@ func (h *NetHandler) ConfigureHTTPS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Configure HTTPS
-	if err := h.httpsMgr.Configure(req.Mode, req.Domain, req.Email, req.DNSProvider, req.DNSAPIKey); err != nil {
+	if err := h.httpsMgr.Configure(req); err != nil {
 		h.writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -417,7 +417,8 @@ func (h *NetHandler) CompleteWizard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if hc := state.HTTPSConfig; hc != nil {
-		if err := h.httpsMgr.Configure(hc.Mode, hc.Domain, hc.Email, hc.DNSProvider, hc.DNSAPIKey); err != nil {
+		if err := h.httpsMgr.Configure(net.ConfigureHTTPSRequest{Mode: hc.Mode, Domain: hc.Domain, Email: hc.Email,
+			DNSProvider: hc.DNSProvider, DNSAPIKey: hc.DNSAPIKey, Directory: hc.Directory}); err != nil {
 			fail("HTTPS", err)
 			return
 		}
