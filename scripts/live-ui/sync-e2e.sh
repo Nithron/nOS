@@ -132,7 +132,8 @@ head -c 100 /dev/urandom | dd of="$local_dir/big.bin" bs=1 seek=$((5 << 20)) con
 want="$(sum "$local_dir/big.bin")"
 wait_for "the changed big.bin reached the server" \
 	sh -c "[ \"\$(docker exec $NAME sha256sum '$share_path/big.bin' | cut -d' ' -f1)\" = '$want' ]"
-grep -q '"message":"Delta upload"' "$WORK/daemon.log" || fail "the change went up whole, not as a delta"
+# The client logs the delta after nosd answers, so the file can match first.
+wait_for "the change went up as a delta" grep -q '"message":"Delta upload"' "$WORK/daemon.log"
 log "ok: the change went up as a delta ($(grep -o '"sent_bytes":[0-9]*' "$WORK/daemon.log" | tail -n 1))"
 
 log "passed"
