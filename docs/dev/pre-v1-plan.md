@@ -2759,6 +2759,17 @@ described above.
 
 ### Found while fixing
 
+142. **Main's UI check failed after two green merges.** #125 made
+     `check:ui` refuse a form field without a name it can read in the
+     source; #134, built before it, labels the network dialog's fields
+     with `htmlFor={editable ? id : undefined}`, which the check cannot
+     read. Each passed alone; merged together on 2026-12-03 they fail on
+     main ("InterfaceDialog.tsx:70: <Input> has no label"). Found
+     rebasing F-2 onto main.
+     **Fixed** (branch `revision/found-142-interface-label`): the label has
+     an id and the field names it with `aria-labelledby`. Before: `npm run
+     check:ui` fails with the line above. After: "labels: every form
+     field has a name", and the whole check passes.
 139. **A delta upload could overwrite a checked write made meanwhile.** The
      delta endpoint checked the base version and then rebuilt and wrote the
      file without the per-file write lock that WebDAV's checked writes and
