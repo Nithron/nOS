@@ -38,7 +38,7 @@ function ErrorText({ text }: { text: string }) {
   return (
     <span className="block">
       <span
-        className={`block font-mono text-xs text-muted-foreground [overflow-wrap:anywhere] ${all ? '' : 'line-clamp-2'}`}
+        className={`font-mono text-xs text-muted-foreground [overflow-wrap:anywhere] ${all ? 'block' : 'line-clamp-2'}`}
       >
         {text}
       </span>

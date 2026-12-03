@@ -33,7 +33,7 @@ function NumberField({
     <input
       aria-label={label}
       inputMode="numeric"
-      className="field mx-1 inline-block w-16 px-2 py-0.5 text-center font-mono"
+      className="mx-1 inline-block h-7 w-14 border border-edge bg-page px-1 text-center align-baseline font-mono text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink aria-[invalid=true]:border-status-failed"
       value={Number.isNaN(value) ? '' : String(value)}
       aria-invalid={bad || undefined}
       onChange={(e) =>
