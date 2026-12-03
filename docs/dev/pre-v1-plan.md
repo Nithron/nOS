@@ -2759,6 +2759,22 @@ described above.
 
 ### Found while fixing
 
+143. **Alert channels gave their secrets out, and reading one destroyed
+     them.** `GET /monitor/alerts/channels` answered every channel with
+     its SMTP password, webhook signing secret and ntfy password or token
+     in the clear. `GET .../channels/{id}` "masked" them by writing `***`
+     into the engine's own channel, so one read replaced the real
+     password in memory and the next save wrote `***` to
+     `channels.json`: mail stopped with nothing said. Webhook headers
+     (often `Authorization`) were never masked. Found mapping the alert
+     code for F-11.
+     **Fixed** (branch `revision/found-143-channel-secrets`): the engine
+     hands out only masked copies (list, get, create and update answers);
+     secrets and every webhook header value read `***`. An update that
+     sends a secret back as `***` or leaves it out keeps it; a new value
+     replaces it. Before: `TestChannelSecretsAreWriteOnly` and
+     `TestWebhookHeadersAreWriteOnly` fail ("the create answer shows the
+     password", the header token shown). After: both pass.
 142. **Main's UI check failed after two green merges.** #125 made
      `check:ui` refuse a form field without a name it can read in the
      source; #134, built before it, labels the network dialog's fields
