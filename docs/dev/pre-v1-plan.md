@@ -2448,6 +2448,26 @@ described above.
 97. **The contract check** ignores HTTP methods and matches loosely; it passes
     `GET /v1/apps/schema/{id}`, `POST /v1/pools`, `DELETE /v1/pools/{id}`, which
     nosd doesn't serve. Check method + path against the route table. Reported, medium.
+    **Fixed** (branch `revision/issue-97-contract`).
+    - **Before:** confirmed in both checks: `check-fe-api-paths` compared
+      paths only, and in both a value the UI fills in matched any segment
+      of a route, fixed ones included, so `/v1/apps/schema/${id}` passed as
+      `/apps/{id}/logs`. With the rules below it finds four calls nosd
+      doesn't serve, all in `nos-client.ts`: `GET /v1/apps/schema/{id}`
+      (used: the install wizard's form, which nosd serves at
+      `/apps/catalog/{id}/schema`), `GET /v1/pools/{id}/snapshots` (used:
+      the pool's Snapshots tab, always empty since that route went, 30),
+      `POST /v1/pools` and `DELETE /v1/pools/{id}` (unused).
+    - **Fix:** a value the UI fills in matches only a parameter of a route;
+      a fixed segment the same word or a parameter; a path given to
+      `http.get/post/put/patch/del` must be served with that method. The
+      schema path is the catalog's; the unused pool calls are gone; the
+      pool's Snapshots tab lists the backup snapshots of subvolumes in the
+      pool and takes one through the backup API (so it appears in the
+      lists), with loading, empty and error states.
+    - **After:** both checks pass with nothing listed as a known gap; the
+      web app type-checks and its tests pass; the client contract file is
+      regenerated (it was stale before this change too).
 98. **Focus pollers** in `globalNotice.tsx` multiply on each window focus; a
     nosd that is down never shows the banner. Reported, medium.
 99. **PoolDetails** has no error or not-found state (loads forever); leftover

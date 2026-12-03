@@ -34,6 +34,8 @@ export interface RetentionPolicy {
 
 export interface Snapshot {
   id: string;
+  /** The snapshot's name in its subvolume's .snapshots (time and tag). */
+  agent_id?: string;
   subvolume: string;
   path: string;
   created_at: string;

@@ -67,7 +67,7 @@ export function PoolDetails() {
       {tab==='snapshots' && (
         <section className="space-y-3">
           <h2 className="text-xl font-[560]">Snapshots</h2>
-          <PoolSnapshots id={id} />
+          <PoolSnapshots mount={pool?.mount} />
         </section>
       )}
 

@@ -2,6 +2,11 @@
 //
 // Every string or template literal in web/src that starts with /api/v1/ or
 // /v1/ is matched against docs/api/openapi.json (generated from the router).
+// A value the UI fills in (`${id}`) matches only a parameter of the route,
+// never a fixed segment (pre-v1 #97: it matched any, so `/v1/apps/schema/${id}`
+// passed as `/apps/{id}/logs`); a fixed segment matches the same word or a
+// parameter. A literal that is the path of an http.get/post/put/patch/del
+// call must also be served with that method (the check ignored methods).
 // Paths that are known to be missing today are listed in
 // docs/api/fe-known-missing.json; the check fails on any new one, and on
 // listed ones that now exist (remove them from the list).
@@ -38,15 +43,28 @@ function normalize(p) {
 }
 
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf-8'))
-const routes = Object.keys(spec.paths).map((p) => p.split('/'))
+const routes = Object.entries(spec.paths).map(([p, ops]) => ({
+  segs: p.split('/'),
+  methods: new Set(Object.keys(ops).map((m) => m.toUpperCase())),
+}))
 
-function served(p) {
+// served reports whether nosd serves p (and, when method is known, with it).
+function served(p, method) {
   const prefix = p.endsWith('/') // a base for concatenation: any route under it
   const segs = p.replace(/\/+$/, '').split('/')
-  return routes.some((r) => {
+  return routes.some(({ segs: r, methods }) => {
     if (prefix ? r.length < segs.length : r.length !== segs.length) return false
-    return segs.every((s, i) => s === '{}' || r[i].startsWith('{') || s === r[i])
+    const fits = segs.every((s, i) => (s === '{}' ? r[i].startsWith('{') : r[i].startsWith('{') || s === r[i]))
+    return fits && (!method || prefix || methods.has(method))
   })
+}
+
+// The method of the call whose first argument starts just before index i.
+const callBefore = /\b(?:http|httpCore|api|nos)\.(get|post|put|patch|del|delete)\s*(?:<[^>()]*>)?\(\s*$/
+function methodAt(text, i) {
+  const m = callBefore.exec(text.slice(Math.max(0, i - 120), i))
+  if (!m) return undefined
+  return m[1] === 'del' ? 'DELETE' : m[1].toUpperCase()
 }
 
 const literal = /(['"`])(\/(?:api\/)?v1\/[^'"`\s]*)\1/g
@@ -63,9 +81,11 @@ for (const file of sourceFiles(srcDir)) {
     let p = normalize(m[2])
     const before = text.slice(Math.max(0, m.index - 80), m.index)
     if (baseConst.test(before) && !p.endsWith('/')) p += '/'
-    if (served(p)) continue
+    const method = methodAt(text, m.index)
+    if (served(p, method)) continue
+    const key = method ? `${method} ${p}` : p
     const rel = path.relative(root, file)
-    missing.set(p, [...new Set([...(missing.get(p) || []), rel])].sort())
+    missing.set(key, [...new Set([...(missing.get(key) || []), rel])].sort())
   }
   for (const m of text.matchAll(unversionedCall)) {
     const p = '/api' + m[2].replace(/\$\{[^}]*\}/g, '{}').replace(/\?.*$/, '')
