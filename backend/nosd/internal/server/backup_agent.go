@@ -43,12 +43,26 @@ func (b backupAgent) DeleteSnapshot(snap *backup.Snapshot) error {
 	return b.agent.PostJSON(ctx, "/v1/snapshot/delete", map[string]any{"path": snap.Subvolume, "snapshot_id": snap.AgentID, "type": "btrfs"}, nil)
 }
 
-func (b backupAgent) RollbackSnapshot(snap *backup.Snapshot, stopServices []string) error {
+func (b backupAgent) RollbackSnapshot(snap *backup.Snapshot, stopServices []string) (string, error) {
 	ctx, cancel := b.ctx()
 	defer cancel()
-	return b.agent.PostJSON(ctx, "/v1/snapshot/rollback", map[string]any{
+	var out struct {
+		PreRollback string `json:"pre_rollback"`
+	}
+	err := b.agent.PostJSON(ctx, "/v1/snapshot/rollback", map[string]any{
 		"path": snap.Subvolume, "snapshot_id": snap.AgentID, "type": "btrfs", "stop_services": stopServices,
-	}, nil)
+	}, &out)
+	return out.PreRollback, err
+}
+
+func (b backupAgent) NestedSubvolumes(path string) ([]string, error) {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	var out struct {
+		Nested []string `json:"nested"`
+	}
+	err := b.agent.GetJSON(ctx, "/v1/snapshot/nested?path="+url.QueryEscape(path), &out)
+	return out.Nested, err
 }
 
 func (b backupAgent) Send(req backup.SendRequest) error {

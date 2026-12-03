@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -35,7 +36,12 @@ type AgentClient interface {
 	// .snapshots folder; the agent names it <time>-<tag>.
 	CreateSnapshot(subvolume, tag string) (SnapshotInfo, error)
 	DeleteSnapshot(snap *Snapshot) error
-	RollbackSnapshot(snap *Snapshot, stopServices []string) error
+	// RollbackSnapshot puts snap back in place of its subvolume and returns
+	// the name of the safety snapshot the agent took of it first.
+	RollbackSnapshot(snap *Snapshot, stopServices []string) (string, error)
+	// NestedSubvolumes lists the subvolumes at the top of path, which a
+	// rollback of the whole of it refuses.
+	NestedSubvolumes(path string) ([]string, error)
 	Send(req SendRequest) error
 	SendStatus(job string) (SendStatus, error)
 }
@@ -299,6 +305,21 @@ func (s *Scheduler) CreateSnapshot(subvolumes []string, tag string) (*BackupJob,
 }
 
 // DeleteSnapshot deletes a snapshot
+// AddSnapshot records a snapshot the agent made outside a schedule (the
+// safety snapshot of a rollback), so it is listed like the others.
+func (s *Scheduler) AddSnapshot(subvolume, agentID string, created time.Time, tag string) Snapshot {
+	snap := &Snapshot{
+		ID: uuid.New().String(), AgentID: agentID, Subvolume: subvolume,
+		Path:      filepath.Join(subvolume, ".snapshots", agentID),
+		CreatedAt: created, ReadOnly: true, Tags: []string{tag},
+	}
+	s.mu.Lock()
+	s.snapshots[subvolume] = append(s.snapshots[subvolume], snap)
+	s.mu.Unlock()
+	_ = s.saveState()
+	return *snap
+}
+
 // FindSnapshot returns a copy of the snapshot with this id.
 func (s *Scheduler) FindSnapshot(id string) (Snapshot, bool) {
 	s.mu.RLock()

@@ -132,8 +132,9 @@ func restoreFolderName(snap string) string {
 }
 
 // restoreFromSnapshot copies paths from snap into a new folder at the
-// share's top, and returns that folder's name.
-func restoreFromSnapshot(snap string, paths []string) (string, error) {
+// share's top, and returns that folder's name. All or nothing: if a copy
+// fails, the new folder goes again.
+func restoreFromSnapshot(snap string, paths []string) (folder string, err error) {
 	if err := snapshotDir(snap); err != nil {
 		return "", err
 	}
@@ -173,6 +174,12 @@ func restoreFromSnapshot(snap string, paths []string) (string, error) {
 			return "", err
 		}
 	}
+	defer func() {
+		if err != nil {
+			// Ours alone (root-only until the end): nothing left half made.
+			_ = os.RemoveAll(dest)
+		}
+	}()
 	// The folders made here (the new one, and those on the way to a picked
 	// path) take the share's owner and mode once the copy is done; what cp
 	// copies keeps its own.
@@ -241,4 +248,40 @@ func handleSnapshotFiles(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+// nestedSubvolumes lists the subvolumes at the top of a share's folder
+// (other than .snapshots): a rollback of the whole share refuses them
+// (snapshot_rollback.go), so the restore plan says so first (F-10).
+func nestedSubvolumes(path string) ([]string, error) {
+	if err := snapshotTarget(path, "btrfs"); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, e := range entries {
+		if e.Name() == ".snapshots" || !e.IsDir() {
+			continue
+		}
+		if sub, _ := isSubvolume(filepath.Join(path, e.Name())); sub {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
+func handleSnapshotNested(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	nested, err := nestedSubvolumes(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"nested": nested})
 }

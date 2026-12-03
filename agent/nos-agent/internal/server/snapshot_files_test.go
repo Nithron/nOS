@@ -95,6 +95,21 @@ func TestRestoreFromSnapshotIntoANewFolder(t *testing.T) {
 	if again, err := restoreFromSnapshot(snap, []string{"docs/a.txt"}); err != nil || again != folder+" (2)" {
 		t.Fatalf("second restore: %q %v", again, err)
 	}
+	// All or nothing: a copy that fails after another one worked leaves no
+	// folder behind (an unreadable file; as root it would be readable).
+	if os.Geteuid() != 0 {
+		unreadable := filepath.Join(snap, "photos", "2026", "p.jpg")
+		if err := os.Chmod(unreadable, 0); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(unreadable, 0o644)
+		if _, err := restoreFromSnapshot(snap, []string{"docs/a.txt", "photos"}); err == nil {
+			t.Fatal("an unreadable file: restored")
+		}
+		if _, err := os.Stat(filepath.Join(share, folder+" (3)")); !os.IsNotExist(err) {
+			t.Fatalf("a failed restore left its folder: %v", err)
+		}
+	}
 	for _, bad := range [][]string{{""}, {"/"}, {"../x"}, {"docs/inner-link/passwd"}, {}} {
 		if _, err := restoreFromSnapshot(snap, bad); err == nil {
 			t.Errorf("%q: restored", bad)
