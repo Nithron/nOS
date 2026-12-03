@@ -2556,6 +2556,19 @@ described above.
        updated), it type-checks.
 102. **Modals without focus handling** (BackupSchedules, Snapshots ×2, the
      alerts drawer). Use the shared dialog. Reported, medium.
+     **Fixed** (branch `revision/issue-102-dialogs`).
+     - **Before:** confirmed in a browser on the old dialogs (create
+       snapshot, create schedule, the alerts panel): no accessible name,
+       focus stayed behind them on the page, Escape didn't close them, and
+       focus didn't come back to the button that opened them; the schedule
+       dialog let Tab leave it.
+     - **Fix:** the snapshot, restore and schedule dialogs use the shared
+       dialog (Radix: focus moved in and kept there, Escape and the close
+       button, focus returned; not while it is working); the alerts panel
+       is a Radix dialog at the right. Their titles name them.
+     - **After:** the same browser check: each is named, takes the focus,
+       keeps it through 25 Tabs, closes on Escape and gives the focus back
+       to its button. The web app's tests pass, it type-checks and lints.
 103. **Inputs without labels** (SyncEncryption, BackupSchedules ×12,
      PoolDetails, SyncSharing, AppInstallWizard, Updates channel select,
      AppCatalog search, Snapshots). Reported, medium.

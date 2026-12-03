@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction } from '@/components/ui/confirm';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
@@ -255,9 +256,18 @@ function CreateSnapshotDialog({
     }
   };
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-page/70">
-      <div className="border border-edge bg-page p-6 max-w-md w-full">
-        <h2 className="text-lg font-[560] mb-4">Create snapshot</h2>
+    <Dialog open onOpenChange={(open) => { if (!open && !isCreating) onClose(); }}>
+      <DialogContent
+        className="block max-w-md"
+        aria-describedby={undefined}
+        // The shares load after it opens: start on the dialog, so the
+        // first Tab reaches the first share, not the last field.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement | null)?.focus();
+        }}
+      >
+        <DialogTitle className="text-lg font-[560] mb-4">Create snapshot</DialogTitle>
         
         <div className="space-y-4">
           <SnapshotTargets
@@ -303,8 +313,8 @@ function CreateSnapshotDialog({
             {isCreating ? 'Creating...' : 'Create snapshot'}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -361,9 +371,9 @@ function RestoreDialog({
   };
   
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-page/70">
-      <div className="border border-edge bg-page p-6 max-w-2xl w-full max-h-[80vh] overflow-y-auto">
-        <h2 className="text-lg font-[560] mb-4">Restore from snapshot</h2>
+    <Dialog open onOpenChange={(open) => { if (!open && !isCreatingPlan) onClose(); }}>
+      <DialogContent className="block max-w-2xl max-h-[80vh] overflow-y-auto" aria-describedby={undefined}>
+        <DialogTitle className="text-lg font-[560] mb-4">Restore from snapshot</DialogTitle>
         
         <div className="border border-hairline p-4 mb-4">
           <p className="text-sm text-muted-foreground">Restoring from:</p>
@@ -487,7 +497,7 @@ function RestoreDialog({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
