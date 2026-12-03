@@ -93,15 +93,6 @@ export const getUpdateStateColor = (state: UpdateProgress['state']): string => {
       return 'text-ink-2'
   }
 }
-
-export const formatBytes = (bytes: number): string => {
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`
-}
-
 export const formatDuration = (seconds: number): string => {
   if (seconds < 60) return `${seconds}s`
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
@@ -109,3 +100,6 @@ export const formatDuration = (seconds: number): string => {
   const minutes = Math.floor((seconds % 3600) / 60)
   return `${hours}h ${minutes}m`
 }
+
+// One copy, in lib/format (pre-v1 issue 112).
+export { formatBytes } from '@/lib/format'

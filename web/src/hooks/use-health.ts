@@ -46,30 +46,6 @@ export function useMonitoringData() {
   })
 }
 
-// Helper function to format bytes
-export function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${(bytes / Math.pow(k, i)).toFixed(2)} ${sizes[i]}`
-}
-
-// Helper function to format uptime
-export function formatUptime(seconds: number): string {
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  
-  if (days > 0) {
-    return `${days}d ${hours}h ${minutes}m`
-  } else if (hours > 0) {
-    return `${hours}h ${minutes}m`
-  } else {
-    return `${minutes}m`
-  }
-}
-
 // Helper function to format percentage with animation
 export function formatPercent(value: number): string {
   return `${Math.round(value)}%`
@@ -94,3 +70,6 @@ export function getDiskHealthColor(state: string): string {
       return 'text-status-ok-text'
   }
 }
+
+// One copy of each, in lib/format (pre-v1 issue 112).
+export { formatBytes, formatUptime } from '@/lib/format'

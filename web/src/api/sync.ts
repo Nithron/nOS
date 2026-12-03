@@ -581,17 +581,6 @@ export function getDeviceIcon(type: DeviceType): string {
 }
 
 /**
- * Format bytes for display
- */
-export function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-}
-
-/**
  * Format relative time
  */
 export function formatRelativeTime(dateString: string | undefined): string {
@@ -659,3 +648,5 @@ export const syncKeys = {
   invites: () => [...syncKeys.all, 'invites'] as const,
 };
 
+// One copy of each, in lib/format (pre-v1 issue 112).
+export { formatBytes } from '@/lib/format'
