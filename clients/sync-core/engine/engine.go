@@ -86,9 +86,13 @@ type Engine struct {
 	pendingDownloads atomic.Int64
 
 	// Control
-	ctx       context.Context
-	cancel    context.CancelFunc
-	pauseChan chan struct{}
+	ctx    context.Context
+	cancel context.CancelFunc
+	// syncRequests asks the sync worker for a pass (one waits at most:
+	// more requests while one waits are the same pass); syncPass is the
+	// pass, which tests replace.
+	syncRequests chan struct{}
+	syncPass     func()
 	// throttle is the bandwidth limit of every transfer; settingsChanged
 	// tells the sync loop to read the poll interval again (ApplySettings).
 	throttle        *api.Throttle
@@ -96,7 +100,6 @@ type Engine struct {
 	// meteredHold: the loop's syncs wait for a connection that isn't
 	// metered (holdForMetered).
 	meteredHold atomic.Bool
-	resumeChan  chan struct{}
 
 	// Event callbacks
 	onStateChange func(State)
@@ -140,16 +143,15 @@ func New(cfg *config.Config, logger zerolog.Logger) (*Engine, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	e := &Engine{
-		cfg:        cfg,
-		apiClient:  api.NewClient(cfg),
-		webdav:     api.NewWebDAVClient(cfg),
-		database:   database,
-		watchers:   make(map[string]*watcher.Watcher),
-		logger:     logger.With().Str("component", "sync-engine").Logger(),
-		ctx:        ctx,
-		cancel:     cancel,
-		pauseChan:  make(chan struct{}),
-		resumeChan: make(chan struct{}),
+		cfg:          cfg,
+		apiClient:    api.NewClient(cfg),
+		webdav:       api.NewWebDAVClient(cfg),
+		database:     database,
+		watchers:     make(map[string]*watcher.Watcher),
+		logger:       logger.With().Str("component", "sync-engine").Logger(),
+		ctx:          ctx,
+		cancel:       cancel,
+		syncRequests: make(chan struct{}, 1),
 
 		throttle:        newThrottleFor(cfg),
 		settingsChanged: make(chan struct{}, 1),
@@ -159,6 +161,7 @@ func New(cfg *config.Config, logger zerolog.Logger) (*Engine, error) {
 
 	e.state.Store(int32(StateStopped))
 	e.currentFile.Store("")
+	e.syncPass = e.syncAll
 
 	// Set up token refresh callback
 	e.apiClient.SetTokenRefreshCallback(func(_, _ string) {
@@ -254,10 +257,13 @@ func (e *Engine) Start() error {
 		go e.scanShare(share.ID, sharePath, w.Excluded)
 	}
 
-	// Start main sync loop
+	// Ready before the first pass, which syncs only from Idle.
+	e.setState(StateIdle)
+
+	// Start main sync loop, and the worker that runs its passes
+	go e.syncWorker()
 	go e.syncLoop()
 
-	e.setState(StateIdle)
 	e.logger.Info().Int("shares", len(e.watchers)).Msg("Sync engine started")
 
 	return nil
@@ -283,43 +289,6 @@ func (e *Engine) Stop() error {
 	e.logger.Info().Msg("Sync engine stopped")
 
 	return nil
-}
-
-// Pause pauses syncing.
-func (e *Engine) Pause() {
-	e.setState(StatePaused)
-	close(e.pauseChan)
-	e.pauseChan = make(chan struct{})
-	e.logger.Info().Msg("Sync paused")
-}
-
-// Resume resumes syncing.
-func (e *Engine) Resume() {
-	e.setState(StateIdle)
-	close(e.resumeChan)
-	e.resumeChan = make(chan struct{})
-	e.logger.Info().Msg("Sync resumed")
-	// Changes made while paused were not queued (pre-v1 #67).
-	for shareID, w := range e.watchers {
-		go e.scanShare(shareID, w.Root(), w.Excluded)
-	}
-}
-
-// SyncNow triggers an immediate sync.
-func (e *Engine) SyncNow() {
-	if e.getState() == StatePaused {
-		return
-	}
-
-	e.sharesMu.RLock()
-	shares := e.shares
-	e.sharesMu.RUnlock()
-
-	for _, share := range shares {
-		if e.isShareEnabled(share.ID) {
-			go e.syncShare(share.ID, share.Name)
-		}
-	}
 }
 
 // GetState returns the current state.
@@ -493,10 +462,6 @@ func (e *Engine) syncLoop() {
 		case <-timer.C:
 			timer.Reset(e.pollInterval())
 			e.autoSync()
-
-		case <-e.pauseChan:
-			// Wait for resume
-			<-e.resumeChan
 		}
 	}
 }
@@ -513,12 +478,12 @@ func (e *Engine) syncShare(shareID, shareName string) {
 		return
 	}
 
-	e.setState(StateSyncing)
-	defer func() {
-		if e.getState() == StateSyncing {
-			e.setState(StateIdle)
-		}
-	}()
+	// Never over a pause that came meanwhile (pre-v1 #83: the pass set
+	// Syncing over it and then Idle, so the pause was lost).
+	if !e.transition(StateSyncing, StateIdle, StateSyncing, StateError) {
+		return
+	}
+	defer e.transition(StateIdle, StateSyncing)
 
 	e.logger.Debug().Str("share", shareName).Msg("Starting share sync")
 

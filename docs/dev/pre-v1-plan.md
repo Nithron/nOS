@@ -2415,7 +2415,38 @@ described above.
       document is regenerated, web and mobile type-check.
 83. **Pause/Resume** swaps channels without synchronisation: a race that can stop
     polling and leak the goroutine. Reported, medium.
+    **Fixed** with 84 (branch `revision/issue-83-run-control`).
+    - **Before:** confirmed, and worse: `Pause` and `Resume` closed and
+      replaced `pauseChan` and `resumeChan` while the loop read them, with
+      no lock. A test pausing and resuming from four goroutines against
+      the loop (on the 80 branch, which this builds on): `WARNING: DATA
+      RACE` under `-race`, and without it `panic: close of closed channel`
+      in two of three runs, which ends the app. A pause and a resume close
+      together could also leave the loop waiting on a channel nobody would
+      close, a wait that didn't watch the engine's context. And a pass that
+      had started set Syncing, then Idle, over a pause made meanwhile.
+    - **Fix:** no channels: a pause is the engine's state alone, changed by
+      compare-and-swap from the states it may replace (`transition`). A
+      pass only sets Syncing from Idle, Syncing or Error, and Idle only
+      from Syncing, so it never undoes a pause or a stop. The loop never
+      blocks outside its `select`, which watches the context.
+    - **After:** tests (with `-race`): 1,200 pause, Sync now and resume
+      rounds from four goroutines leave the engine idle, syncing when
+      asked and not while paused, and the loop and worker end with the
+      engine; a pause during a pass stays.
 84. **`SyncNow` goroutines pile up** behind the global lock. Reported, medium.
+    **Fixed** with 83.
+    - **Before:** confirmed in the source: every `SyncNow` (the loop's
+      timer, Sync now, Retry, Retry all) started a goroutine per share,
+      each waiting on `syncMu`; a slow pass and repeated presses queued
+      them without limit, each to run a whole pass.
+    - **Fix:** one worker runs the passes, a share at a time; `SyncNow`
+      asks for one through a channel of one place, so requests while a
+      pass waits are that pass. The worker starts with the loop and ends
+      with the engine.
+    - **After:** a test: 50 requests during a pass make one more pass,
+      not 50. sync-core tests pass with `-race`, lint is clean, the
+      desktop app builds, lints and passes its tests.
 85. **Shares fetched only at start**; read-only shares synced as writable (403,
     retries, dropped). Refresh periodically; honour read-only. Reported, medium.
 86. **Counters**: pending uploads only grow; pending/conflict stats always 0.
