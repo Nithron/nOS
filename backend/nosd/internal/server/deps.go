@@ -112,6 +112,9 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 	// nos-agent. (The handler used to be left nil, so none of the backup
 	// API existed.)
 	backupHandler, backupStart := newBackup(cfg, etcDir, agentClient)
+	if monitorHandler != nil && backupHandler != nil {
+		backupHandler.scheduler.GetJobManager().OnDone(backupAlerts(monitorHandler.alertEngine, backupHandler))
+	}
 
 	// Initialize apps manager
 	appManagerConfig := &apps.Config{
