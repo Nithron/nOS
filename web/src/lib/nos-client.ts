@@ -352,7 +352,7 @@ export const http = {
   
 };
 
-// The one API client (pre-v1 #101: it was also exported as `api` and `nos`,
+// The one API client (pre-v1 issue 101: it was also exported as `api` and `nos`,
 // and listed its own endpoints by hand in NOS_ENDPOINTS). Domain modules in
 // src/api call it; pages call those or it.
 export default http;

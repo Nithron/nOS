@@ -103,7 +103,7 @@ describe('nos-client', () => {
 
 	describe('Endpoint helpers', () => {
 		it('should have all required endpoint groups', () => {
-			// The groups pages use; the unused ones are gone (pre-v1 #101).
+			// The groups pages use; the unused ones are gone (pre-v1 issue 101).
 			const requiredGroups = [
 				'setup',
 				'auth',
