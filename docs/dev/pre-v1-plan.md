@@ -3327,6 +3327,31 @@ live test.
   - Left for later, by the site's note: the schedule form is still a
     hand-made modal. It moves to the shared Dialog the next time it is
     worked on.
+**Part c (design, next):** rclone destinations (S3, B2, SFTP, WebDAV).
+- **Package:** rclone is Debian's (`rclone` 1.60.1 in trixie): the ISO's
+  list and the nos package depend on it.
+- **Keys:**
+  - nos-agent keeps the rclone config root-only
+    (`/etc/nos/backup/rclone.conf`, 0600). Each destination is a backend
+    remote wrapped by a `crypt` remote.
+  - nOS generates the crypt password and salt; the API never returns them.
+  - The admin can download them once, as a recovery file, at creation.
+    Without it, a lost NAS's cloud copies can't be read.
+  - nosd stores only the remote's name.
+- **Format:**
+  - Each snapshot is a `btrfs send` stream stored as a file:
+    `<share>/<snapshot>.full.btrfs`, or `<snapshot>.from-<parent>.btrfs`
+    (an increment from the newest snapshot already there).
+  - There is a full stream at least every 10 sends, so a restore never
+    needs a long chain.
+  - Writes go through `rclone rcat`; listing is `rclone lsf`.
+- **Restore:** a snapshot comes back by receiving its last full stream and
+  the increments after it, in order (`rclone cat | btrfs receive`). Only
+  the target is kept; the received intermediates are deleted.
+- **Retention there:** none yet, as with SSH (stated in the UI).
+- **Tests:** CI runs MinIO and an SFTP server in containers. The live backup
+  test sends twice (full, then increment), deletes the local snapshots,
+  brings the second back through the chain, and restores a file.
 - Overwriting in place is left out. It would write through a tree the
   share's users can change, and needs directory-fd operations; restoring
   into a new folder is safe now.
