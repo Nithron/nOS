@@ -49,6 +49,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-17 | 2026-12-03 | **Sync conflicts are found by the clients, recorded on nOS, and settled on nOS (82).** A client that finds a file changed on both sides keeps both (nOS's version keeps the name, the device's goes beside it as a conflict copy) and reports it. The user's devices and the web interface list the reports; a choice changes the two files on nOS (keep one, or both), and every device follows through its change list. Deleting the copy anywhere settles it too. | Claude, on Thiago's "use your best judgment" | Only a client sees both versions at the moment they differ; nOS sees each file's current state, so it is the one place where a choice can be carried out once for every device. Keeping both first means no version is lost while nobody has chosen. Settling by deleting the copy matches what people already do in a folder. |
 | D-18 | 2026-12-03 | **Sync settings belong to each device; nOS doesn't hold them (94).** Pausing, the bandwidth limit and syncing on a metered connection are set on the device: the desktop app's Settings, the daemon's configuration file, the phone app's own settings. Which shares sync is each share's setting. The web interface's NithronSync page says so and shows the shares that sync; it no longer offers per-device switches that no device read. Settings pushed from nOS to devices aren't part of v1. | Claude, on Thiago's "use your best judgment" | No client ever read the page's settings, and two places to set the same thing (on the device and on nOS) would need rules for which wins. A device is where its connection, battery and bandwidth are. Each share's sync switch already exists and works. |
 | D-19 | 2026-12-03 | **An address change is confirmed with a one-time token the page makes**, from wherever the browser reaches nOS after the change: the address it was on, or the new one. The page sends the token with the change; nosd keeps its hash in memory and takes it at `POST /api/v1/network-confirm` without a session. The agent holds the 90-second countdown, and the previous file, on disk. | Claude | D-16 said "confirmed from the new address". When the change takes away the address the browser used, the answer to the change never arrives, and the new address has no sign-in cookie (it belongs to the old address), so the page can't get a token from nosd or sign in again in time; with its own token it can. Confirming from the old address is just as good a proof when it still works (only the gateway or DNS changed, or the browser reaches nOS by name). If nosd restarts the token is gone and the change is reverted, the safe side. Thiago can overrule it on the status page. |
+| D-21 | 2026-12-04 | **DNS-01 certificates come from lego (Debian's package), not from Caddy plugins (F-12).** nos-agent runs `lego` with the provider's credentials from a root-only file, keeps the certificate under `/var/lib/nos/acme`, and Caddy serves those files; a daily timer renews them 30 days before they end. Providers in v1: Cloudflare, Route 53, and RFC 2136 (a DNS server of your own, with a TSIG key). | Claude | Debian's caddy has no DNS provider modules, and a custom Caddy build would leave Debian's packages (D-2). lego is packaged in trixie (4.9.1) with these providers; RFC 2136 also lets the live test run against a real DNS server (bind9) and pebble, so the path is proven in CI without a real domain. Thiago can overrule it on the status page. |
 
 ---
 
@@ -3674,6 +3675,41 @@ Besides found 143:
 **Now:** returns "unsupported"; docs describe it. **Plan:** DNS-01 through
 Caddy's DNS provider modules or lego, credentials stored root-only; tested with
 a local ACME server (pebble) and its challenge test server.
+
+**Design (D-21):**
+- **Package:** the nos package depends on `lego` (trixie 4.9.1).
+- **Credentials:** `/etc/nos/acme/dns.env`, 0600 root, written by
+  nos-agent; the API takes them and never shows them again (write-only, as
+  F-10 and F-11):
+  - Cloudflare: an API token with Zone DNS Edit
+    (`CLOUDFLARE_DNS_API_TOKEN`);
+  - Route 53: access key ID, secret, region and optionally the hosted
+    zone ID (`AWS_*`);
+  - RFC 2136: the name server (host:port), the TSIG key name, secret and
+    algorithm (`RFC2136_*`).
+- **Getting the certificate:** nos-agent runs `lego --accept-tos --email E
+  --dns P --domains D --path /var/lib/nos/acme run` as a transient unit,
+  followed like other long jobs. Its log is kept, and a failure says lego's
+  reason.
+  - The directory is Let's Encrypt's, or its staging one, chosen in the
+    form.
+  - A custom ACME directory and CA certificate are for the live test only
+    (a setting not shown in the UI).
+- **Serving:** Caddy's site gets `tls <cert> <key>` from those files
+  (readable by caddy's group), and Caddy reloads. The HTTP-01 mode stays
+  as it is.
+- **Renewal:** `nos-acme-renew.timer`, daily with a random delay, runs
+  `lego ... renew --days 30` and reloads Caddy when the certificate
+  changed. A failure raises an F-11 alert (`certificate.renewal`), and the
+  certificate's end date is shown.
+- **Tests:**
+  - Unit: the env file, the command lines, the Caddy site with files.
+  - Live: bind9 in the container serves `live.test` with a TSIG key, and
+    pebble uses it as its resolver. nOS gets a certificate by RFC 2136
+    and serves it, and a renewal with `--days` past the certificate's
+    life replaces it.
+- **UI** (site session): the HTTPS page's DNS choice, a provider select
+  and its fields, the progress and the result, the end date.
 
 ### F-13. Selective sync (desktop)
 **Plan:** choose folders per share to sync; engine excludes unselected paths
