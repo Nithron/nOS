@@ -10,6 +10,7 @@ import type {
   NotificationChannel,
   AlertEvent,
 } from './monitor.types';
+import type { ActiveAlert, AlertSettings } from '@/components/alerts/alertsModel';
 
 export const monitorApi = {
   // Metrics
@@ -49,7 +50,19 @@ export const monitorApi = {
         http.del<{ status: string }>(`/v1/monitor/alerts/channels/${id}`),
       test: (id: string) => 
         http.post<{ success: boolean; error?: string }>(`/v1/monitor/alerts/channels/${id}/test`, {}),
+      /** A test with the form's values, before they are saved (F-11). */
+      testForm: (channel: Partial<NotificationChannel>) =>
+        http.post<{ success: boolean; error?: string }>('/v1/monitor/alerts/channels/test', channel),
     },
+
+    // Alerts as events (F-11): the open ones, the settings, a check now.
+    active: () => http.get<{ alerts: ActiveAlert[] }>('/v1/monitor/alerts/active'),
+    settings: {
+      get: () => http.get<{ settings: AlertSettings; kinds: string[] }>('/v1/monitor/alerts/settings'),
+      put: (s: AlertSettings) =>
+        http.put<{ settings: AlertSettings; kinds: string[] }>('/v1/monitor/alerts/settings', s),
+    },
+    check: () => http.post<{ alerts: ActiveAlert[] }>('/v1/monitor/alerts/check', {}),
     
     // Events
     events: {

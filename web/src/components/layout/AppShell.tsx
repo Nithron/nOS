@@ -1,16 +1,12 @@
 import { useState, useEffect } from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { formatDateTime } from '@/lib/datetime'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { AlertsIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, MenuIcon, SignOutIcon, UserIcon } from '@/components/icons'
+import { ChevronDownIcon, ChevronRightIcon, CloseIcon, MenuIcon, SignOutIcon, UserIcon } from '@/components/icons'
 import { navItems } from '@/config/nav'
 import { useAuth } from '@/lib/auth'
 import { useQuery } from '@tanstack/react-query'
-import { monitorApi } from '@/api/monitor'
-import type { AlertEvent } from '@/api/monitor.types'
+import { AlertBell } from '@/components/alerts/AlertBell'
 import { cn } from '@/lib/utils'
 import { updatesApi } from '@/api/updates'
-import { StatusMark } from '@/components/ui/pixel'
 
 interface SidebarItemProps {
   item: typeof navItems[0]
@@ -78,18 +74,9 @@ function SidebarItem({ item, level = 0 }: SidebarItemProps) {
 export function AppShell({ children }: { children?: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
-  const [alertsOpen, setAlertsOpen] = useState(false)
   const { logout, session } = useAuth()
-  // Firing alerts (admins only: the alert API is theirs). This polled
-  // nothing every 5 s before.
+  // The bell (admins only: the alert API is theirs; F-11).
   const isAdmin = Boolean(session?.user.isAdmin || session?.user.roles?.includes('admin'))
-  const { data: alertEvents } = useQuery({
-    queryKey: ['monitor', 'alerts', 'events'],
-    queryFn: () => monitorApi.alerts.events.list(50),
-    enabled: isAdmin,
-    refetchInterval: 30_000,
-  })
-  const alerts: AlertEvent[] = (alertEvents?.events ?? []).filter((e) => e.state === 'firing')
   const { data: version } = useQuery({
     queryKey: ['updates', 'version'],
     queryFn: updatesApi.getVersion,
@@ -176,19 +163,7 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
           <div className="flex-1" />
 
           <div className="flex items-center gap-4">
-            {/* Alerts */}
-            <button
-              onClick={() => setAlertsOpen(true)}
-              className="relative p-2 text-ink-2 hover:bg-ink/[.09] hover:text-ink"
-              aria-label={alerts.length > 0 ? `Alerts, ${alerts.length} firing` : 'Alerts'}
-            >
-              <AlertsIcon className="h-4 w-4" />
-              {alerts.length > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center bg-status-failed px-1 font-mono text-[10px] leading-none text-page">
-                  {alerts.length}
-                </span>
-              )}
-            </button>
+            {isAdmin && <AlertBell />}
 
             {/* User Menu */}
             <div className="relative" data-user-menu>
@@ -233,44 +208,6 @@ export function AppShell({ children }: { children?: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Alerts panel: a dialog at the right, with its focus trapped and
-          returned, and Escape to close (pre-v1 issue 102). */}
-      <DialogPrimitive.Root open={alertsOpen} onOpenChange={setAlertsOpen}>
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-page/70" />
-          <DialogPrimitive.Content
-            aria-describedby={undefined}
-            className="fixed inset-y-0 right-0 z-50 h-full w-full max-w-md overflow-auto border-l border-edge bg-page p-6 focus:outline-none"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <DialogPrimitive.Title className="text-lg font-[560]">Alerts</DialogPrimitive.Title>
-              <DialogPrimitive.Close aria-label="Close alerts" className="p-1 text-ink-2 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
-                <CloseIcon className="h-5 w-5" />
-              </DialogPrimitive.Close>
-            </div>
-            {alerts.length === 0 ? (
-              <p className="text-sm text-ink-2">No alert is firing.</p>
-            ) : (
-              <ul className="divide-y divide-hairline border-y border-hairline">
-                {alerts.map((alert) => (
-                  <li key={alert.id} className="py-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-[560]">{alert.rule_name}</span>
-                      <StatusMark state={alert.severity === 'critical' ? 'failed' : 'warning'} className="text-xs">
-                        {alert.severity}
-                      </StatusMark>
-                    </div>
-                    <p className="mt-2 text-sm">{alert.message}</p>
-                    <p className="mt-2 font-mono text-xs text-ink-2">
-                      {formatDateTime(alert.fired_at)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
 
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (

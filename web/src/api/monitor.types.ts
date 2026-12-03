@@ -190,7 +190,10 @@ export interface AlertEvent {
   rule_id: string;
   rule_name: string;
   severity: AlertSeverity;
-  state: 'firing' | 'cleared';
+  state: 'firing' | 'cleared' | 'resolved';
+  /** An event alert's kind and key (F-11); empty for a metric rule's. */
+  kind?: string;
+  key?: string;
   
   // Alert details
   metric: string;
