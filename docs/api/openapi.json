@@ -1947,6 +1947,19 @@
         ]
       }
     },
+    "/api/v1/network-confirm": {
+      "post": {
+        "operationId": "postNetworkConfirm",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "network-confirm"
+        ]
+      }
+    },
     "/api/v1/network/interfaces": {
       "get": {
         "operationId": "getNetworkInterfaces",
@@ -1994,6 +2007,32 @@
             }
           }
         ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "network"
+        ]
+      }
+    },
+    "/api/v1/network/pending": {
+      "get": {
+        "operationId": "getNetworkPending",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "network"
+        ]
+      }
+    },
+    "/api/v1/network/revert": {
+      "post": {
+        "operationId": "postNetworkRevert",
         "responses": {
           "default": {
             "description": "See docs/api/versioning-and-errors.md for the error format."
