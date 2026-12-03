@@ -337,9 +337,12 @@ function PickedLine({
       {list.length === 0 ? (
         <p className="text-muted-foreground">Nothing picked yet.</p>
       ) : (
-        <div className="flex items-start justify-between gap-3">
-          <details className="min-w-0 flex-1">
-            <summary className="flex h-8 cursor-pointer items-center">{list.length} picked</summary>
+        <div className="relative">
+          <details className="group w-full">
+            <summary className="flex h-8 cursor-pointer list-none items-center gap-1 pr-20 [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon className="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
+              {list.length} picked
+            </summary>
             {/* Five rows of about 32 px before it scrolls. */}
             <ul className="mt-1 max-h-40 overflow-y-auto">
               {list.map((p) => (
@@ -360,7 +363,7 @@ function PickedLine({
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 shrink-0"
+            className="absolute right-0 top-0 h-8"
             onClick={() => setPicks(new Set())}
           >
             Clear

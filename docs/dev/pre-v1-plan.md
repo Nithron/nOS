@@ -3112,7 +3112,14 @@ live test.
     share's own file, a second restore, the folder's owner, mode and
     setgid), nosd (the routes, the agent's arguments, a refused path, an
     unknown snapshot); the live backup test deletes a file and restores it.
-  - The web dialog comes next, drawn with the nithron-site session.
+  - The web dialog, "Restore from snapshot", was drawn by the nithron-site
+    session and approved after two rounds of notes. "Files and folders" is
+    a folder browser with picks, a filter and pages of 500, open by default.
+    "Whole share" shows the plan's steps and one tick box. The old modal,
+    whose default always failed, is gone.
+  - A rollback takes one safety snapshot, not two (nosd's own is gone).
+    It is listed, and named in the job; the plan says when nested
+    subvolumes stop the rollback.
 - Overwriting in place is left out. It would write through a tree the
   share's users can change, and needs directory-fd operations; restoring
   into a new folder is safe now.
