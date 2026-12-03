@@ -2705,7 +2705,29 @@ described above.
        type-checks.
 104. **Icon-only buttons without names** (SharesList, SyncEncryption ×2,
      SyncSharing ×2). Reported, medium.
+     **Fixed** with 105 (branch `revision/issue-104-icon-buttons`).
+     - **Before:** a scan found ten buttons whose only content is an icon
+       and that have no name: SharesList's actions, SyncSharing's members,
+       delete and remove-member, AppCatalog's open, AppDetails' back,
+       AppInstallWizard's show-value, NetworkSettings' remove-peer and
+       open-site (SyncEncryption's are gone with that page's rework). The
+       new check finds eight of them on the old pages (two sit inside
+       conditionals it doesn't read).
+     - **Fix:** each says what it does and to what ("Delete Photos",
+       "Actions for docs", "Back to apps"; the show-value button is a
+       toggle with `aria-pressed`). `check-labels.mjs` (103) also fails on
+       a button whose only content is an icon element and has no name.
+     - **After:** `check:ui` passes; the web app's tests pass.
 105. **Shared folders delete without confirmation** (SyncSharing). Reported, medium.
+     **Fixed** with 104.
+     - **Before:** confirmed: the delete button deleted the shared folder
+       at once.
+     - **Fix:** it asks first, with the shared confirmation: "Delete the
+       shared folder <name>? Its members lose access to it. The files stay
+       in the share." (nosd removes the record only; checked in
+       `DeleteSharedFolder`).
+     - **After:** type-checks and lints; the confirmation is the one the
+       other deletes use.
 106. **Emoji used as icons** in Setup (📚 💬 🐛 ✅); link to
      `docs.nithron.com` instead of `nos.nithron.com/docs/`. Pixel icons per
      D-6. Reported, low.
