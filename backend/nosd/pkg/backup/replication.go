@@ -129,6 +129,12 @@ func (r *Replicator) CreateDestination(dest *Destination) error {
 		if err != nil {
 			return fmt.Errorf("set up the rclone destination: %w", err)
 		}
+		// Checked at once: a bad key or endpoint is said now, and the remote
+		// goes again. An empty or missing folder is fine (made on the first send).
+		if _, err := r.agent.RcloneList(dest.RemoteName); err != nil && !strings.Contains(err.Error(), "directory not found") {
+			_ = r.agent.RcloneDelete(dest.RemoteName)
+			return fmt.Errorf("the destination can't be reached: %w", err)
+		}
 		dest.Recovery = recovery
 		copy := *dest
 		copy.Params, copy.Recovery = nil, ""

@@ -1,8 +1,10 @@
 package backup
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,5 +83,23 @@ func TestRcloneDestination(t *testing.T) {
 	}
 	if _, err := streamChain(agent.streams[1:], "family", "20261201-180002-daily"); err == nil {
 		t.Fatal("a chain without its whole stream")
+	}
+}
+
+// A destination that can't be reached is refused at once, and its remote
+// goes again; an empty or missing folder is fine.
+func TestRcloneDestinationChecked(t *testing.T) {
+	dir := t.TempDir()
+	agent := &fakeAgent{listErr: errors.New(`agent http 502: {"error":"rclone lsf: AccessDenied: Access Denied"}`)}
+	s := NewScheduler(zerolog.Nop(), filepath.Join(dir, "schedules.json"), agent)
+	r := NewReplicator(zerolog.Nop(), filepath.Join(dir, "dest.json"), filepath.Join(dir, "keys"), s.GetJobManager())
+	r.Connect(agent, s.ListSnapshots)
+	err := r.CreateDestination(&Destination{Name: "cloud", Type: "rclone", Backend: "s3", RemotePath: "b/x", Enabled: true})
+	if err == nil || !strings.Contains(err.Error(), "Access Denied") || len(agent.deletedRemotes) != 1 || len(r.ListDestinations()) != 0 {
+		t.Fatalf("bad key: %v %v %d", err, agent.deletedRemotes, len(r.ListDestinations()))
+	}
+	agent.listErr = errors.New(`agent http 502: {"error":"rclone lsf: directory not found"}`)
+	if err := r.CreateDestination(&Destination{Name: "cloud", Type: "rclone", Backend: "s3", RemotePath: "b/x", Enabled: true}); err != nil {
+		t.Fatalf("a missing folder: %v", err)
 	}
 }

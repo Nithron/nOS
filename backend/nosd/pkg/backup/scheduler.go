@@ -50,6 +50,7 @@ type AgentClient interface {
 	Receive(req ReceiveRequest) error
 	// rclone destinations (F-10 part c).
 	RcloneSetup(dest *Destination) (string, error)
+	RcloneDelete(remote string) error
 	RcloneSend(req RcloneSendRequest) error
 	RcloneList(remote string) ([]RcloneStream, error)
 	RcloneReceive(req RcloneReceiveRequest) error

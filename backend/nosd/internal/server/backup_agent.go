@@ -128,3 +128,9 @@ func (b backupAgent) RcloneReceive(req backup.RcloneReceiveRequest) error {
 	defer cancel()
 	return b.agent.PostJSON(ctx, "/v1/backup/rclone/receive", req, nil)
 }
+
+func (b backupAgent) RcloneDelete(remote string) error {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	return b.agent.PostJSON(ctx, "/v1/backup/rclone/remote", map[string]any{"name": remote, "delete": true}, nil)
+}

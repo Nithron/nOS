@@ -10,16 +10,18 @@ import (
 )
 
 type fakeAgent struct {
-	mu        sync.Mutex
-	sent      []SendRequest
-	deleted   []string
-	statuses  []SendStatus
-	nested    []string
-	remote    []RemoteSnapshot
-	received  []ReceiveRequest
-	rsent     []RcloneSendRequest
-	streams   []RcloneStream
-	rreceived []RcloneReceiveRequest
+	mu             sync.Mutex
+	sent           []SendRequest
+	deleted        []string
+	statuses       []SendStatus
+	nested         []string
+	remote         []RemoteSnapshot
+	received       []ReceiveRequest
+	rsent          []RcloneSendRequest
+	streams        []RcloneStream
+	rreceived      []RcloneReceiveRequest
+	listErr        error
+	deletedRemotes []string
 }
 
 func (f *fakeAgent) CreateSnapshot(subvolume, tag string) (SnapshotInfo, error) {
@@ -43,7 +45,13 @@ func (f *fakeAgent) RcloneSend(req RcloneSendRequest) error {
 	f.rsent = append(f.rsent, req)
 	return nil
 }
-func (f *fakeAgent) RcloneList(string) ([]RcloneStream, error) { return f.streams, nil }
+func (f *fakeAgent) RcloneList(string) ([]RcloneStream, error) { return f.streams, f.listErr }
+func (f *fakeAgent) RcloneDelete(name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deletedRemotes = append(f.deletedRemotes, name)
+	return nil
+}
 func (f *fakeAgent) RcloneReceive(req RcloneReceiveRequest) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
