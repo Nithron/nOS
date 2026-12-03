@@ -21,6 +21,8 @@ import (
 type Schedules struct {
 	SmartScan  string `yaml:"smartScan" json:"smartScan"`
 	BtrfsScrub string `yaml:"btrfsScrub" json:"btrfsScrub"`
+	// SmartTest: the SMART short self-test on every disk (F-2).
+	SmartTest string `yaml:"smartTest" json:"smartTest"`
 }
 
 func schedulesPath(cfg config.Config) string {
@@ -28,7 +30,7 @@ func schedulesPath(cfg config.Config) string {
 }
 
 func defaultSchedules() Schedules {
-	return Schedules{SmartScan: "Sun 03:00", BtrfsScrub: "Sun *-**-01..07 03:00"}
+	return Schedules{SmartScan: "Sun 03:00", BtrfsScrub: "Sun *-**-01..07 03:00", SmartTest: "Sat 02:00"}
 }
 
 func loadSchedules(cfg config.Config) Schedules {
@@ -46,6 +48,9 @@ func loadSchedules(cfg config.Config) Schedules {
 	}
 	if strings.TrimSpace(s.BtrfsScrub) == "" {
 		s.BtrfsScrub = defaultSchedules().BtrfsScrub
+	}
+	if strings.TrimSpace(s.SmartTest) == "" {
+		s.SmartTest = defaultSchedules().SmartTest
 	}
 	return s
 }
@@ -77,7 +82,7 @@ func handleSchedulesGet(cfg config.Config) http.HandlerFunc {
 		out := loadSchedules(cfg)
 		if b, err := os.ReadFile(filepath.Join("/var/lib/nos", "last_fstrim")); err == nil {
 			// embed as additional field via map to avoid schema churn, but we can marshal struct + extra
-			m := map[string]any{"smartScan": out.SmartScan, "btrfsScrub": out.BtrfsScrub, "lastFstrim": strings.TrimSpace(string(b))}
+			m := map[string]any{"smartScan": out.SmartScan, "btrfsScrub": out.BtrfsScrub, "smartTest": out.SmartTest, "lastFstrim": strings.TrimSpace(string(b))}
 			writeJSON(w, m)
 			return
 		}
@@ -95,15 +100,19 @@ func handleSchedulesPost(cfg config.Config) http.HandlerFunc {
 			httpx.WriteTypedError(w, http.StatusBadRequest, "schedules.invalid", "The schedules could not be read", 0)
 			return
 		}
-		s.SmartScan, s.BtrfsScrub = strings.TrimSpace(s.SmartScan), strings.TrimSpace(s.BtrfsScrub)
-		if !validOnCalendar(s.SmartScan) || !validOnCalendar(s.BtrfsScrub) {
+		s.SmartScan, s.BtrfsScrub, s.SmartTest = strings.TrimSpace(s.SmartScan), strings.TrimSpace(s.BtrfsScrub), strings.TrimSpace(s.SmartTest)
+		if s.SmartTest == "" {
+			// A caller that doesn't know the self-test keeps the one in force.
+			s.SmartTest = loadSchedules(cfg).SmartTest
+		}
+		if !validOnCalendar(s.SmartScan) || !validOnCalendar(s.BtrfsScrub) || !validOnCalendar(s.SmartTest) {
 			httpx.WriteTypedError(w, http.StatusBadRequest, "schedules.invalid", "Each schedule is a systemd calendar expression, e.g. \"Sun 03:00\"", 0)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
 		err := agentclient.New(cfg.AgentSocket()).PostJSON(ctx, "/v1/schedules/apply",
-			map[string]string{"smart_scan": s.SmartScan, "btrfs_scrub": s.BtrfsScrub}, nil)
+			map[string]string{"smart_scan": s.SmartScan, "btrfs_scrub": s.BtrfsScrub, "smart_test": s.SmartTest}, nil)
 		if err != nil {
 			httpx.WriteTypedError(w, http.StatusBadGateway, "schedules.apply_failed", "Could not apply the schedules: "+err.Error(), 0)
 			return
@@ -112,7 +121,7 @@ func handleSchedulesPost(cfg config.Config) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "smartScan": s.SmartScan, "btrfsScrub": s.BtrfsScrub})
+		writeJSON(w, map[string]any{"ok": true, "smartScan": s.SmartScan, "btrfsScrub": s.BtrfsScrub, "smartTest": s.SmartTest})
 	}
 }
 

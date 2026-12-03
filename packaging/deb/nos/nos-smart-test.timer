@@ -1,0 +1,10 @@
+[Unit]
+Description=SMART short self-test schedule
+
+[Timer]
+# Settings > Schedules replaces this with a drop-in (nos-agent).
+OnCalendar=Sat 02:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -20,6 +20,7 @@ func withScheduleHost(t *testing.T) (dir string, ran *[]string) {
 	oldDrops, oldCmd := scheduleDropIns, scheduleCommand
 	scheduleDropIns.smart = filepath.Join(dir, "nos-smart-scan.timer.d", "override.conf")
 	scheduleDropIns.scrub = filepath.Join(dir, "nos-btrfs-scrub@.timer.d", "override.conf")
+	scheduleDropIns.test = filepath.Join(dir, "nos-smart-test.timer.d", "override.conf")
 	var calls []string
 	scheduleCommand = func(_ context.Context, name string, args ...string) (string, error) {
 		line := strings.Join(append([]string{name}, args...), " ")
@@ -65,6 +66,25 @@ func TestSchedulesApplyWritesTheDropInsAndReloads(t *testing.T) {
 	}
 	if strings.Join(*ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("ran %v, want %v", *ran, want)
+	}
+}
+
+// The SMART self-test's schedule (F-2) is the third drop-in; an older nosd
+// that sends none leaves that timer alone.
+func TestSchedulesApplySetsTheSmartTest(t *testing.T) {
+	_, ran := withScheduleHost(t)
+	rec := applySchedules(`{"smart_scan":"Mon 04:00","btrfs_scrub":"weekly","smart_test":"Sat 02:00"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if got, err := os.ReadFile(scheduleDropIns.test); err != nil || string(got) != "[Timer]\nOnCalendar=\nOnCalendar=Sat 02:00\n" {
+		t.Fatalf("self-test drop-in %q (%v)", got, err)
+	}
+	if last := (*ran)[len(*ran)-1]; last != "systemctl try-restart nos-smart-scan.timer nos-btrfs-scrub@*.timer nos-smart-test.timer" {
+		t.Fatalf("restarted: %s", last)
+	}
+	if rec := applySchedules(`{"smart_scan":"Mon 04:00","btrfs_scrub":"weekly","smart_test":"never"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("a bad self-test schedule: %d", rec.Code)
 	}
 }
 

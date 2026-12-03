@@ -277,8 +277,13 @@ func diskHealthOf(d disks.Disk, sum *disks.SmartSummary) DiskHealthResponse {
 	if sum.MediaErrors != nil {
 		h.Smart.Attributes["media_errors"] = *sum.MediaErrors
 	}
+	if sum.LastSelfTest != "" {
+		h.Smart.Attributes["last_self_test"] = sum.LastSelfTest
+	}
 	switch {
-	case sum.Healthy != nil && !*sum.Healthy, sum.MediaErrors != nil && *sum.MediaErrors > 0:
+	// A failed self-test is a failing drive, even when its overall SMART
+	// status still says passed (F-2).
+	case sum.Healthy != nil && !*sum.Healthy, sum.MediaErrors != nil && *sum.MediaErrors > 0, sum.LastSelfTest == "failed":
 		h.State, h.Smart.TestStatus = "critical", "failed"
 	case sum.Reallocated != nil && *sum.Reallocated > 0, h.TempC != nil && *h.TempC > 55:
 		h.State, h.Smart.TestStatus = "warning", "passed"

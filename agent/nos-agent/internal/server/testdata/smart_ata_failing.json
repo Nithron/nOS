@@ -1,0 +1,14 @@
+{
+  "smartctl": {"version": [7, 4], "exit_status": 136},
+  "device": {"name": "/dev/sda", "type": "sat"},
+  "smart_status": {"passed": false},
+  "temperature": {"current": 41},
+  "power_on_time": {"hours": 40123},
+  "ata_smart_attributes": {"table": [
+    {"id": 5, "name": "Reallocated_Sector_Ct", "raw": {"value": 1872}}
+  ]},
+  "ata_smart_self_test_log": {"standard": {"revision": 1, "table": [
+    {"type": {"value": 1, "string": "Short offline"}, "status": {"value": 121, "string": "Completed: read failure", "remaining_percent": 90, "passed": false}, "lifetime_hours": 40120},
+    {"type": {"value": 1, "string": "Short offline"}, "status": {"value": 0, "string": "Completed without error", "passed": true}, "lifetime_hours": 39952}
+  ], "count": 2, "error_count_total": 1}}
+}

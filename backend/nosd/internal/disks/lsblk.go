@@ -94,11 +94,12 @@ func Collect(ctx context.Context) ([]Disk, error) {
 // SMART data). nil when there is none (no SMART support, agent down).
 func SmartSummaryFor(ctx context.Context, agentSocket, devicePath string) *SmartSummary {
 	var out struct {
-		Passed       *bool `json:"passed"`
-		TemperatureC *int  `json:"temperature_c"`
-		PowerOnHours *int  `json:"power_on_hours"`
-		Reallocated  *int  `json:"reallocated"`
-		MediaErrors  *int  `json:"media_errors"`
+		Passed       *bool  `json:"passed"`
+		TemperatureC *int   `json:"temperature_c"`
+		PowerOnHours *int   `json:"power_on_hours"`
+		Reallocated  *int   `json:"reallocated"`
+		MediaErrors  *int   `json:"media_errors"`
+		LastSelfTest string `json:"last_self_test"`
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -109,5 +110,5 @@ func SmartSummaryFor(ctx context.Context, agentSocket, devicePath string) *Smart
 		return nil
 	}
 	return &SmartSummary{Healthy: out.Passed, TempCelsius: out.TemperatureC, PowerOnHours: out.PowerOnHours,
-		Reallocated: out.Reallocated, MediaErrors: out.MediaErrors}
+		Reallocated: out.Reallocated, MediaErrors: out.MediaErrors, LastSelfTest: out.LastSelfTest}
 }

@@ -6,6 +6,9 @@ type SmartSummary struct {
 	PowerOnHours *int  `json:"power_on_hours,omitempty"`
 	Reallocated  *int  `json:"reallocated_sectors,omitempty"`
 	MediaErrors  *int  `json:"media_errors,omitempty"`
+	// LastSelfTest: the newest self-test's result, "passed", "failed" or
+	// "aborted"; empty when none is logged (F-2).
+	LastSelfTest string `json:"last_self_test,omitempty"`
 }
 
 type Disk struct {

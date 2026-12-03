@@ -432,23 +432,30 @@ export default function DiskHealth() {
                           <TableRow>
                             <TableHead>Attribute</TableHead>
                             <TableHead>Value</TableHead>
-                            <TableHead>Threshold</TableHead>
-                            <TableHead>Status</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {Object.entries(selectedDiskData.smart.attrs).map(([key, value]: [string, any]) => (
-                            <TableRow key={key}>
-                              <TableCell className="font-mono">{key}</TableCell>
-                              <TableCell className="font-mono tabular-nums">{value.value || '-'}</TableCell>
-                              <TableCell className="font-mono tabular-nums">{value.threshold || '-'}</TableCell>
-                              <TableCell>
-                                <StatusMark state={value.status === 'ok' ? 'ok' : value.status ? 'failed' : 'off'}>
-                                  {value.status || 'unknown'}
-                                </StatusMark>
-                              </TableCell>
-                            </TableRow>
-                          ))}
+                          {Object.entries(selectedDiskData.smart.attrs).map(([key, value]: [string, any]) => {
+                            // nosd sends plain readings (power_on_hours: 12345). The last
+                            // self-test's result is the one state it sends, so only that
+                            // row carries a mark, before its word (F-2).
+                            const reading = value !== null && typeof value === 'object' ? value.value : value
+                            const selfTest = key === 'last_self_test' ? String(value) : undefined
+                            return (
+                              <TableRow key={key}>
+                                <TableCell className="font-mono">{key}</TableCell>
+                                <TableCell className="font-mono tabular-nums">
+                                  {selfTest ? (
+                                    <StatusMark state={selfTest === 'passed' ? 'ok' : selfTest === 'aborted' ? 'warning' : 'failed'}>
+                                      {selfTest}
+                                    </StatusMark>
+                                  ) : (
+                                    (reading ?? '-')
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            )
+                          })}
                         </TableBody>
                       </Table>
                     ) : (

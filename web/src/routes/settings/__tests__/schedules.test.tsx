@@ -44,7 +44,8 @@ describe('SettingsSchedules (route)', () => {
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
 
     await waitFor(() => {
-      expect(updateSchedules).toHaveBeenCalledWith({ smartScan: 'Tue 01:23', btrfsScrub: 'Sun *-*-01..07 05:00' })
+      // The SMART self-test (F-2) is sent too; nosd's default when it had none.
+      expect(updateSchedules).toHaveBeenCalledWith({ smartScan: 'Tue 01:23', smartTest: 'Sat 02:00', btrfsScrub: 'Sun *-*-01..07 05:00' })
       expect(toast.success).toHaveBeenCalled()
     })
   })

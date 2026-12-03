@@ -26,7 +26,7 @@ describe('schedules api', () => {
     const err: any = new Error('HTTP 422')
     err.status = 422
     vi.mocked(http.post).mockRejectedValueOnce(err)
-    const input: SchedulesUpdate = { smartScan: '', btrfsScrub: '' }
+    const input: SchedulesUpdate = { smartScan: '', btrfsScrub: '', smartTest: '' }
     await expect(updateSchedules(input)).rejects.toThrow(/422/i)
   })
 })

@@ -1,0 +1,7 @@
+[Unit]
+Description=SMART short self-test on every disk
+# Runs the drives' own test; nos-smart-scan reads its result.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nos/smart-test.sh

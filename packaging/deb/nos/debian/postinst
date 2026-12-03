@@ -36,6 +36,8 @@ case "$1" in
         fi
         chmod 0755 /usr/lib/nos/smart-scan.sh || true
         systemctl enable --now nos-smart-scan.timer || true
+        chmod 0755 /usr/lib/nos/smart-test.sh || true
+        systemctl enable --now nos-smart-test.timer || true
         systemctl enable --now nos-fstrim.timer || true
         ;;
 esac
