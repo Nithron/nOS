@@ -36,6 +36,8 @@ type Replicator struct {
 	snapshots func() []*Snapshot
 	// marked records that a destination holds a snapshot (the scheduler).
 	marked func(snapID, destID string)
+	// markedStream records an rclone stream's parent (the scheduler).
+	markedStream func(snapID, destID, parent string)
 }
 
 // Connect gives the replicator the agent and the scheduler's snapshots.
@@ -115,8 +117,26 @@ func (r *Replicator) CreateDestination(dest *Destination) error {
 		dest.Concurrency = 1
 	}
 
+	// rclone: nos-agent keeps the backend's settings and makes the crypt
+	// keys; their recovery text is answered once and not stored (F-10).
+	stored := dest
+	if dest.Type == "rclone" {
+		if r.agent == nil {
+			return fmt.Errorf("rclone destinations need nos-agent")
+		}
+		dest.RemoteName = rcloneRemoteName(dest.ID)
+		recovery, err := r.agent.RcloneSetup(dest)
+		if err != nil {
+			return fmt.Errorf("set up the rclone destination: %w", err)
+		}
+		dest.Recovery = recovery
+		copy := *dest
+		copy.Params, copy.Recovery = nil, ""
+		stored = &copy
+	}
+
 	// Store destination
-	r.destinations[dest.ID] = dest
+	r.destinations[dest.ID] = stored
 
 	// Save state
 	if err := r.saveStateLocked(); err != nil {
@@ -323,7 +343,12 @@ func (r *Replicator) validateDestination(dest *Destination) error {
 			return fmt.Errorf("local path: an absolute path of letters, digits, '.', '_', '-' and '/'")
 		}
 	case "rclone":
-		return fmt.Errorf("rclone destinations are not supported; use ssh or local")
+		if !reRcloneBackend.MatchString(dest.Backend) {
+			return fmt.Errorf("rclone: the backend is s3, b2, sftp or webdav")
+		}
+		if !reDestPath.MatchString("/"+strings.TrimPrefix(dest.RemotePath, "/")) || strings.Contains(dest.RemotePath, "..") || dest.RemotePath == "" {
+			return fmt.Errorf("rclone: a bucket and folder of letters, digits, '.', '_', '-' and '/'")
+		}
 	default:
 		return fmt.Errorf("invalid destination type: %s", dest.Type)
 	}
@@ -461,6 +486,8 @@ func (r *Replicator) send(job *BackupJob, dest *Destination, snapshotID, baseSna
 		req.Target, req.Host, req.Port, req.User, req.Key = "ssh", dest.Host, dest.Port, dest.User, dest.KeyRef
 	case "local":
 		req.Target = "local"
+	case "rclone":
+		return r.sendRclone(job, dest, snap, req.Parent)
 	default:
 		return fmt.Errorf("%s destinations are not supported; use ssh or local", dest.Type)
 	}
@@ -468,6 +495,11 @@ func (r *Replicator) send(job *BackupJob, dest *Destination, snapshotID, baseSna
 		return err
 	}
 	r.jobManager.AddLogEntry(job.ID, "info", "Sending "+snap.Path)
+	return r.follow(job)
+}
+
+// follow reads the send unit's status and log until it ends.
+func (r *Replicator) follow(job *BackupJob) error {
 	seen := 0
 	start := time.Now()
 	for {

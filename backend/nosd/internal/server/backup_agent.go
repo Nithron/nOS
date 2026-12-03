@@ -94,3 +94,37 @@ func (b backupAgent) Receive(req backup.ReceiveRequest) error {
 	defer cancel()
 	return b.agent.PostJSON(ctx, "/v1/backup/receive", req, nil)
 }
+
+func (b backupAgent) RcloneSetup(dest *backup.Destination) (string, error) {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	var out struct {
+		Recovery string `json:"recovery"`
+	}
+	err := b.agent.PostJSON(ctx, "/v1/backup/rclone/remote", map[string]any{
+		"name": dest.RemoteName, "backend": dest.Backend, "params": dest.Params, "path": dest.RemotePath,
+	}, &out)
+	return out.Recovery, err
+}
+
+func (b backupAgent) RcloneSend(req backup.RcloneSendRequest) error {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	return b.agent.PostJSON(ctx, "/v1/backup/rclone/send", req, nil)
+}
+
+func (b backupAgent) RcloneList(remote string) ([]backup.RcloneStream, error) {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	var out struct {
+		Streams []backup.RcloneStream `json:"streams"`
+	}
+	err := b.agent.GetJSON(ctx, "/v1/backup/rclone/list?remote="+url.QueryEscape(remote), &out)
+	return out.Streams, err
+}
+
+func (b backupAgent) RcloneReceive(req backup.RcloneReceiveRequest) error {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	return b.agent.PostJSON(ctx, "/v1/backup/rclone/receive", req, nil)
+}

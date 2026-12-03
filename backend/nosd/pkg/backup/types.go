@@ -56,6 +56,9 @@ type Snapshot struct {
 	Parent     string    `json:"parent,omitempty"` // For incremental backups
 	// ReplicatedTo: the destinations that hold this snapshot (F-10).
 	ReplicatedTo []string `json:"replicated_to,omitempty"`
+	// StreamParents: on an rclone destination, the snapshot its stream is
+	// an increment from ("" when whole).
+	StreamParents map[string]string `json:"stream_parents,omitempty"`
 }
 
 // Destination represents a backup destination
@@ -74,7 +77,12 @@ type Destination struct {
 
 	// Rclone specific
 	RemoteName string `json:"remote_name,omitempty"`
-	RemotePath string `json:"remote_path,omitempty"`
+	// rclone: the backend (s3, b2, sftp, webdav). Params go to nos-agent
+	// and are never stored here; Recovery is answered once, at creation.
+	Backend    string            `json:"backend,omitempty"`
+	Params     map[string]string `json:"params,omitempty"`
+	Recovery   string            `json:"recovery,omitempty"`
+	RemotePath string            `json:"remote_path,omitempty"`
 
 	// Common options
 	BandwidthLimit int `json:"bandwidth_limit,omitempty"` // KB/s
