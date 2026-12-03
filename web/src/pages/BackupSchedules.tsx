@@ -107,7 +107,7 @@ export default function BackupSchedules() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="screen-title">Backup schedules</h1>
           <p className="text-muted-foreground">
@@ -145,8 +145,8 @@ export default function BackupSchedules() {
           <div className="divide-y">
             {schedules.map((schedule: any) => (
               <div key={schedule.id} className="p-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center space-x-3">
                       <Switch
                         aria-label={`Schedule ${schedule.name}`}
@@ -156,7 +156,7 @@ export default function BackupSchedules() {
                       />
                       <div>
                         <p className="font-medium">{schedule.name}</p>
-                        <div className="flex items-center space-x-4 mt-1 text-sm text-muted-foreground">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                           <span className="flex items-center">
                             <TimeIcon className="w-3 h-3 mr-1" />
                             {formatFrequency(schedule.frequency)}
@@ -164,13 +164,13 @@ export default function BackupSchedules() {
                           <span>•</span>
                           <span>Subvolumes: {schedule.subvolumes.join(', ')}</span>
                         </div>
-                        <div className="flex items-center space-x-4 mt-1 text-sm text-muted-foreground">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                           <span>Retention: {formatRetention(schedule.retention)}</span>
                           {schedule.destination_id && (
                             <SendsTo id={schedule.destination_id} destinations={destinations.data?.destinations} />
                           )}
                         </div>
-                        <div className="flex items-center space-x-4 mt-2 text-sm">
+                        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                           {schedule.last_run && (
                             <span className="text-muted-foreground">
                               Last run: {formatDistanceToNow(new Date(schedule.last_run), { addSuffix: true })}

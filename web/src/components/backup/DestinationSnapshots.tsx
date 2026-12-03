@@ -98,13 +98,16 @@ export function DestinationSnapshots({ dest }: { dest: Destination }) {
           {dest.name}
         </h3>
         <div className="flex items-center gap-3 text-sm">
-          {q.data && (
+          {q.data && list.length > 0 && (
             <span aria-live="polite">
               {list.length} in {groups.size} {groups.size === 1 ? 'share' : 'shares'}
               <span className="ml-2 font-mono text-muted-foreground">
                 as of {formatDateTime(q.data.as_of)}
               </span>
             </span>
+          )}
+          {q.data && list.length === 0 && (
+            <span className="font-mono text-muted-foreground">as of {formatDateTime(q.data.as_of)}</span>
           )}
           <Button variant="ghost" size="sm" onClick={() => q.refetch()} disabled={q.isFetching}>
             Read again

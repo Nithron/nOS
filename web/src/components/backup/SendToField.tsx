@@ -54,7 +54,7 @@ export function SendToField({ value, onChange, destinations, removed }: SendToFi
               to="/backup/remote"
               className="underline decoration-ink-2 underline-offset-4 hover:decoration-ink"
             >
-              Backup &gt; Remote
+              Backup &gt; Off-site copies
             </Link>
             .
           </>
