@@ -1,7 +1,7 @@
 import http from '@/lib/nos-client'
 
-export type Schedules = { smartScan: string; btrfsScrub: string; updatedAt?: string }
-export type SchedulesUpdate = { smartScan: string; btrfsScrub: string }
+export type Schedules = { smartScan: string; btrfsScrub: string; smartTest?: string; lastFstrim?: string; updatedAt?: string }
+export type SchedulesUpdate = { smartScan: string; btrfsScrub: string; smartTest: string }
 
 export async function getSchedules(): Promise<Schedules> {
   return http.get<Schedules>('/v1/schedules')

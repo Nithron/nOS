@@ -21,6 +21,8 @@ func TestDiskHealthState(t *testing.T) {
 		{"media errors", &disks.SmartSummary{Healthy: b(true), MediaErrors: i(3)}, "critical"},
 		{"reallocated sectors", &disks.SmartSummary{Healthy: b(true), Reallocated: i(8)}, "warning"},
 		{"hot", &disks.SmartSummary{Healthy: b(true), TempCelsius: i(61)}, "warning"},
+		{"last self-test failed, SMART still passed", &disks.SmartSummary{Healthy: b(true), LastSelfTest: "failed"}, "critical"},
+		{"last self-test aborted", &disks.SmartSummary{Healthy: b(true), LastSelfTest: "aborted"}, "healthy"},
 	} {
 		got := diskHealthOf(d, c.sum)
 		if got.State != c.state {

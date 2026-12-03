@@ -68,7 +68,7 @@ func handleSmartTest(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err := runCombined(slowTimeout, "smartctl", "-t", body.Type, body.Device)
 		msg := strings.TrimSpace(string(out))
-		if err != nil {
+		if !smartctlRan(err, 0x7) {
 			if strings.Contains(msg, "in progress") {
 				writeErr(w, http.StatusConflict, "a self-test is already running")
 				return

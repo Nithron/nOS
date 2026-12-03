@@ -21,6 +21,16 @@ Configuration file: `/etc/nos/health.yaml` (JSON also supported at `/etc/nos/hea
 
 Alerts are persisted to `/var/lib/nos/alerts.json` atomically. You can manually trigger a scan via `POST /api/v1/health/scan` (the UI will periodically refresh alerts). Email/webhook notifications will arrive in a later milestone.
 
+### Self-tests
+Drives test themselves when asked. nOS starts a **short self-test** (about
+two minutes per drive) on every disk that isn't removable, by default each
+Saturday at 02:00 (`nos-smart-test.timer`, which runs
+`/usr/lib/nos/smart-test.sh`). Change the time in Settings → Schedules
+("SMART self-test"). The drive keeps the result in its self-test log; the
+weekly SMART scan reads it, and a failed test marks the drive as failing.
+A long self-test (an hour or more) is started by hand from Health → Disk
+health, where its progress and result show.
+
 ### TRIM (SSD longevity)
 nOS enables a weekly `fstrim -av` timer out of the box to issue TRIM to filesystems and devices that support it. On SSDs, periodic TRIM helps the controller recycle blocks and maintain write performance. If you use `discard=async` in your mount options, the kernel will perform TRIM asynchronously during normal operation; periodic TRIM remains safe and typically quick on modern systems, and acts as a backstop.
 

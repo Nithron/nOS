@@ -2776,6 +2776,20 @@ described above.
      `npm run check:ui` fails on both ("InterfaceDialog.tsx:70" and
      "FilesTab.tsx:231: <input> has no label"). After: "labels: every
      form field has a name", and the whole check passes.
+140. **A failing disk showed no SMART data at all.** smartctl's exit
+     status is a bit mask: bits 0 and 1 mean it couldn't run or open the
+     device, the others report the disk's own state (failing, attributes
+     below threshold, errors logged) with the output complete. nos-agent
+     took any non-zero status as a failure, so for exactly the disks that
+     report trouble it answered an error, and Disk Health showed them as
+     "unknown"; a self-test started on such a disk answered 500 although it
+     ran. The scan script had the same test. Found doing F-2. **Fixed**
+     (branch `revision/f2-smart-test-schedule`): output is read unless bit 0
+     or 1 is set (a test start: 0 to 2). Before: `TestSmartctlExitStatusBits`
+     with the old rule: `a failing disk: {Passed:<nil> ...} exit status 136`.
+     After: it reads the failing disk (passed false, last self-test failed)
+     and still refuses exit status 2; the two scripts checked against a fake
+     smartctl that exits 136.
 139. **A delta upload could overwrite a checked write made meanwhile.** The
      delta endpoint checked the base version and then rebuilt and wrote the
      file without the per-file write lock that WebDAV's checked writes and
@@ -3083,7 +3097,20 @@ storage contains no plaintext.
 isn't protected.
 
 ### F-2. SMART self-tests and health
-**Now:** simulated test in the UI; reads fail as `nos`.
+**Status (2026-12-03):** built except the alerts, which come with F-11
+(branch `revision/f2-smart-test-schedule`). Issue 13 made the reads and the
+manual test real. Added here: a short self-test on every disk on a schedule
+(`nos-smart-test.timer`, Saturday 02:00 by default, set in Settings →
+Schedules next to the SMART scan and the scrub, through the same agent
+operation); the drive's last self-test result read from its log (ATA and
+NVMe) and shown on Disk Health, where a failed one makes the disk critical
+even when SMART's overall status still says passed; the attribute table
+shows the readings (it showed "-" for every value). Found 140 on the way.
+Tests: agent (the schedule's third drop-in, an older nosd's request
+without it, the self-test log decoding for ATA and NVMe, a failing disk's
+exit status), nosd (the schedule saved, kept when a caller leaves it out,
+checked; a failed self-test is critical), web (the schedule sent).
+**Now (before):** simulated test in the UI; reads fail as `nos`.
 **Plan:** agent endpoints for SMART read, start test (short/long), test
 status, with device validation; nosd uses them everywhere (one
 implementation, 16); UI shows progress and the result, and a schedule

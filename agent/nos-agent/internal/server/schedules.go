@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-// The maintenance timers' schedules as one operation: nosd sends the two
-// calendars, the agent checks them and writes the two fixed drop-ins, then
+// The maintenance timers' schedules as one operation: nosd sends the
+// calendars, the agent checks them and writes the fixed drop-ins, then
 // reloads systemd and restarts the timers so the new schedule is in force.
 // (nosd used to write them through /v1/fs/write, which let it write any file
 // as root; the drop-ins added a second OnCalendar= instead of replacing the
@@ -24,12 +24,16 @@ import (
 type schedulesApplyRequest struct {
 	SmartScan  string `json:"smart_scan"`
 	BtrfsScrub string `json:"btrfs_scrub"`
+	// SmartTest is the SMART short self-test's schedule (F-2). Empty (an
+	// older nosd): that timer is left as it is.
+	SmartTest string `json:"smart_test,omitempty"`
 }
 
 // scheduleDropIns are the files this operation writes, and nothing else.
-var scheduleDropIns = struct{ smart, scrub string }{
+var scheduleDropIns = struct{ smart, scrub, test string }{
 	smart: "/etc/systemd/system/nos-smart-scan.timer.d/override.conf",
 	scrub: "/etc/systemd/system/nos-btrfs-scrub@.timer.d/override.conf",
+	test:  "/etc/systemd/system/nos-smart-test.timer.d/override.conf",
 }
 
 // calendarRe: the characters of a systemd calendar expression ("Sun 03:00",
@@ -68,15 +72,22 @@ func handleSchedulesApply(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	for _, cal := range []string{req.SmartScan, req.BtrfsScrub} {
-		if err := validCalendar(ctx, cal); err != nil {
+	// In a fixed order: checked, written and restarted the same way each time.
+	drops := []struct{ path, cal string }{{scheduleDropIns.smart, req.SmartScan}, {scheduleDropIns.scrub, req.BtrfsScrub}}
+	timers := []string{"nos-smart-scan.timer", "nos-btrfs-scrub@*.timer"}
+	if req.SmartTest != "" {
+		drops = append(drops, struct{ path, cal string }{scheduleDropIns.test, req.SmartTest})
+		timers = append(timers, "nos-smart-test.timer")
+	}
+	for _, d := range drops {
+		if err := validCalendar(ctx, d.cal); err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
-	for path, cal := range map[string]string{scheduleDropIns.smart: req.SmartScan, scheduleDropIns.scrub: req.BtrfsScrub} {
+	for _, d := range drops {
 		// The empty OnCalendar= drops the unit's own schedule first.
-		if err := writeRootFile(path, "[Timer]\nOnCalendar=\nOnCalendar="+cal+"\n"); err != nil {
+		if err := writeRootFile(d.path, "[Timer]\nOnCalendar=\nOnCalendar="+d.cal+"\n"); err != nil {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -86,11 +97,11 @@ func handleSchedulesApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Running timers take the new schedule; stopped ones stay stopped.
-	if out, err := scheduleCommand(ctx, "systemctl", "try-restart", "nos-smart-scan.timer", "nos-btrfs-scrub@*.timer"); err != nil {
+	if out, err := scheduleCommand(ctx, "systemctl", append([]string{"try-restart"}, timers...)...); err != nil {
 		writeErr(w, http.StatusInternalServerError, "restart the timers: "+truncate(out, 300))
 		return
 	}
-	logAuthPriv("schedules.apply smart=" + req.SmartScan + " scrub=" + req.BtrfsScrub)
+	logAuthPriv("schedules.apply smart=" + req.SmartScan + " scrub=" + req.BtrfsScrub + " test=" + req.SmartTest)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

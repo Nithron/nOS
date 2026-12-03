@@ -437,18 +437,24 @@ export default function DiskHealth() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {Object.entries(selectedDiskData.smart.attrs).map(([key, value]: [string, any]) => (
-                            <TableRow key={key}>
-                              <TableCell className="font-mono">{key}</TableCell>
-                              <TableCell className="font-mono tabular-nums">{value.value || '-'}</TableCell>
-                              <TableCell className="font-mono tabular-nums">{value.threshold || '-'}</TableCell>
-                              <TableCell>
-                                <StatusMark state={value.status === 'ok' ? 'ok' : value.status ? 'failed' : 'off'}>
-                                  {value.status || 'unknown'}
-                                </StatusMark>
-                              </TableCell>
-                            </TableRow>
-                          ))}
+                          {Object.entries(selectedDiskData.smart.attrs).map(([key, value]: [string, any]) => {
+                            // nosd sends plain readings (power_on_hours: 12345); the last
+                            // self-test's result is a word with its state (F-2).
+                            const reading = value !== null && typeof value === 'object' ? value.value : value
+                            const status: string | undefined =
+                              key === 'last_self_test' ? String(value) : value !== null && typeof value === 'object' ? value.status : undefined
+                            const mark = status === 'ok' || status === 'passed' ? 'ok' : status === 'aborted' ? 'warning' : status ? 'failed' : 'off'
+                            return (
+                              <TableRow key={key}>
+                                <TableCell className="font-mono">{key}</TableCell>
+                                <TableCell className="font-mono tabular-nums">{reading ?? '-'}</TableCell>
+                                <TableCell className="font-mono tabular-nums">{value?.threshold ?? '-'}</TableCell>
+                                <TableCell>
+                                  <StatusMark state={mark}>{status ?? 'not rated'}</StatusMark>
+                                </TableCell>
+                              </TableRow>
+                            )
+                          })}
                         </TableBody>
                       </Table>
                     ) : (
