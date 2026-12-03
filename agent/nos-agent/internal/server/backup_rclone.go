@@ -1,0 +1,261 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// rclone destinations (pre-v1 F-10, part c): S3, B2, SFTP and WebDAV, each
+// wrapped in an rclone "crypt" remote whose keys nOS makes and keeps here,
+// root-only. nosd knows a remote by its name only. A snapshot is stored as
+// its btrfs send stream, one file each:
+//   <share>/<snapshot>.full.btrfs        (whole)
+//   <share>/<snapshot>.from-<parent>.btrfs  (what changed since parent)
+
+var (
+	rcloneRemotesFile = "/etc/nos/backup/rclone-remotes.json" // the truth
+	rcloneConf        = "/etc/nos/backup/rclone.conf"         // made from it
+	rcloneCommand     = runCombinedIn                         // tests replace it
+	reRemoteName      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+	reRemotePath      = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+	reStreamFile      = regexp.MustCompile(`^(\d{8}-\d{6}-[a-z0-9-]{1,64})\.(full|from-(\d{8}-\d{6}-[a-z0-9-]{1,64}))\.btrfs$`)
+)
+
+// runCombinedIn runs a command with stdin, within the slow limit.
+func runCombinedIn(stdin string, name string, args ...string) ([]byte, error) {
+	cmd, cancel := boundedCommand(context.Background(), slowTimeout, name, args...)
+	defer cancel()
+	cmd.Stdin = strings.NewReader(stdin)
+	return cmd.CombinedOutput()
+}
+
+// rcloneParams: what each backend takes, and which values are secrets
+// (stored obscured, as rclone wants them).
+var rcloneParams = map[string]map[string]bool{
+	"s3":     {"provider": false, "access_key_id": false, "secret_access_key": false, "region": false, "endpoint": false},
+	"b2":     {"account": false, "key": false},
+	"sftp":   {"host": false, "user": false, "port": false, "pass": true},
+	"webdav": {"url": false, "vendor": false, "user": false, "pass": true},
+}
+
+// rcloneRemote is one destination: the backend and its crypt keys.
+type rcloneRemote struct {
+	Name     string            `json:"name"`
+	Backend  string            `json:"backend"`
+	Params   map[string]string `json:"params"`
+	Path     string            `json:"path"` // bucket and folder, or folder
+	Password string            `json:"password"`
+	Salt     string            `json:"salt"`
+}
+
+func (r rcloneRemote) validate() error {
+	allowed, ok := rcloneParams[r.Backend]
+	switch {
+	case !reRemoteName.MatchString(r.Name):
+		return errors.New("invalid remote name")
+	case !ok:
+		return errors.New("backend must be s3, b2, sftp or webdav")
+	case !reRemotePath.MatchString(r.Path) || strings.Contains(r.Path, ".."):
+		return errors.New("invalid path")
+	}
+	for k, v := range r.Params {
+		if _, ok := allowed[k]; !ok {
+			return fmt.Errorf("%s doesn't take %q", r.Backend, k)
+		}
+		if len(v) > 512 || strings.ContainsAny(v, "\r\n\x00") {
+			return fmt.Errorf("invalid value for %s", k)
+		}
+	}
+	return nil
+}
+
+func randomKey() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func loadRcloneRemotes() (map[string]rcloneRemote, error) {
+	b, err := os.ReadFile(rcloneRemotesFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]rcloneRemote{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]rcloneRemote{}
+	return out, json.Unmarshal(b, &out)
+}
+
+// obscure is rclone's reversible encoding of a secret in its config.
+func obscure(secret string) (string, error) {
+	out, err := rcloneCommand(secret, "rclone", "obscure", "-")
+	if err != nil {
+		return "", fmt.Errorf("rclone obscure: %s", strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// rcloneConfig is the rclone.conf for the remotes: "<name>-base" is the
+// backend, "<name>" its crypt.
+func rcloneConfig(remotes map[string]rcloneRemote) (string, error) {
+	names := make([]string, 0, len(remotes))
+	for n := range remotes {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var b bytes.Buffer
+	for _, n := range names {
+		r := remotes[n]
+		fmt.Fprintf(&b, "[%s-base]\ntype = %s\n", n, r.Backend)
+		keys := make([]string, 0, len(r.Params))
+		for k := range r.Params {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			v := r.Params[k]
+			if rcloneParams[r.Backend][k] {
+				o, err := obscure(v)
+				if err != nil {
+					return "", err
+				}
+				v = o
+			}
+			fmt.Fprintf(&b, "%s = %s\n", k, v)
+		}
+		pw, err := obscure(r.Password)
+		if err != nil {
+			return "", err
+		}
+		salt, err := obscure(r.Salt)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "\n[%s]\ntype = crypt\nremote = %s-base:%s\nfilename_encryption = standard\ndirectory_name_encryption = true\npassword = %s\npassword2 = %s\n\n", n, n, r.Path, pw, salt)
+	}
+	return b.String(), nil
+}
+
+func saveRcloneRemotes(remotes map[string]rcloneRemote) error {
+	conf, err := rcloneConfig(remotes)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(remotes)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(rcloneRemotesFile), 0o700); err != nil {
+		return err
+	}
+	if err := writeRootFileMode(rcloneRemotesFile, string(b), 0o600); err != nil {
+		return err
+	}
+	return writeRootFileMode(rcloneConf, conf, 0o600)
+}
+
+// recoveryConfig is what the admin keeps offline: the remote's config with
+// its keys in the clear, enough for rclone on any machine to read the copies.
+func recoveryConfig(r rcloneRemote) string {
+	return fmt.Sprintf("# nOS backup destination %q: keep this file offline.\n# rclone reads the copies with it; nOS can't make it again.\n"+
+		"# Crypt password: %s\n# Crypt salt (password2): %s\n# Remote: %s-base:%s (%s)\n", r.Name, r.Password, r.Salt, r.Name, r.Path, r.Backend)
+}
+
+func handleRcloneRemote(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		rcloneRemote
+		Delete bool `json:"delete,omitempty"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	remotes, err := loadRcloneRemotes()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if req.Delete {
+		if !reRemoteName.MatchString(req.Name) {
+			writeErr(w, http.StatusBadRequest, "invalid remote name")
+			return
+		}
+		delete(remotes, req.Name)
+		if err := saveRcloneRemotes(remotes); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	rr := req.rcloneRemote
+	if err := rr.validate(); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// The keys are made here once, and kept when the remote changes.
+	fresh := false
+	if old, ok := remotes[rr.Name]; ok {
+		rr.Password, rr.Salt = old.Password, old.Salt
+	} else {
+		rr.Password, rr.Salt, fresh = randomKey(), randomKey(), true
+	}
+	remotes[rr.Name] = rr
+	if err := saveRcloneRemotes(remotes); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	logAuthPriv("backup.rclone.remote " + rr.Name + " " + rr.Backend)
+	ans := map[string]any{"ok": true}
+	if fresh {
+		ans["recovery"] = recoveryConfig(rr) // shown once
+	}
+	writeJSON(w, http.StatusOK, ans)
+}
+
+// parseStreamList reads `rclone lsf -R --files-only` lines: share/file.
+func parseStreamList(out string) []map[string]string {
+	list := []map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		share, file, ok := strings.Cut(strings.TrimSpace(line), "/")
+		if !ok || !reShareDir.MatchString(share) {
+			continue
+		}
+		m := reStreamFile.FindStringSubmatch(file)
+		if m == nil {
+			continue
+		}
+		list = append(list, map[string]string{"share": share, "name": m[1], "file": file, "parent": m[3]})
+	}
+	return list
+}
+
+func handleRcloneList(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("remote")
+	if !reRemoteName.MatchString(name) {
+		writeErr(w, http.StatusBadRequest, "invalid remote name")
+		return
+	}
+	out, err := rcloneCommand("", "rclone", "--config", rcloneConf, "lsf", "-R", "--files-only", name+":")
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "rclone lsf: "+truncate(strings.TrimSpace(string(out)), 300))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"streams": parseStreamList(string(out))})
+}
