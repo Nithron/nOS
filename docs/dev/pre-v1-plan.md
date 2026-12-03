@@ -2616,6 +2616,16 @@ described above.
 
 ### Found while fixing
 
+138. **The sync end-to-end test failed while the delta worked.** It
+     checked the client's log for "Delta upload" the moment the server's
+     file matched, but the client writes that line only after nosd
+     answers, so the check could run first. Found on #120's E2E job
+     (`FAIL: the change went up whole, not as a delta`), whose log shows
+     the delta POST answered 200 and, later in the client's output,
+     `"sent_bytes":4194304,"saved_bytes":5242880,"message":"Delta upload"`.
+     **Fixed** (branch `revision/found-138-delta-log-race`): the check
+     waits for the line like the others. Before: a pass or a fail
+     depending on timing. After: it waits up to the script's timeout.
 137. **The README called nOS "open-source".** nOS is source-available
      under the Nithron Community License, never "open source" (Thiago's
      rule). Found by a reviewer of the website, reported by the
