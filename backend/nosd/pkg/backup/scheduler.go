@@ -299,6 +299,20 @@ func (s *Scheduler) CreateSnapshot(subvolumes []string, tag string) (*BackupJob,
 }
 
 // DeleteSnapshot deletes a snapshot
+// FindSnapshot returns a copy of the snapshot with this id.
+func (s *Scheduler) FindSnapshot(id string) (Snapshot, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, snaps := range s.snapshots {
+		for _, snap := range snaps {
+			if snap.ID == id {
+				return *snap, true
+			}
+		}
+	}
+	return Snapshot{}, false
+}
+
 func (s *Scheduler) DeleteSnapshot(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

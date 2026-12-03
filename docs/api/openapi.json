@@ -1024,6 +1024,52 @@
         ]
       }
     },
+    "/api/v1/backup/snapshots/{id}/files": {
+      "get": {
+        "operationId": "getBackupSnapshotsIdFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "backup"
+        ]
+      }
+    },
+    "/api/v1/backup/snapshots/{id}/restore": {
+      "post": {
+        "operationId": "postBackupSnapshotsIdRestore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "backup"
+        ]
+      }
+    },
     "/api/v1/backup/targets": {
       "get": {
         "operationId": "getBackupTargets",

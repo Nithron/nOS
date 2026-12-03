@@ -22,6 +22,8 @@ type BackupHandler struct {
 	restorer   *backup.Restorer
 	// shares gives the snapshot targets (backup_targets.go).
 	shares *shares.Store
+	// agent lists and restores files in snapshots (backup_files.go).
+	agent AgentClient
 }
 
 // NewBackupHandler creates a new backup handler
@@ -54,6 +56,8 @@ func (h *BackupHandler) Routes() chi.Router {
 		r.Get("/", h.ListSnapshots)
 		r.Post("/create", h.CreateSnapshot)
 		r.Delete("/{id}", h.DeleteSnapshot)
+		r.Get("/{id}/files", h.ListSnapshotFiles)
+		r.Post("/{id}/restore", h.RestoreSnapshotFiles)
 		r.Get("/stats", h.GetSnapshotStats)
 	})
 

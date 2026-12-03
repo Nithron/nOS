@@ -230,5 +230,7 @@ func newBackup(cfg config.Config, etcDir string, agent AgentClient) (*BackupHand
 			log.Error().Err(err).Msg("backup replicator")
 		}
 	}
-	return NewBackupHandler(logger, scheduler, replicator, restorer), start
+	h := NewBackupHandler(logger, scheduler, replicator, restorer)
+	h.agent = agent
+	return h, start
 }
