@@ -33,6 +33,11 @@ on the same page.
 ## Sync daemon
 
 The daemon syncs every share you may read into `<folder>/<share name>`.
+It reads the list of shares again every five minutes: a new share starts
+syncing, a renamed one has its folder renamed, and one you may no longer
+read stops syncing (its files stay in the folder). In a share you may only
+read, changes you make on the computer stay there: they aren't sent, and
+the desktop app lists them under **Needs attention**.
 
 ```bash
 # Pair once (saves the configuration), then keep running.

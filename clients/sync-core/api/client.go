@@ -255,6 +255,9 @@ type SyncShare struct {
 	// MaxSyncSize the largest file that syncs (0: no limit); pre-v1 #81.
 	ExcludePatterns []string `json:"exclude_patterns,omitempty"`
 	MaxSyncSize     int64    `json:"max_sync_size,omitempty"`
+	// ReadOnly: the user may only read the share; local changes aren't
+	// sent (pre-v1 #85).
+	ReadOnly bool `json:"read_only,omitempty"`
 }
 
 // Change types nosd reports.

@@ -18,7 +18,6 @@ import (
 	"nos/clients/sync-core/api"
 	"nos/clients/sync-core/config"
 	"nos/clients/sync-core/db"
-	"nos/clients/sync-core/exclude"
 	"nos/clients/sync-core/hash"
 	"nos/clients/sync-core/watcher"
 )
@@ -60,8 +59,13 @@ type Engine struct {
 	apiClient *api.Client
 	webdav    *api.WebDAVClient
 	database  *db.Database
-	watchers  map[string]*watcher.Watcher // shareID -> watcher
-	logger    zerolog.Logger
+	watchers  map[string]*watcher.Watcher // shareID -> watcher (watchersMu)
+	// watchersMu guards watchers: the share refresh changes it while the
+	// engine runs (pre-v1 #85).
+	watchersMu sync.Mutex
+	// sharesRefreshed is when the share list was last read (UnixNano).
+	sharesRefreshed atomic.Int64
+	logger          zerolog.Logger
 
 	// ownChanges: paths (share + "\x00" + slash path) the engine itself is
 	// changing on disk, until when; the watcher's events for them (or for
@@ -224,38 +228,11 @@ func (e *Engine) Start() error {
 
 	// Start file watchers for each share
 	for _, share := range shares {
-		if !e.isShareEnabled(share.ID) {
-			continue
+		if e.isShareEnabled(share.ID) {
+			e.startShare(share)
 		}
-
-		sharePath := filepath.Join(syncFolder, share.Name)
-		if err := os.MkdirAll(sharePath, 0755); err != nil {
-			e.logger.Error().Err(err).Str("share", share.Name).Msg("Failed to create share folder")
-			continue
-		}
-
-		watcherCfg := watcher.DefaultConfig(sharePath)
-		// The share's list from the server and the user's own (pre-v1 #81).
-		watcherCfg.ExcludePatterns = exclude.ForShare(share.ExcludePatterns, e.cfg.GetExcludePatterns())
-
-		w, err := watcher.New(watcherCfg, e.logger)
-		if err != nil {
-			e.logger.Error().Err(err).Str("share", share.Name).Msg("Failed to create watcher")
-			continue
-		}
-
-		if err := w.Start(); err != nil {
-			e.logger.Error().Err(err).Str("share", share.Name).Msg("Failed to start watcher")
-			continue
-		}
-
-		e.watchers[share.ID] = w
-
-		// Start processing watcher events
-		go e.processWatcherEvents(share.ID, share.Name, w)
-		// And what changed while the app wasn't running (pre-v1 #67).
-		go e.scanShare(share.ID, sharePath, w.Excluded)
 	}
+	e.sharesRefreshed.Store(time.Now().UnixNano())
 
 	// Ready before the first pass, which syncs only from Idle.
 	e.setState(StateIdle)
@@ -264,7 +241,10 @@ func (e *Engine) Start() error {
 	go e.syncWorker()
 	go e.syncLoop()
 
-	e.logger.Info().Int("shares", len(e.watchers)).Msg("Sync engine started")
+	e.watchersMu.Lock()
+	watching := len(e.watchers)
+	e.watchersMu.Unlock()
+	e.logger.Info().Int("shares", watching).Msg("Sync engine started")
 
 	return nil
 }
@@ -274,11 +254,14 @@ func (e *Engine) Stop() error {
 	e.cancel()
 
 	// Stop all watchers
+	e.watchersMu.Lock()
 	for shareID, w := range e.watchers {
 		if err := w.Stop(); err != nil {
 			e.logger.Error().Err(err).Str("shareID", shareID).Msg("Failed to stop watcher")
 		}
+		delete(e.watchers, shareID)
 	}
+	e.watchersMu.Unlock()
 
 	// Close database
 	if err := e.database.Close(); err != nil {
@@ -897,7 +880,11 @@ func (e *Engine) finishOperation(op db.QueueOperation, err error) {
 		e.dbErr("CompleteOperation", e.database.CompleteOperation(op))
 		return
 	}
-	retrying, dbErr := e.database.FailOperation(op, err.Error(), e.cfg.RetryAttempts, time.Duration(e.cfg.RetryDelaySecs)*time.Second)
+	retries := e.cfg.RetryAttempts
+	if errors.Is(err, errReadOnly) {
+		retries = 0 // a retry is refused the same way; Retry is there once it may change
+	}
+	retrying, dbErr := e.database.FailOperation(op, err.Error(), retries, time.Duration(e.cfg.RetryDelaySecs)*time.Second)
 	e.dbErr("FailOperation", dbErr)
 	log := e.logger.Error().Err(err).Str("path", op.Path).Str("op", op.Operation)
 	if retrying {
@@ -908,6 +895,11 @@ func (e *Engine) finishOperation(op db.QueueOperation, err error) {
 }
 
 func (e *Engine) processOperation(ctx context.Context, shareID, shareName string, op db.QueueOperation) error {
+	// Never sent to a share the user may only read: it was, and nOS
+	// refused it each time (pre-v1 #85).
+	if e.readOnly(shareID) {
+		return errReadOnly
+	}
 	sharePath := filepath.Join(e.cfg.SyncFolder, shareName)
 	localPath := filepath.Join(sharePath, op.Path)
 

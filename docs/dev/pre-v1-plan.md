@@ -2449,6 +2449,30 @@ described above.
       desktop app builds, lints and passes its tests.
 85. **Shares fetched only at start**; read-only shares synced as writable (403,
     retries, dropped). Refresh periodically; honour read-only. Reported, medium.
+    **Fixed** (branch `revision/issue-85-shares`).
+    - **Before:** confirmed in the source: the engine called `ListShares`
+      once, in `Start`; a share made, renamed or taken away later, or a
+      changed exclude list (81), waited for a restart. nosd's share list
+      didn't say whether the user may change a share, so every local
+      change in a read-only share was sent, refused with 403, retried and
+      then failed.
+    - **Fix:** nosd's share list carries `read_only`. The engine reads the
+      list again every five minutes, from the sync worker (each read makes
+      nosd count every share's files, so not on every poll), and follows
+      it: a new share is watched and scanned; a renamed one has its folder
+      renamed (unless a folder has the new name); a changed exclude list
+      starts its watcher again; one no longer listed stops, its files
+      staying. The watcher map has a lock now. A local change to a
+      read-only share isn't sent: it fails at once, without retries,
+      saying "You may only read this share on nOS, so the change stays on
+      this computer." (Retry sends it once the share may be changed.)
+    - **After:** tests: the share list says which share is read-only; a
+      new share is watched with its folder made, a renamed one's files
+      move, a changed exclude list gives a new watcher that uses it, a
+      share no longer listed stops with its files kept; a read-only
+      share's upload isn't sent and fails once with that reason. nosd and
+      sync-core tests pass (sync-core with `-race`), lint clean, the
+      desktop app's tests pass. The client guide says so.
 86. **Counters**: pending uploads only grow; pending/conflict stats always 0.
     Reported, low.
 87. **`activity_log` never pruned**. Reported, low.

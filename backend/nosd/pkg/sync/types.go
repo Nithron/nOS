@@ -102,6 +102,9 @@ type SyncShare struct {
 	MaxSyncSize     int64    `json:"max_sync_size,omitempty"`    // 0 = unlimited
 	ExcludePatterns []string `json:"exclude_patterns,omitempty"` // e.g., ["*.tmp", ".git"]
 	AllowedUsers    []string `json:"allowed_users,omitempty"`    // Empty = all share users
+	// ReadOnly: the user may only read the share, so sync clients don't
+	// send local changes (pre-v1 #85: they did, and nOS refused each).
+	ReadOnly bool `json:"read_only,omitempty"`
 }
 
 // SyncConfig represents device-specific sync configuration

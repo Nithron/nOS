@@ -29,9 +29,11 @@ func (e *Engine) Resume() {
 	}
 	e.logger.Info().Msg("Sync resumed")
 	// Changes made while paused were not queued (pre-v1 #67).
+	e.watchersMu.Lock()
 	for shareID, w := range e.watchers {
 		go e.scanShare(shareID, w.Root(), w.Excluded)
 	}
+	e.watchersMu.Unlock()
 }
 
 // SyncNow asks for a sync of every share. While one runs, the requests
@@ -59,8 +61,10 @@ func (e *Engine) syncWorker() {
 	}
 }
 
-// syncAll syncs each enabled share in turn.
+// syncAll syncs each enabled share in turn, with the share list read
+// again when it is due.
 func (e *Engine) syncAll() {
+	e.refreshSharesIfDue()
 	e.sharesMu.RLock()
 	shares := append([]api.SyncShare(nil), e.shares...)
 	e.sharesMu.RUnlock()
