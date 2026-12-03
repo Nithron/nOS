@@ -93,23 +93,14 @@ func (h *SyncHandler) UploadDelta(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "path is outside the share", 0)
 		return
 	}
-	if !deltaBaseMatches(h.changeTracker.FileHash, target, req.BaseSHA256) {
+	size, err := applyDeltaLocked(h.writes, h.changeTracker.FileHash, sharePath, target, req, want)
+	switch {
+	case errors.Is(err, errDeltaBaseChanged):
 		httpx.WriteTypedError(w, http.StatusPreconditionFailed, "sync.base_changed", "The file changed on the server since this device last synced it", 0)
 		return
-	}
-	// Opened with every part of the path inside the share (pre-v1 found
-	// 136: a link made after the check above was followed).
-	file, err := nosync.OpenInShare(sharePath, req.Path, os.O_RDWR, 0)
-	if errors.Is(err, nosync.ErrOutsideShare) {
+	case errors.Is(err, nosync.ErrOutsideShare):
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "path is outside the share", 0)
 		return
-	}
-	var size int64
-	if err == nil {
-		size, err = applyDeltaTo(file, req.Ops, want)
-		file.Close()
-	}
-	switch {
 	case errors.Is(err, errDeltaMismatch):
 		httpx.WriteTypedError(w, http.StatusConflict, "sync.delta_mismatch", "The rebuilt file doesn't match: the file changed on the server; upload the whole file", 0)
 		return
@@ -130,9 +121,30 @@ func (h *SyncHandler) UploadDelta(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"path": req.Path, "size": size, "sha256": req.SHA256})
 }
 
+// applyDeltaLocked checks that target is still the version the delta was
+// made against and applies it, holding target's write lock throughout: the
+// same lock WebDAV's checked writes and conflict resolutions take (pre-v1
+// found 139: without it, a checked PUT made between the rebuild and the
+// write was overwritten).
+func applyDeltaLocked(locks *pathLocks, hashOf func(string) (string, error), sharePath, target string, req DeltaUploadRequest, want []byte) (int64, error) {
+	defer locks.lock(target)()
+	if !deltaBaseMatches(hashOf, target, req.BaseSHA256) {
+		return 0, errDeltaBaseChanged
+	}
+	// Opened with every part of the path inside the share (pre-v1 found
+	// 136: a link made after the check above was followed).
+	file, err := nosync.OpenInShare(sharePath, req.Path, os.O_RDWR, 0)
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+	return applyDeltaTo(file, req.Ops, want)
+}
+
 var (
-	errDeltaMismatch = errors.New("the rebuilt file's hash doesn't match")
-	errDeltaTooLarge = errors.New("the result would be bigger than the current file plus the new data")
+	errDeltaBaseChanged = errors.New("the file changed on the server since the delta's base")
+	errDeltaMismatch    = errors.New("the rebuilt file's hash doesn't match")
+	errDeltaTooLarge    = errors.New("the result would be bigger than the current file plus the new data")
 )
 
 // applyDelta rebuilds target from its current content and ops into a
