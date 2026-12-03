@@ -82,11 +82,43 @@ done
 case "$state" in succeeded | completed) ;; *) fail "replication is '$state' after 120 s" ;; esac
 got="$(in_box "find $DST -name note.txt -exec cat {} \; | head -1")"
 [ "$got" = "family photos" ] || fail "the replica doesn't hold the file: '$got' ($(in_box "btrfs subvolume list $DST"))"
+in_box "test -d $DST/data" || fail "the replica isn't in the share's folder on the destination: $(in_box "ls $DST")"
+log "ok: replicated over SSH; the file is in the replica, in the share's folder"
+
+# F-10 part b: the next snapshot goes as an increment; the destination's
+# snapshots are the restore points; one deleted here comes back.
+wait_job() { # job id
+	local st=""
+	for _ in $(seq 1 60); do
+		st="$(api GET "/api/v1/backup/jobs/$1" | jq -r .state)"
+		case "$st" in succeeded | failed | canceled) break ;; esac
+		sleep 2
+	done
+	echo "$st"
+}
+in_box "echo 'second' > $SRC/data/second.txt" || fail "a second file"
+j2="$(api POST /api/v1/backup/snapshots/create "$(jq -nc --arg s "$SRC/data" '{subvolumes:[$s], tag:"second"}')" | jq -r .id)" || fail "a second snapshot"
+[ "$(wait_job "$j2")" = succeeded ] || fail "the second snapshot"
+snap2="$(api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq -r '.snapshots | max_by(.created_at) | .id')"
+job2="$(api POST /api/v1/backup/replicate "$(jq -nc --arg d "$did" --arg s "$snap2" '{destination_id:$d, snapshot_id:$s}')" | jq -r .id)" || fail "replicate the second"
+[ "$(wait_job "$job2")" = succeeded ] || fail "the second replication: $(api GET "/api/v1/backup/jobs/$job2" | jq -c '{error, log: [.log_entries[].message]}')"
+[ "$(api GET "/api/v1/backup/jobs/$job2" | jq -r .incremental)" = true ] || fail "the second replication wasn't incremental"
+log "ok: the second snapshot went as an increment"
+api DELETE "/api/v1/backup/snapshots/$snap" >/dev/null || fail "delete the first snapshot here"
+point="$(api GET /api/v1/backup/restore/points | jq -c --arg d "$did" '[.restore_points[] | select(.destination_id == $d)] | min_by(.timestamp)')"
+[ "$(jq -r .share <<<"$point")" = data ] || fail "the destination's snapshots aren't restore points: $(api GET /api/v1/backup/restore/points | jq -c .)"
+fj="$(api POST /api/v1/backup/restore/fetch "$(jq -nc --arg d "$did" --argjson p "$point" --arg s "$SRC/data" '{destination_id:$d, share:$p.share, name:$p.name, subvolume:$s}')" | jq -r .id)" ||
+	fail "fetch: $(cat "$API_BODY_FILE")"
+[ "$(wait_job "$fj")" = succeeded ] || fail "the fetch: $(api GET "/api/v1/backup/jobs/$fj" | jq -c '{error, log: [.log_entries[].message]}')"
+back="$(api GET "/api/v1/backup/jobs/$fj" | jq -r .snapshot_id)"
+api GET "/api/v1/backup/snapshots/$back/files?path=" | jq -e '.entries[] | select(.name == "note.txt")' >/dev/null || fail "the fetched snapshot has no note.txt"
 api DELETE "/api/v1/backup/destinations/$did" >/dev/null || true
-log "ok: replicated over SSH; the file is in the replica"
+log "ok: a snapshot deleted here came back from the destination"
 
 # A file deleted from the share comes back from a snapshot (F-10): it goes
-# into a new folder, and nothing in the share is overwritten.
+# into a new folder, and nothing in the share is overwritten. (The snapshot
+# is the one that came back from the destination.)
+snap="$back"
 log "restoring a deleted file from a snapshot"
 in_box "rm $SRC/data/note.txt && echo 'kept' > $SRC/data/other.txt" || fail "delete the file"
 api GET "/api/v1/backup/snapshots/$snap/files?path=" | jq -e '.entries[] | select(.name == "note.txt" and (.dir | not))' >/dev/null ||

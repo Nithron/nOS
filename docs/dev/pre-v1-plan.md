@@ -3278,6 +3278,33 @@ live test.
   - A rollback takes one safety snapshot, not two (nosd's own is gone).
     It is listed, and named in the job; the plan says when nested
     subvolumes stop the rollback.
+**Part b** (branch `revision/f10b-replication`, backend):
+- **Layout:** replicas go into a folder per share on the destination,
+  `<path>/<share>/<snapshot>`. Two shares' snapshots of the same second
+  collided before.
+- **Incremental sends:** a replication sends only what changed since the
+  newest snapshot of the share already on that destination. nosd records
+  which destinations hold each snapshot. If the parent turns out to be gone,
+  the snapshot goes whole once more. Retention keeps each destination's
+  newest snapshot as the next parent.
+- **Schedules:** a schedule may name a destination; each new snapshot is
+  sent there. Nothing replicated on its own before.
+- **Restore points** on a destination are its real snapshots, listed by
+  nos-agent over SSH or on the local disk (34: one made-up point per
+  destination, dated now).
+- **Fetch:** `POST /api/v1/backup/restore/fetch` brings one back as a local
+  snapshot of its share, through `btrfs send` on the destination into the
+  share's `.snapshots`. The restore dialog then opens it.
+- **Tests:**
+  - agent: the remote listing (local, SSH, refused names), the receive
+    pipeline with stub btrfs and ssh, the receive's validation;
+  - nosd: the share folder, an incremental send and the fallback,
+    retention keeping the parent, real restore points, a fetch that lists
+    the snapshot, another share's snapshot refused;
+  - the live test: a second snapshot goes as an increment, the first is
+    deleted here and fetched back, and its file is found in it.
+- The web side (a schedule's destination, the destination's snapshots
+  with "Bring back") comes next, drawn with the nithron-site session.
 - Overwriting in place is left out. It would write through a tree the
   share's users can change, and needs directory-fd operations; restoring
   into a new folder is safe now.

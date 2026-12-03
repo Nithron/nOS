@@ -16,6 +16,7 @@ type Restorer struct {
 	jobManager  *JobManager
 	scheduler   *Scheduler
 	replicator  *Replicator
+	poll        time.Duration // how often a fetch's status is read
 }
 
 // NewRestorer creates a new restorer
@@ -26,6 +27,7 @@ func NewRestorer(logger zerolog.Logger, agentClient AgentClient, jobManager *Job
 		jobManager:  jobManager,
 		scheduler:   scheduler,
 		replicator:  replicator,
+		poll:        3 * time.Second,
 	}
 }
 
@@ -213,25 +215,13 @@ func (r *Restorer) ListRestorePoints() ([]RestorePoint, error) {
 		})
 	}
 
-	// Add remote destinations as potential sources
-	destinations := r.replicator.ListDestinations()
-	for _, dest := range destinations {
-		if !dest.Enabled {
-			continue
-		}
-
-		// For each destination, we would list available snapshots
-		// This would require querying the remote destination
-		// For now, we'll add a placeholder
-		points = append(points, RestorePoint{
-			ID:        dest.ID,
-			Type:      dest.Type,
-			Source:    dest.Name,
-			Timestamp: time.Now(), // Would be actual snapshot time
-		})
+	// The destinations' own snapshots, listed from each (item 34: one made-up
+	// point per destination, dated now, stood in for them).
+	remote, errs := r.ListRemotePoints()
+	for _, err := range errs {
+		r.logger.Warn().Err(err).Msg("listing a destination's snapshots")
 	}
-
-	return points, nil
+	return append(points, remote...), nil
 }
 
 // Private methods
@@ -351,4 +341,8 @@ type RestorePoint struct {
 	Timestamp time.Time `json:"timestamp"`
 	Source    string    `json:"source"` // Source name (local, destination name)
 	Path      string    `json:"path"`
+	// On a destination: which one, the share's folder and the snapshot.
+	DestinationID string `json:"destination_id,omitempty"`
+	Share         string `json:"share,omitempty"`
+	Name          string `json:"name,omitempty"`
 }

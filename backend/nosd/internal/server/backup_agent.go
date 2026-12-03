@@ -78,3 +78,19 @@ func (b backupAgent) SendStatus(job string) (backup.SendStatus, error) {
 	err := b.agent.GetJSON(ctx, "/v1/backup/status?job="+url.QueryEscape(job), &st)
 	return st, err
 }
+
+func (b backupAgent) ListRemote(dest backup.RemoteRequest) ([]backup.RemoteSnapshot, error) {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	var out struct {
+		Snapshots []backup.RemoteSnapshot `json:"snapshots"`
+	}
+	err := b.agent.PostJSON(ctx, "/v1/backup/remote/list", dest, &out)
+	return out.Snapshots, err
+}
+
+func (b backupAgent) Receive(req backup.ReceiveRequest) error {
+	ctx, cancel := b.ctx()
+	defer cancel()
+	return b.agent.PostJSON(ctx, "/v1/backup/receive", req, nil)
+}

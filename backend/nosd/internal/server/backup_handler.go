@@ -80,6 +80,7 @@ func (h *BackupHandler) Routes() chi.Router {
 		r.Post("/plan", h.CreateRestorePlan)
 		r.Post("/apply", h.ApplyRestore)
 		r.Get("/points", h.ListRestorePoints)
+		r.Post("/fetch", h.FetchRestorePoint)
 	})
 
 	// Jobs

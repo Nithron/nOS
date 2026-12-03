@@ -216,6 +216,14 @@ func newBackup(cfg config.Config, etcDir string, agent AgentClient) (*BackupHand
 	jobs := scheduler.GetJobManager() // one job list for snapshots, replication and restore
 	replicator := backup.NewReplicator(logger, filepath.Join(stateDir, "destinations.json"), filepath.Join(etcDir, "backup", "keys"), jobs)
 	replicator.Connect(host, scheduler.ListSnapshots)
+	// A schedule's new snapshots go to its destination; a send that worked
+	// is recorded, for the next incremental one (F-10).
+	replicator.SetMarker(scheduler.MarkReplicated)
+	scheduler.SetReplicate(func(destID, snapID string) {
+		if _, err := replicator.Replicate(destID, snapID, ""); err != nil {
+			logger.Error().Err(err).Str("destination", destID).Msg("scheduled replication")
+		}
+	})
 	restorer := backup.NewRestorer(logger, host, jobs, scheduler, replicator)
 	start := func(ctx context.Context) {
 		for _, dir := range []string{stateDir, filepath.Join(etcDir, "backup", "keys")} {

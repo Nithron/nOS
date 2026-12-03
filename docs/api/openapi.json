@@ -847,6 +847,19 @@
         ]
       }
     },
+    "/api/v1/backup/restore/fetch": {
+      "post": {
+        "operationId": "postBackupRestoreFetch",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "backup"
+        ]
+      }
+    },
     "/api/v1/backup/restore/plan": {
       "post": {
         "operationId": "postBackupRestorePlan",

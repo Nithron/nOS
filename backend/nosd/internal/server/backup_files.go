@@ -85,3 +85,25 @@ func writeSnapshotFilesErr(w http.ResponseWriter, err error) {
 	}
 	httpx.WriteTypedError(w, http.StatusBadGateway, "agent.failed", agentErrorMessage(err), 0)
 }
+
+// FetchRestorePoint handles POST /backup/restore/fetch {destination_id,
+// share, name, subvolume}: a destination's snapshot comes back as a local
+// snapshot of the share (a job), which the restore dialog then opens.
+func (h *BackupHandler) FetchRestorePoint(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		DestinationID string `json:"destination_id"`
+		Share         string `json:"share"`
+		Name          string `json:"name"`
+		Subvolume     string `json:"subvolume"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil || body.DestinationID == "" || body.Name == "" || body.Subvolume == "" {
+		httpx.WriteTypedError(w, http.StatusBadRequest, "restore.invalid", "Name the destination, the snapshot and the share", 0)
+		return
+	}
+	job, err := h.restorer.Fetch(body.DestinationID, body.Share, body.Name, body.Subvolume)
+	if err != nil {
+		httpx.WriteTypedError(w, http.StatusBadRequest, "restore.invalid", err.Error(), 0)
+		return
+	}
+	respondJSON(w, http.StatusAccepted, job)
+}
