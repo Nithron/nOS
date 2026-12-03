@@ -50,7 +50,8 @@ export interface Form {
 
 const MASK = '***'
 const fresh = (): Secret => ({ state: 'new', value: '' })
-const saved = (v: unknown): Secret => (typeof v === 'string' && v !== '' ? { state: 'set' } : fresh())
+const saved = (v: unknown): Secret =>
+  typeof v === 'string' && v !== '' ? { state: 'set' } : fresh()
 
 export const NTFY_PRIORITIES = [
   { value: 1, label: 'Min' },
@@ -60,15 +61,20 @@ export const NTFY_PRIORITIES = [
   { value: 5, label: 'Max' },
 ] as const
 
-export const defaultPort = (s: Security): string => (s === 'tls' ? '465' : s === 'starttls' ? '587' : '25')
+export const defaultPort = (s: Security): string =>
+  s === 'tls' ? '465' : s === 'starttls' ? '587' : '25'
 
 export function isLoopbackHost(host: string): boolean {
-  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  const h = host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
   return h === 'localhost' || h === '::1' || /^127\.\d+\.\d+\.\d+$/.test(h)
 }
 
 /** A password may go to the mail server: with TLS, or to this machine. */
-export const passwordAllowed = (e: Form['email']): boolean => e.security !== 'none' || isLoopbackHost(e.host)
+export const passwordAllowed = (e: Form['email']): boolean =>
+  e.security !== 'none' || isLoopbackHost(e.host)
 
 /** An http:// address that is not this machine. */
 export function unencrypted(url: string): boolean {
@@ -93,7 +99,15 @@ export function newForm(kind: Kind): Form {
       subject: '',
     },
     webhook: { url: '', secret: fresh(), headers: [] },
-    ntfy: { server: '', topic: '', priority: 3, signin: 'none', user: '', password: fresh(), token: fresh() },
+    ntfy: {
+      server: '',
+      topic: '',
+      priority: 3,
+      signin: 'none',
+      user: '',
+      password: fresh(),
+      token: fresh(),
+    },
     quiet: { on: false, from: '22:00', to: '07:00' },
     rateLimit: '',
   }
@@ -145,7 +159,8 @@ export function formFromChannel(ch: NotificationChannel): Form {
       token: saved(c.token),
     }
   }
-  if (ch.quiet_hours?.enabled) f.quiet = { on: true, from: ch.quiet_hours.start_time, to: ch.quiet_hours.end_time }
+  if (ch.quiet_hours?.enabled)
+    f.quiet = { on: true, from: ch.quiet_hours.start_time, to: ch.quiet_hours.end_time }
   f.rateLimit = ch.rate_limit ? String(ch.rate_limit) : ''
   return f
 }
@@ -217,7 +232,9 @@ export function toChannel(f: Form): Partial<NotificationChannel> {
     enabled: f.enabled,
     config,
     rate_limit: Number(f.rateLimit) > 0 ? Number(f.rateLimit) : 0,
-    quiet_hours: f.quiet.on ? { enabled: true, start_time: f.quiet.from, end_time: f.quiet.to, weekends: false } : undefined,
+    quiet_hours: f.quiet.on
+      ? { enabled: true, start_time: f.quiet.from, end_time: f.quiet.to, weekends: false }
+      : undefined,
   }
 }
 
@@ -232,18 +249,22 @@ export function formProblems(f: Form): Record<string, string> {
     const e = f.email
     if (!e.host.trim()) p.host = 'The mail server is needed.'
     const port = Number(e.port)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) p.port = 'The port must be from 1 to 65535.'
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      p.port = 'The port must be from 1 to 65535.'
     if (!MAIL_RE.test(e.from.trim())) p.from = 'The sender must be an email address.'
     const to = e.to.map((t) => t.trim()).filter(Boolean)
     if (to.length === 0) p.to = 'At least one address is needed.'
     else if (to.some((t) => !MAIL_RE.test(t))) p.to = 'Each address must be an email address.'
   } else if (f.kind === 'webhook') {
-    if (!URL_RE.test(f.webhook.url.trim())) p.url = 'The address must start with https:// or http://.'
+    if (!URL_RE.test(f.webhook.url.trim()))
+      p.url = 'The address must start with https:// or http://.'
     if (f.webhook.headers.some((h) => !/^[A-Za-z0-9-]+$/.test(h.name.trim())))
       p.headers = 'A header name is letters, digits and "-".'
   } else {
-    if (!URL_RE.test(f.ntfy.server.trim())) p.server = 'The server must start with https:// or http://.'
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(f.ntfy.topic.trim())) p.topic = 'The topic is letters, digits, "-" and "_".'
+    if (!URL_RE.test(f.ntfy.server.trim()))
+      p.server = 'The server must start with https:// or http://.'
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(f.ntfy.topic.trim()))
+      p.topic = 'The topic is letters, digits, "-" and "_".'
   }
   if (f.quiet.on && !(/^\d\d:\d\d$/.test(f.quiet.from) && /^\d\d:\d\d$/.test(f.quiet.to)))
     p.quiet = 'Both times are needed.'

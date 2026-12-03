@@ -17,7 +17,14 @@ describe('the channel form', () => {
   it('sends a kept secret as ***, a removed one empty, a new one as typed', () => {
     const f = formFromChannel(
       saved({
-        config: { smtp_host: 'mail.example.com', smtp_port: 587, smtp_user: 'nas', smtp_password: '***', from: 'nas@example.com', to: ['alex@example.com'] },
+        config: {
+          smtp_host: 'mail.example.com',
+          smtp_port: 587,
+          smtp_user: 'nas',
+          smtp_password: '***',
+          from: 'nas@example.com',
+          to: ['alex@example.com'],
+        },
       }),
     )
     expect(f.email.security).toBe('starttls')
@@ -30,7 +37,12 @@ describe('the channel form', () => {
 
   it('sends no password without encryption to another machine', () => {
     const f = newForm('email')
-    Object.assign(f.email, { host: 'mail.example.com', security: 'none', user: 'nas', password: { state: 'new', value: 'pw' } })
+    Object.assign(f.email, {
+      host: 'mail.example.com',
+      security: 'none',
+      user: 'nas',
+      password: { state: 'new', value: 'pw' },
+    })
     const c = toChannel(f).config!
     expect(c.smtp_user).toBeUndefined()
     expect(c.smtp_password).toBeUndefined()
@@ -40,16 +52,31 @@ describe('the channel form', () => {
 
   it('keeps webhook headers write-only and drops removed ones', () => {
     const f = formFromChannel(
-      saved({ type: 'webhook', config: { url: 'https://hooks.example.com/nos', secret: '***', headers: { Authorization: '***' } } }),
+      saved({
+        type: 'webhook',
+        config: {
+          url: 'https://hooks.example.com/nos',
+          secret: '***',
+          headers: { Authorization: '***' },
+        },
+      }),
     )
     f.webhook.headers.push({ name: 'X-Env', value: { state: 'new', value: 'prod' } })
-    expect(toChannel(f).config).toMatchObject({ secret: '***', headers: { Authorization: '***', 'X-Env': 'prod' } })
+    expect(toChannel(f).config).toMatchObject({
+      secret: '***',
+      headers: { Authorization: '***', 'X-Env': 'prod' },
+    })
     f.webhook.headers[0].value = { state: 'removed' }
     expect(toChannel(f).config?.headers).toEqual({ 'X-Env': 'prod' })
   })
 
   it('names what is missing, and an unencrypted address', () => {
-    expect(Object.keys(formProblems(newForm('email'))).sort()).toEqual(['from', 'host', 'name', 'to'])
+    expect(Object.keys(formProblems(newForm('email'))).sort()).toEqual([
+      'from',
+      'host',
+      'name',
+      'to',
+    ])
     const n = newForm('ntfy')
     n.name = 'Phone'
     n.ntfy.server = 'https://ntfy.example.com'
@@ -64,7 +91,12 @@ describe('the channel form', () => {
     const f = formFromChannel(
       saved({
         type: 'ntfy',
-        config: { server_url: 'https://ntfy.example.com', topic: 'nas-alerts', token: '***', priority: 4 },
+        config: {
+          server_url: 'https://ntfy.example.com',
+          topic: 'nas-alerts',
+          token: '***',
+          priority: 4,
+        },
         quiet_hours: { enabled: true, start_time: '22:00', end_time: '07:00', weekends: false },
         rate_limit: 6,
       }),

@@ -124,7 +124,11 @@ export function settingsProblems(s: AlertSettings): Partial<Record<keyof AlertSe
     out.space_critical = 'The critical share must be above the warning share, at most 100 %.'
   if (!whole(s.signin_failures) || s.signin_failures < 3 || s.signin_failures > 1000)
     out.signin_failures = 'The failed sign-ins must be from 3 to 1000.'
-  if (!whole(s.signin_window_minutes) || s.signin_window_minutes < 1 || s.signin_window_minutes > 1440)
+  if (
+    !whole(s.signin_window_minutes) ||
+    s.signin_window_minutes < 1 ||
+    s.signin_window_minutes > 1440
+  )
     out.signin_window_minutes = 'The minutes must be from 1 to 1440.'
   return out
 }

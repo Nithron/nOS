@@ -38,7 +38,11 @@ function AlertRow({ a, onGo }: { a: ActiveAlert; onGo: () => void }) {
   return (
     <li>
       {to ? (
-        <Link to={to} onClick={onGo} className="block px-1 py-3 hover:bg-ink/[.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
+        <Link
+          to={to}
+          onClick={onGo}
+          className="block px-1 py-3 hover:bg-ink/[.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
+        >
           {body}
         </Link>
       ) : (
@@ -95,7 +99,8 @@ export function AlertBell() {
           >
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <DialogPrimitive.Title className="font-[560]">
-                Open alerts{q.data ? <span className="ml-2 font-mono text-sm">{list.length}</span> : null}
+                Open alerts
+                {q.data ? <span className="ml-2 font-mono text-sm">{list.length}</span> : null}
               </DialogPrimitive.Title>
               <Link
                 to="/settings/notifications"
@@ -110,7 +115,9 @@ export function AlertBell() {
                 <Mark state="failed" className="mt-0.5 shrink-0" />
                 <div className="min-w-0">
                   <p>Alerts could not be loaded.</p>
-                  <p className="mt-1 font-mono text-muted-foreground [overflow-wrap:anywhere]">{getErrorMessage(q.error)}</p>
+                  <p className="mt-1 font-mono text-muted-foreground [overflow-wrap:anywhere]">
+                    {getErrorMessage(q.error)}
+                  </p>
                   <button type="button" className="btn btn-line mt-2" onClick={() => q.refetch()}>
                     Try again
                   </button>

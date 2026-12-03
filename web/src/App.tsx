@@ -11,6 +11,7 @@ import { AppDetails } from './pages/AppDetails'
 import { Settings } from './pages/Settings'
 import { Users } from './pages/Users'
 import SettingsSchedules from './routes/settings/schedules'
+import SettingsNotifications from './pages/SettingsNotifications'
 import { Remote } from './pages/Remote'
 import { Groups } from './pages/Groups'
 import { ApiTokens } from './pages/ApiTokens'
@@ -127,6 +128,7 @@ const router = createBrowserRouter([
           { path: 'settings/transfer', element: <SettingsTransfer /> },
           { path: 'settings/audit', element: <AuditLog /> },
           { path: 'settings/schedules', element: <SettingsSchedules /> },
+          { path: 'settings/notifications', element: <SettingsNotifications /> },
           { path: 'settings/updates', element: <Updates /> },
           { path: 'settings/network', element: <NetworkSettings /> },
           { path: 'backup/snapshots', element: <Snapshots /> },

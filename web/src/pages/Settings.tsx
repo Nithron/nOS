@@ -5,7 +5,7 @@ const formatUptime = (s: number) => (s ? uptime(s) : 'Unknown')
 import { useEffect, useState } from 'react'
 import { formatDateTime } from '@/lib/datetime'
 import { useNavigate } from 'react-router-dom'
-import { AccountIcon, ChevronRightIcon, DownloadIcon, HistoryIcon, KeyIcon, LockIcon, NetworkIcon, NoticeIcon, ScheduleIcon, ServerIcon, TimeIcon, UsersIcon } from '@/components/icons'
+import { AccountIcon, AlertsIcon, ChevronRightIcon, DownloadIcon, HistoryIcon, KeyIcon, LockIcon, NetworkIcon, NoticeIcon, ScheduleIcon, ServerIcon, TimeIcon, UsersIcon } from '@/components/icons'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card } from '@/components/ui/card-enhanced'
 import { Button } from '@/components/ui/button'
@@ -45,6 +45,7 @@ const otherPages = [
   { label: 'Audit log', path: '/settings/audit', icon: HistoryIcon, adminOnly: true },
   { label: 'Network', path: '/settings/network', icon: NetworkIcon, adminOnly: true },
   { label: 'Schedules', path: '/settings/schedules', icon: ScheduleIcon, adminOnly: true },
+  { label: 'Notifications', path: '/settings/notifications', icon: AlertsIcon, adminOnly: true },
   { label: 'Updates', path: '/settings/updates', icon: DownloadIcon, adminOnly: true },
   { label: 'Two-factor sign-in', path: '/settings/2fa', icon: LockIcon, adminOnly: false },
 ]
