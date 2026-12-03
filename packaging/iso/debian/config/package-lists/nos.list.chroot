@@ -13,6 +13,8 @@ docker.io
 docker-cli
 docker-compose
 jq
+# Backups to S3, B2, SFTP and WebDAV (F-10 part c).
+rclone
 wireguard
 caddy
 fail2ban
