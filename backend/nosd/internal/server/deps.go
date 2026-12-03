@@ -155,6 +155,12 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 		if updatesSvc != nil {
 			updatesSvc.OnResult(updateAlerts(monitorHandler.alertEngine))
 		}
+		watch := newAlertWatch(monitorHandler.alertEngine, signins)
+		startMonitor := monitorStart
+		monitorStart = func(ctx context.Context) {
+			startMonitor(ctx)
+			go watch.run(ctx)
+		}
 	}
 
 	return &routeDeps{
