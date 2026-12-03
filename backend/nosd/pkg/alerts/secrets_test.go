@@ -106,3 +106,25 @@ func TestTestChannelConfig(t *testing.T) {
 		t.Fatal("a test changed the saved channel")
 	}
 }
+
+func TestChannelSecretRemoved(t *testing.T) {
+	e := NewEngine(zerolog.Nop(), t.TempDir(), nil, nil)
+	ch := &NotificationChannel{Name: "n", Type: "ntfy", Enabled: true, Config: map[string]interface{}{"server_url": "https://ntfy.example.com", "topic": "t", "token": "tk"}}
+	if err := e.CreateChannel(ch); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.UpdateChannel(ch.ID, &NotificationChannel{Name: "n", Type: "ntfy", Enabled: true, Config: map[string]interface{}{"server_url": "https://ntfy.example.com", "topic": "t"}})
+	e.mu.RLock()
+	kept := e.channels[ch.ID].Config["token"]
+	e.mu.RUnlock()
+	if kept != "tk" {
+		t.Fatalf("left out: %v", kept)
+	}
+	_ = e.UpdateChannel(ch.ID, &NotificationChannel{Name: "n", Type: "ntfy", Enabled: true, Config: map[string]interface{}{"server_url": "https://ntfy.example.com", "topic": "t", "token": ""}})
+	e.mu.RLock()
+	_, still := e.channels[ch.ID].Config["token"]
+	e.mu.RUnlock()
+	if still {
+		t.Fatal("an empty token didn't remove it")
+	}
+}
