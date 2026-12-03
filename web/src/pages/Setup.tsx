@@ -9,6 +9,9 @@ import QRCode from 'qrcode'
 import BrandHeader from '@/components/BrandHeader'
 import { useGlobalNotice } from '@/lib/globalNotice'
 import http, { APIError, ProxyMisconfiguredError, getErrorMessage } from '@/lib/nos-client'
+import { useNetworkChange } from '@/components/network/useNetworkChange'
+import { ChangePanel } from '@/components/network/NetworkChangeNotice'
+import { listInterfaces } from '@/api/network'
 import { toast } from '@/components/ui/toast'
 import { TIMEZONE_REGIONS, getTimezoneInfo } from '@/lib/timezone-data'
 
@@ -1110,8 +1113,14 @@ function StepSystemConfig({ onSuccess }: { onSuccess: () => void }) {
 // ============================================================================
 
 function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The change waits to be kept, like on the Network page (pre-v1 found 131).
+  const change = useNetworkChange(() => {
+    toast.success('Network configuration updated')
+    onSuccess()
+  })
+  const loading = change.state.kind === 'applying' || change.state.kind === 'keeping'
+  const failure = change.state.kind === 'failed' ? change.state.message : null
   const [interfaces, setInterfaces] = useState<any[]>([])
   const [selectedInterface, setSelectedInterface] = useState<string>('')
   const [dhcp, setDhcp] = useState(true)
@@ -1125,8 +1134,7 @@ function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
   
   const loadInterfaces = async () => {
     try {
-      const res = await http.network.getInterfaces() as any
-      const ifaces = res?.interfaces || []
+      const ifaces = await listInterfaces()
       setInterfaces(ifaces)
       
       // Auto-select first ethernet interface
@@ -1177,24 +1185,13 @@ function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
       }
     }
     
-    try {
-      setLoading(true)
-      setError(null)
-      
-      await http.network.configureInterface(selectedInterface, {
-        dhcp,
-        ipv4_address: dhcp ? undefined : ipAddress,
-        ipv4_gateway: dhcp ? undefined : gateway,
-        dns: dhcp ? undefined : dns.filter(d => d),
-      })
-      
-      toast.success('Network configuration updated')
-      onSuccess()
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setLoading(false)
-    }
+    setError(null)
+    await change.apply(selectedInterface, {
+      dhcp,
+      ipv4_address: dhcp ? undefined : ipAddress,
+      ipv4_gateway: dhcp ? undefined : gateway,
+      dns: dhcp ? undefined : dns.filter(d => d),
+    })
   }
   
   const handleSkip = () => {
@@ -1202,9 +1199,14 @@ function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
     onSuccess()
   }
   
+  if (change.state.kind === 'moved') {
+    return <ChangePanel state={change.state} />
+  }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <h2 className="text-lg font-[560]">Network configuration</h2>
+      {change.state.kind === 'back' && <ChangePanel state={change.state} />}
       
       <div>
         <label htmlFor="interface" className="block text-sm font-medium mb-2">
@@ -1298,7 +1300,7 @@ function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
         </>
       )}
       
-      {error && <div className="text-sm text-status-failed-text">{error}</div>}
+      {(error || failure) && <div className="text-sm text-status-failed-text">{error || failure}</div>}
       
       <div className="flex gap-2">
         <button

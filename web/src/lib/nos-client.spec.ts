@@ -104,11 +104,11 @@ describe('nos-client', () => {
 	describe('Endpoint helpers', () => {
 		it('should have all required endpoint groups', () => {
 			// The groups pages use; the unused ones are gone (pre-v1 issue 101).
+			// Network interfaces moved to src/api/network.ts (found 131).
 			const requiredGroups = [
 				'setup',
 				'auth',
 				'system',
-				'network',
 				'telemetry',
 				'pools',
 				'updates',

@@ -39,6 +39,7 @@ import DiskHealth from './pages/health/DiskHealth'
 import { GlobalNoticeProvider, useGlobalNotice } from './lib/globalNotice'
 import Banner from './components/Banner'
 import HelpProxy from './pages/HelpProxy'
+import NetworkKeep from './pages/NetworkKeep'
 import { NotFound } from './pages/NotFound'
 import { Toasts } from '@/components/ui/toast'
 import { AuthProvider, AuthGuard } from './lib/auth'
@@ -209,6 +210,11 @@ const router = createBrowserRouter([
       {
         path: '/help/proxy',
         element: <HelpProxy />,
+      },
+      {
+        // Opened at a new address to keep it: no session there (pre-v1 found 131).
+        path: '/network/keep',
+        element: <NetworkKeep />,
       },
       {
         path: '*',
