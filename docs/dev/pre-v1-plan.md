@@ -2759,6 +2759,23 @@ described above.
 
 ### Found while fixing
 
+142. **Main's UI check failed after two green merges.** #125 made
+     `check:ui` refuse a form field without a name it can read in the
+     source; #134, built before it, labels the network dialog's fields
+     with `htmlFor={editable ? id : undefined}`, which the check cannot
+     read. Each passed alone; merged together on 2026-12-03 they fail on
+     main ("InterfaceDialog.tsx:70: <Input> has no label"). Found
+     rebasing F-2 onto main.
+     F-10 part a (#138, merged the same evening) added a second one: the
+     restore dialog's pick box. A file's box had its name as a label; a
+     folder's had none at all, since its name is the button that opens
+     it, so a screen reader announced an unnamed checkbox.
+     **Fixed** (branch `revision/found-142-interface-label`): the network
+     field's label has an id and the field names it with
+     `aria-labelledby`; every pick box is named by its entry's name. Before:
+     `npm run check:ui` fails on both ("InterfaceDialog.tsx:70" and
+     "FilesTab.tsx:231: <input> has no label"). After: "labels: every
+     form field has a name", and the whole check passes.
 139. **A delta upload could overwrite a checked write made meanwhile.** The
      delta endpoint checked the base version and then rebuilt and wrote the
      file without the per-file write lock that WebDAV's checked writes and

@@ -63,12 +63,13 @@ function Field({ id, label, hint, error, editable, value, placeholder, onChange 
     undefined
   return (
     <div>
-      <Label htmlFor={editable ? id : undefined} className="mb-1 block">
+      <Label id={`${id}-label`} htmlFor={editable ? id : undefined} className="mb-1 block">
         {label}
       </Label>
       {editable ? (
         <Input
           id={id}
+          aria-labelledby={`${id}-label`}
           className="font-mono"
           value={value}
           placeholder={placeholder}
