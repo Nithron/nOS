@@ -54,7 +54,6 @@ func (e *Engine) scanShare(shareID, root string, excluded func(string) bool) {
 		seen[rel] = true
 		if entry, ok := known[rel]; !ok || changedSinceSync(entry, p) {
 			e.dbErr("EnqueueOperation", e.database.EnqueueOperation(shareID, rel, "upload", 1))
-			e.pendingUploads.Add(1)
 		}
 		return nil
 	})

@@ -58,7 +58,6 @@ func (e *Engine) changedOnServer(ctx context.Context, shareID, remotePath, local
 	}
 	if strings.EqualFold(meta.Hash, sum) {
 		e.recordSynced(shareID, remotePath, info, sum)
-		e.pendingUploads.Add(-1)
 		return nil
 	}
 	if e.cfg.ConflictPolicy == "keep_local" {
@@ -66,11 +65,9 @@ func (e *Engine) changedOnServer(ctx context.Context, shareID, remotePath, local
 			return err
 		}
 		e.recordSynced(shareID, remotePath, info, sum)
-		e.pendingUploads.Add(-1)
 		return nil
 	}
 	e.logger.Warn().Str("path", remotePath).Msg("Another device changed this file since it was last synced")
 	e.handleConflict(shareID, remotePath, info.ModTime(), sum, *meta)
-	e.pendingUploads.Add(-1)
 	return nil
 }
