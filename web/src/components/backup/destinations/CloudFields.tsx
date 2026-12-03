@@ -42,6 +42,7 @@ function SecretInput({
     <div className="flex gap-2">
       <Input
         id={id}
+        aria-labelledby={`${id}-label`}
         type={visible ? 'text' : 'password'}
         autoComplete="new-password"
         data-1p-ignore
@@ -85,10 +86,13 @@ function FieldRow({
   const value = values[f.key] ?? ''
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{f.label}</Label>
+      <Label id={`${id}-label`} htmlFor={id}>
+        {f.label}
+      </Label>
       {f.choices ? (
         <select
           id={id}
+          aria-labelledby={`${id}-label`}
           className="field"
           value={value}
           onChange={(e) => onChange(f.key, e.target.value)}
@@ -110,6 +114,7 @@ function FieldRow({
       ) : (
         <Input
           id={id}
+          aria-labelledby={`${id}-label`}
           className="font-mono"
           autoComplete="off"
           spellCheck={false}
