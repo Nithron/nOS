@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Meter, StatusMark, Working } from '@/components/ui/pixel'
+import { OkIcon } from '@/components/icons'
 import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -344,17 +345,20 @@ function StepWelcome({ onContinue }: { onContinue: () => void }) {
       </div>
 
       <div className="flex gap-2 text-xs">
-        <a href="https://docs.nithron.com" target="_blank" rel="noopener noreferrer" 
-           className="text-primary hover:underline flex-1 text-center">
-          📚 Documentation
+        {/* Words, not emoji (pre-v1 issue 106). The documentation is on
+            GitHub until the documentation site is published; the community
+            is on Discord (GitHub Discussions are off). */}
+        <a href="https://github.com/Nithron/nOS/tree/main/docs" target="_blank" rel="noopener noreferrer"
+           className="flex-1 text-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
+          Documentation
         </a>
-        <a href="https://github.com/Nithron/nOS/discussions" target="_blank" rel="noopener noreferrer" 
-           className="text-primary hover:underline flex-1 text-center">
-          💬 Community
+        <a href="https://discord.gg/qzB37WS5AT" target="_blank" rel="noopener noreferrer"
+           className="flex-1 text-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
+          Community
         </a>
-        <a href="https://github.com/Nithron/nOS/issues" target="_blank" rel="noopener noreferrer" 
-           className="text-primary hover:underline flex-1 text-center">
-          🐛 Issues
+        <a href="https://github.com/Nithron/nOS/issues" target="_blank" rel="noopener noreferrer"
+           className="flex-1 text-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
+          Issues
         </a>
       </div>
       
@@ -925,7 +929,7 @@ function StepTOTPEnroll({
 function StepDone({ onContinue }: { onContinue: () => void }) {
   return (
     <div className="text-center space-y-4">
-      <div className="text-4xl mb-4">✅</div>
+      <OkIcon aria-hidden="true" className="mx-auto mb-4 h-8 w-8 text-status-ok-text" />
       <h2 className="text-lg font-[560]">Setup complete!</h2>
       <p className="text-sm text-muted-foreground">
         Your nOS admin account has been created successfully.
