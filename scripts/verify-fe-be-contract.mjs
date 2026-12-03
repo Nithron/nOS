@@ -31,13 +31,18 @@ function normalizePath(p) {
   return p
 }
 
-function feToRegex(p) {
-  const base = normalizePath(p)
-  const pattern = base
-    .replace(/\//g, '\\/')
-    .replace(/\{[^}]+\}/g, '[^/]+')
-  // Allow optional trailing slash in backend route dump
-  return new RegExp('^' + pattern + '\\/?$')
+// fits reports whether the client's path fe can be the route be: a
+// parameter of the client's matches only a parameter of the route (pre-v1
+// #97: it matched any segment, so GET /v1/apps/schema/{id} passed as
+// /apps/{id}/logs), a fixed segment the same word or a parameter.
+function fits(fe, be) {
+  const f = normalizePath(fe).split('/')
+  const b = normalizePath(be).split('/')
+  if (f.length !== b.length) return false
+  return f.every((s, i) => {
+    const param = b[i].startsWith('{') || b[i] === '*'
+    return s.startsWith('{') ? param : param || s === b[i]
+  })
 }
 
 const beByMethod = new Map()
@@ -52,8 +57,7 @@ const missing = []
 for (const f of fe) {
   const m = normalizeMethod(f.method)
   const candidates = beByMethod.get(m) || []
-  const rx = feToRegex(f.path)
-  const ok = candidates.some(p => rx.test(p))
+  const ok = candidates.some(p => fits(f.path, p))
   if (!ok) missing.push({ method: m, path: normalizePath(f.path) })
 }
 

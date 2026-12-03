@@ -293,7 +293,6 @@ export const http = {
     planDevice: (id: string, body: any) => httpCore.post(`/v1/pools/${id}/plan-device`, body),
     applyDevice: (id: string, body: any) => httpCore.post(`/v1/pools/${id}/apply-device`, body),
     roots: () => httpCore.get('/v1/pools/roots'),
-    snapshots: (id: string) => httpCore.get(`/v1/pools/${id}/snapshots`),
     // Transaction endpoints
     txStatus: (id: string) => httpCore.get(`/v1/pools/tx/${id}/status`),
     txLog: (id: string, cursor = 0, max = 1000) => 
