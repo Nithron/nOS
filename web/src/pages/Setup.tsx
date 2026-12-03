@@ -925,7 +925,7 @@ function StepTOTPEnroll({
 function StepDone({ onContinue }: { onContinue: () => void }) {
   return (
     <div className="text-center space-y-4">
-      <OkIcon aria-hidden="true" className="mx-auto mb-4 h-8 w-8 text-status-ok-text" />
+      <OkIcon aria-hidden="true" className="mx-auto mb-4 h-4 w-4 text-status-ok-text" />
       <h2 className="text-lg font-[560]">Setup complete</h2>
       <p className="text-sm text-muted-foreground">
         Your nOS admin account has been created successfully.
