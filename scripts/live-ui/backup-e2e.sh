@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Backups end to end (pre-v1 #22): a schedule runs on its own and its
+# Backups end to end (pre-v1 #22, F-10): a schedule runs on its own and its
 # retention prunes; a snapshot is replicated over SSH (btrfs send/receive)
-# to another Btrfs disk; then the schedule is removed.
+# to another Btrfs disk; then the schedule is removed; a deleted file is
+# restored from a snapshot.
 #
 #   scripts/live-ui/backup-e2e.sh <nosd base URL> <container> <user> <password>
 set -euo pipefail
@@ -83,4 +84,21 @@ got="$(in_box "find $DST -name note.txt -exec cat {} \; | head -1")"
 [ "$got" = "family photos" ] || fail "the replica doesn't hold the file: '$got' ($(in_box "btrfs subvolume list $DST"))"
 api DELETE "/api/v1/backup/destinations/$did" >/dev/null || true
 log "ok: replicated over SSH; the file is in the replica"
+
+# A file deleted from the share comes back from a snapshot (F-10): it goes
+# into a new folder, and nothing in the share is overwritten.
+log "restoring a deleted file from a snapshot"
+in_box "rm $SRC/data/note.txt && echo 'kept' > $SRC/data/other.txt" || fail "delete the file"
+api GET "/api/v1/backup/snapshots/$snap/files?path=" | jq -e '.entries[] | select(.name == "note.txt" and (.dir | not))' >/dev/null ||
+	fail "the snapshot's listing has no note.txt: $(cat "$API_BODY_FILE" 2>/dev/null)"
+restored="$(api POST "/api/v1/backup/snapshots/$snap/restore" '{"paths":["note.txt"]}')" || fail "restore: $(cat "$API_BODY_FILE")"
+folder="$(jq -r .folder <<<"$restored")"
+case "$folder" in "Restored from snapshot "*) ;; *) fail "restored into '$folder'" ;; esac
+got="$(in_box "cat '$SRC/data/$folder/note.txt'")"
+[ "$got" = "family photos" ] || fail "the restored file holds '$got'"
+[ "$(in_box "cat $SRC/data/other.txt")" = kept ] || fail "a file of the share changed"
+in_box "test ! -e $SRC/data/note.txt" || fail "the restore wrote into the share's own folder"
+code="$(api_status GET "/api/v1/backup/snapshots/$snap/files?path=../..")"
+[ "$code" = 400 ] || fail "a path out of the snapshot answered $code"
+log "ok: the deleted file is back, in '$folder'"
 log "passed"
