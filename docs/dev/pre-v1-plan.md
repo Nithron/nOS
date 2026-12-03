@@ -2706,6 +2706,17 @@ described above.
 
 ### Found while fixing
 
+139. **A delta upload could overwrite a checked write made meanwhile.** The
+     delta endpoint checked the base version and then rebuilt and wrote the
+     file without the per-file write lock that WebDAV's checked writes and
+     conflict resolutions take (#70, 82): a checked PUT made between the
+     delta's check and its write was silently overwritten, the lost update
+     #70 is there to stop. Found mapping the sync protocol for F-1.
+     **Fixed** (branch `revision/found-139-delta-lock`): the check and the
+     write happen under the file's write lock. Before:
+     `TestDeltaWaitsForTheFilesWriteLock` fails with the lock line removed
+     ("the delta didn't wait for the write in progress"). After: it passes:
+     the delta waits for the write, then sees its version and answers 412.
 138. **The sync end-to-end test failed while the delta worked.** It
      checked the client's log for "Delta upload" the moment the server's
      file matched, but the client writes that line only after nosd

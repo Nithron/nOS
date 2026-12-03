@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestApplyDelta(t *testing.T) {
@@ -123,5 +124,57 @@ func TestDeltaBaseMustBeTheServersVersion(t *testing.T) {
 	}
 	if deltaBaseMatches(sha256File, target, fmt.Sprintf("%x", v1)) {
 		t.Error("an older version: accepted")
+	}
+}
+
+// A delta is checked and applied under the file's write lock, the one
+// WebDAV's checked writes take (pre-v1 found 139): it waits for a write in
+// progress, and then sees that write's version, not the one it read before.
+func TestDeltaWaitsForTheFilesWriteLock(t *testing.T) {
+	share := t.TempDir()
+	target := filepath.Join(share, "doc.txt")
+	if err := os.WriteFile(target, []byte("server v1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v1 := sha256.Sum256([]byte("server v1"))
+	want := sha256.Sum256([]byte("server v1, edited"))
+	req := DeltaUploadRequest{
+		Path:       "doc.txt",
+		BaseSHA256: fmt.Sprintf("%x", v1),
+		Ops:        []DeltaOp{{Offset: 0, Size: 9}, {Data: []byte(", edited")}},
+	}
+	locks := &pathLocks{}
+	release := locks.lock(target) // a checked PUT in progress
+	done := make(chan error, 1)
+	go func() {
+		_, err := applyDeltaLocked(locks, sha256File, share, target, req, want[:])
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the delta didn't wait for the write in progress: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	// The PUT writes another version, then lets go.
+	if err := os.WriteFile(target, []byte("other device"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-done; !errors.Is(err, errDeltaBaseChanged) {
+		t.Fatalf("applied over the other write: %v", err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "other device" {
+		t.Fatalf("file: %q", b)
+	}
+
+	// Nothing in the way: applied.
+	if err := os.WriteFile(target, []byte("server v1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applyDeltaLocked(locks, sha256File, share, target, req, want[:]); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "server v1, edited" {
+		t.Fatalf("file: %q", b)
 	}
 }
