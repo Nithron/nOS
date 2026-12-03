@@ -320,7 +320,7 @@ function StepWelcome({ onContinue }: { onContinue: () => void }) {
   return (
     <div className="space-y-6">
       <div className="text-center space-y-3">
-        <h2 className="text-2xl font-[560]">Welcome to nOS!</h2>
+        <h2 className="text-2xl font-[560]">Welcome to nOS</h2>
         <p className="text-muted-foreground">
           Let's get your system set up and ready to use.
         </p>
@@ -346,18 +346,14 @@ function StepWelcome({ onContinue }: { onContinue: () => void }) {
 
       <div className="flex gap-2 text-xs">
         {/* Words, not emoji (pre-v1 issue 106). The documentation is on
-            GitHub until the documentation site is published; the community
-            is on Discord (GitHub Discussions are off). */}
+            GitHub until the documentation site is published. No community
+            link until Thiago names the place (GitHub Discussions are off). */}
         <a href="https://github.com/Nithron/nOS/tree/main/docs" target="_blank" rel="noopener noreferrer"
-           className="flex-1 text-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
+           className="inline-flex min-h-6 flex-1 items-center justify-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
           Documentation
         </a>
-        <a href="https://discord.gg/qzB37WS5AT" target="_blank" rel="noopener noreferrer"
-           className="flex-1 text-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
-          Community
-        </a>
         <a href="https://github.com/Nithron/nOS/issues" target="_blank" rel="noopener noreferrer"
-           className="flex-1 text-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
+           className="inline-flex min-h-6 flex-1 items-center justify-center underline decoration-ink-2 underline-offset-4 hover:decoration-ink">
           Issues
         </a>
       </div>
@@ -366,7 +362,7 @@ function StepWelcome({ onContinue }: { onContinue: () => void }) {
         className="btn btn-primary w-full py-3"
         onClick={onContinue}
       >
-        I have the code - Continue
+        Continue
       </button>
     </div>
   )
@@ -930,7 +926,7 @@ function StepDone({ onContinue }: { onContinue: () => void }) {
   return (
     <div className="text-center space-y-4">
       <OkIcon aria-hidden="true" className="mx-auto mb-4 h-8 w-8 text-status-ok-text" />
-      <h2 className="text-lg font-[560]">Setup complete!</h2>
+      <h2 className="text-lg font-[560]">Setup complete</h2>
       <p className="text-sm text-muted-foreground">
         Your nOS admin account has been created successfully.
         You can now sign in to access the dashboard.
@@ -1357,7 +1353,7 @@ function StepTelemetry({ onSuccess }: { onSuccess: () => void }) {
       
       toast.success(
         consent 
-          ? 'Thank you for helping improve nOS!' 
+          ? 'Thank you for helping improve nOS.' 
           : 'Telemetry disabled'
       )
       onSuccess()
