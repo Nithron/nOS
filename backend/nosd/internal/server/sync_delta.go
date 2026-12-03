@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/go-chi/chi/v5"
 
@@ -96,7 +97,18 @@ func (h *SyncHandler) UploadDelta(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteTypedError(w, http.StatusPreconditionFailed, "sync.base_changed", "The file changed on the server since this device last synced it", 0)
 		return
 	}
-	size, err := applyDelta(target, req.Ops, want)
+	// Opened with every part of the path inside the share (pre-v1 found
+	// 136: a link made after the check above was followed).
+	file, err := nosync.OpenInShare(sharePath, req.Path, os.O_RDWR, 0)
+	if errors.Is(err, nosync.ErrOutsideShare) {
+		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "path is outside the share", 0)
+		return
+	}
+	var size int64
+	if err == nil {
+		size, err = applyDeltaTo(file, req.Ops, want)
+		file.Close()
+	}
 	switch {
 	case errors.Is(err, errDeltaMismatch):
 		httpx.WriteTypedError(w, http.StatusConflict, "sync.delta_mismatch", "The rebuilt file doesn't match: the file changed on the server; upload the whole file", 0)
@@ -135,11 +147,17 @@ var (
 // write in place the same way. The one descriptor reads the current content
 // and takes the result, so the path is opened once.
 func applyDelta(target string, ops []DeltaOp, want []byte) (int64, error) {
-	file, err := os.OpenFile(target, os.O_RDWR, 0)
+	file, err := os.OpenFile(target, os.O_RDWR|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return 0, err
 	}
 	defer file.Close()
+	return applyDeltaTo(file, ops, want)
+}
+
+// applyDeltaTo is applyDelta on a file already open for reading and writing.
+func applyDeltaTo(file *os.File, ops []DeltaOp, want []byte) (int64, error) {
+	target := file.Name()
 	info, err := file.Stat()
 	if err != nil {
 		return 0, err

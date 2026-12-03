@@ -181,11 +181,19 @@ func (sfs *shareFileSystem) Mkdir(ctx context.Context, name string, perm os.File
 }
 
 func (sfs *shareFileSystem) OpenFile(ctx context.Context, name string, flag int, perm os.FileMode) (webdav.File, error) {
-	p, err := sfs.resolve(name)
-	if err != nil {
+	// Every part of the path resolved inside the share as it is opened
+	// (pre-v1 found 136: a link made after the check was followed).
+	f, err := nosync.OpenInShare(sfs.basePath, name, flag, perm)
+	switch {
+	case err == nil:
+		return f, nil
+	case errors.Is(err, os.ErrNotExist):
+		return nil, os.ErrNotExist
+	case errors.Is(err, nosync.ErrOutsideShare):
+		return nil, os.ErrPermission
+	default:
 		return nil, err
 	}
-	return os.OpenFile(p, flag, perm)
 }
 
 func (sfs *shareFileSystem) RemoveAll(ctx context.Context, name string) error {
