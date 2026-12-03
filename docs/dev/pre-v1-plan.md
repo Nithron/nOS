@@ -2422,7 +2422,12 @@ described above.
       the web app type-checks, lints, passes `check:ui` and its tests.
       Captures with sample data (three shares; none; nOS answering 500)
       in light and dark at 1280 and light at 480: no overflow. UI review
-      by the nithron-site session (D-6).
+      by the nithron-site session (D-6): approved, with its notes made:
+      the error row has the failed cross (the warning's square was drawn
+      in red), says "Could not load the shares." with nOS's reason on a
+      quieter line, the "Get the apps" text is in ink like the other text
+      cards, and a long share name wraps (at 360 px it was cut to two
+      letters; now the count moves under the full name).
 95. **Snapshot and schedule dialogs** offer hard-coded subvolumes
     (`@`, `@home`, `@var`, `@log`). From the server. Reported, high.
 96. **Six app mutations fail silently** (no `onError`, no global handler).
@@ -2484,6 +2489,13 @@ described above.
 
 ### Found while fixing
 
+137. **The README called nOS "open-source".** nOS is source-available
+     under the Nithron Community License, never "open source" (Thiago's
+     rule). Found by a reviewer of the website, reported by the
+     nithron-site session. **Fixed** with 94: README line 8 says
+     "source-available (Nithron Community License)"; no other text in the
+     repository calls nOS open source (searched; Jellyfin's template says
+     it of Jellyfin, which is).
 136. **nosd's writes into a share follow a symbolic link made after the
      path was checked.** `ResolveInShare` refuses a link that leaves the
      share, but the delta upload (`applyDelta`) and WebDAV

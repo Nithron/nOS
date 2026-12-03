@@ -7,7 +7,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ChevronRightIcon, EncryptionIcon, NoticeIcon, OpenExternalIcon, SyncedFolderIcon, WarningIcon } from '@/components/icons';
+import { ChevronRightIcon, EncryptionIcon, FailedIcon, NoticeIcon, OpenExternalIcon, SyncedFolderIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { listSyncShares, formatBytes, syncKeys } from '@/api/sync';
@@ -35,11 +35,16 @@ function SharesCard() {
         {isLoading ? (
           <p className="py-6 text-muted-foreground">Loading the shares</p>
         ) : error ? (
-          <div role="alert" className="flex items-center justify-between gap-4 py-4">
-            <p className="flex items-center gap-2">
-              <WarningIcon className="h-4 w-4 text-status-failed" />
-              Could not load the shares: {error instanceof Error ? error.message : 'no reason given'}
-            </p>
+          <div role="alert" className="flex items-start justify-between gap-4 py-4">
+            <div className="flex items-start gap-2">
+              <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
+              <div>
+                <p>Could not load the shares.</p>
+                {error instanceof Error && error.message && (
+                  <p className="mt-1 text-sm text-muted-foreground">{error.message}</p>
+                )}
+              </div>
+            </div>
             <Button variant="outline" size="sm" onClick={() => refetch()}>
               Try again
             </Button>
@@ -54,12 +59,12 @@ function SharesCard() {
         ) : (
           <ul className="divide-y divide-hairline border-y border-hairline">
             {shares.map((share) => (
-              <li key={share.share_id} className="flex items-center justify-between gap-4 py-3">
-                <span className="flex items-center gap-3">
-                  <SyncedFolderIcon className="h-5 w-5 text-ink" />
-                  <span className="font-medium">{share.share_name}</span>
+              <li key={share.share_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <span className="flex min-w-0 items-center gap-3">
+                  <SyncedFolderIcon className="h-5 w-5 shrink-0 text-ink" />
+                  <span className="break-words font-medium">{share.share_name}</span>
                 </span>
-                <span className="font-mono text-sm text-muted-foreground tabular-nums">
+                <span className="shrink-0 whitespace-nowrap font-mono text-sm text-muted-foreground tabular-nums">
                   {share.file_count.toLocaleString()} files, {formatBytes(share.total_size)}
                 </span>
               </li>
@@ -133,13 +138,13 @@ export default function SettingsSync() {
       <Card>
         <CardHeader>
           <CardTitle>Get the apps</CardTitle>
-          <CardDescription>
-            The desktop app (Windows, Linux, macOS), the sync daemon and the Android app are not published as
-            installers yet; each change to nOS builds them on GitHub. The client guide says how to get and pair them.
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <a href={CLIENT_GUIDE} target="_blank" rel="noopener noreferrer">
+          <p className="text-sm">
+            The desktop app (Windows, Linux, macOS), the sync daemon and the Android app are not published as
+            installers yet; each change to nOS builds them on GitHub. The client guide says how to get and pair them.
+          </p>
+          <a href={CLIENT_GUIDE} target="_blank" rel="noopener noreferrer" className="inline-block">
             <Button variant="outline">
               Client guide
               <OpenExternalIcon className="ml-2 h-4 w-4" />

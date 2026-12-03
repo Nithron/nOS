@@ -5,7 +5,7 @@
 [![Snapshots On Update](https://img.shields.io/badge/Snapshots%20On%20Update-Enabled%20by%20default-2D7FF9)](docs/updates.md)
 [![Release](https://img.shields.io/badge/nOS-v0.9.5--pre--alpha-yellow)](https://github.com/Nithron/nOS/releases/tag/v0.9.5-pre-alpha)
 
-**nOS** (short for NithronOS) is an open-source, Linux-based OS for NAS and homelabs.  
+**nOS** (short for NithronOS) is a source-available (Nithron Community License), Linux-based OS for NAS and homelabs.  
 Local-first storage management on Btrfs, snapshots, shares, backups, and a modern web dashboard with an optional app catalog — all without cloud lock-in.
 
 > **Status:** pre-alpha, working toward 1.0. What is still missing before 1.0 is listed in [docs/dev/pre-v1-plan.md](docs/dev/pre-v1-plan.md).
