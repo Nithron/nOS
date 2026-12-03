@@ -61,9 +61,16 @@ export interface Destination {
   path?: string;
   key_ref?: string;
   
-  // Rclone specific
+  // Rclone specific (pre-v1 F-10, part c): the service, its provider or
+  // vendor, and when the recovery text was given and confirmed as saved.
   remote_name?: string;
   remote_path?: string;
+  backend?: 's3' | 'b2' | 'sftp' | 'webdav';
+  provider?: string;
+  recovery_given_at?: string;
+  recovery_confirmed?: boolean;
+  /** Only in the answer to the create request, once. */
+  recovery?: string;
   
   // Common options
   bandwidth_limit?: number;
@@ -214,6 +221,9 @@ export interface CreateDestinationRequest {
   path?: string;
   remote_name?: string;
   remote_path?: string;
+  /** rclone: the service and its settings, passed on to nos-agent. */
+  backend?: 's3' | 'b2' | 'sftp' | 'webdav';
+  params?: Record<string, string>;
   
   bandwidth_limit?: number;
   concurrency?: number;

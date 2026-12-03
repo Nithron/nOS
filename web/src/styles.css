@@ -193,8 +193,9 @@
 
 /* A check box is a drawn square: its edge, and a filled square when on. */
 @layer base {
-  /* :where() keeps these at zero specificity, so utility classes win. */
-  :where(input[type='checkbox']) {
+  /* :where() keeps these at zero specificity, so utility classes win.
+     Radios are drawn as the same square in ink, never the browser's hue. */
+  :where(input[type='checkbox'], input[type='radio']) {
     appearance: none;
     display: inline-grid;
     place-content: center;
@@ -206,7 +207,7 @@
     cursor: pointer;
   }
 
-  :where(input[type='checkbox'])::before {
+  :where(input[type='checkbox'], input[type='radio'])::before {
     content: '';
     width: 0.5rem;
     height: 0.5rem;
@@ -214,20 +215,20 @@
     transform: scale(0);
   }
 
-  :where(input[type='checkbox']:checked) {
+  :where(input[type='checkbox']:checked, input[type='radio']:checked) {
     border-color: var(--ink);
   }
 
-  :where(input[type='checkbox']:checked)::before {
+  :where(input[type='checkbox']:checked, input[type='radio']:checked)::before {
     transform: scale(1);
   }
 
-  :where(input[type='checkbox']:focus-visible) {
+  :where(input[type='checkbox']:focus-visible, input[type='radio']:focus-visible) {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 
-  :where(input[type='checkbox']:disabled) {
+  :where(input[type='checkbox']:disabled, input[type='radio']:disabled) {
     cursor: not-allowed;
     opacity: 0.5;
   }

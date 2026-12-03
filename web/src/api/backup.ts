@@ -55,6 +55,7 @@ export const backupApi = {
     delete: (id: string) => http.del<{ status: string }>(`/v1/backup/destinations/${id}`),
     test: (id: string) => http.post<{ success: boolean; error?: string }>(`/v1/backup/destinations/${id}/test`, {}),
     storeSSHKey: (id: string, data: StoreSSHKeyRequest) => http.post<{ status: string }>(`/v1/backup/destinations/${id}/key`, data),
+    recoverySaved: (id: string) => http.post<Destination>(`/v1/backup/destinations/${encodeURIComponent(id)}/recovery-saved`, {}),
     /** The destination's own snapshots, asked there now (F-10). */
     snapshots: (id: string) =>
       http.get<{ snapshots: DestinationSnapshot[]; as_of: string }>(`/v1/backup/destinations/${encodeURIComponent(id)}/snapshots`),
