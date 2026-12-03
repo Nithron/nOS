@@ -2523,6 +2523,23 @@ described above.
 106. **Emoji used as icons** in Setup (📚 💬 🐛 ✅); link to
      `docs.nithron.com` instead of `nos.nithron.com/docs/`. Pixel icons per
      D-6. Reported, low.
+     **Fixed** (branch `revision/issue-106-setup-emoji`).
+     - **Before:** confirmed: the setup page's three links began with 📚,
+       💬 and 🐛, and its last step showed ✅; the documentation link went
+       to `docs.nithron.com`, and "Community" to GitHub Discussions, which
+       are off for the repository (both dead).
+     - **Fix:** the links are words, underlined as the breadcrumbs are,
+       each a 24 px target; the last step shows the set's OK mark.
+       Documentation goes to the docs on GitHub until
+       `nos.nithron.com/docs/` is published (it answers 404 today). The
+       Community link is left out until Thiago names the place (pointing
+       the first screen at a Discord server is his call; asked on the
+       status page). From the UI review: no exclamation marks ("Welcome to
+       nOS", "Setup complete"), and the first step's button says
+       "Continue". No other emoji is left in the web interface (searched).
+     - **After:** type-checks, `check:ui` passes; captures in light and
+       dark at 1280 and light at 400, no overflow. UI review by the
+       nithron-site session (D-6).
 107. **Cleared number fields send null** (BackupSchedules). Reported, low.
 108. **Setup.tsx is 1454 lines**; nine more files over 550. Split while
      fixing. Reported, low.
