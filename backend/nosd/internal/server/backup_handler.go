@@ -9,6 +9,7 @@ import (
 
 	"nos/backend/nosd/internal/shares"
 	"nos/backend/nosd/pkg/backup"
+	"nos/backend/nosd/pkg/httpx"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
@@ -134,7 +135,15 @@ func (h *BackupHandler) GetSchedule(w http.ResponseWriter, r *http.Request) {
 func (h *BackupHandler) UpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
-	var schedule backup.Schedule
+	// PATCH: the body's fields over the schedule as it is (pre-v1 found
+	// 141: the body replaced the schedule whole, so the page's on/off switch,
+	// which sends only "enabled", was refused every time as invalid).
+	current, err := h.scheduler.GetSchedule(id)
+	if err != nil {
+		httpx.WriteTypedError(w, http.StatusNotFound, "schedule.not_found", "Schedule not found", 0)
+		return
+	}
+	schedule := *current
 	if err := json.NewDecoder(r.Body).Decode(&schedule); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")
 		return

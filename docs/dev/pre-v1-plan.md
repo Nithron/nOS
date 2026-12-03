@@ -2792,6 +2792,16 @@ described above.
      `npm run check:ui` fails on both ("InterfaceDialog.tsx:70" and
      "FilesTab.tsx:231: <input> has no label"). After: "labels: every
      form field has a name", and the whole check passes.
+141. **A backup schedule couldn't be switched on or off.** The Backup >
+     Schedules switch sends `{"enabled": false}` with PATCH, and nosd took
+     the body as the whole schedule: without a name or shares it was
+     refused as invalid, every time. Found doing F-10 part b (a schedule's
+     destination is set the same way). **Fixed** (branch
+     `revision/f10b-replication`): the body's fields go over the schedule
+     as it is. Before: `TestScheduleUpdateIsAPatch` answers `switch off:
+     500 {"error":"invalid schedule: schedule name is required"}`. After:
+     the switch and the destination each change only themselves; an
+     unknown schedule answers 404.
 140. **A failing disk showed no SMART data at all.** smartctl's exit
      status is a bit mask: bits 0 and 1 mean it couldn't run or open the
      device, the others report the disk's own state (failing, attributes

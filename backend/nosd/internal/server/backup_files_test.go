@@ -168,3 +168,42 @@ func TestWithHere(t *testing.T) {
 		t.Fatalf("time: %v", got[2].Time)
 	}
 }
+
+// PATCH changes only what it sends (pre-v1 found 141): the on/off switch
+// sends {"enabled": false}, and a destination can be set on its own.
+func TestScheduleUpdateIsAPatch(t *testing.T) {
+	dir := t.TempDir()
+	sched := backup.NewScheduler(zerolog.Nop(), filepath.Join(dir, "schedules.json"), noSnapshots{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := sched.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h := NewBackupHandler(zerolog.Nop(), sched, nil, nil)
+	r := chi.NewRouter()
+	r.Mount("/backup", h.Routes())
+	do := func(method, path, body string) *httptest.ResponseRecorder {
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, httptest.NewRequest(method, path, strings.NewReader(body)))
+		return res
+	}
+	res := do("POST", "/backup/schedules/", `{"name":"nightly","enabled":true,"subvolumes":["/srv/pool/family"],"frequency":{"type":"daily","hour":2,"minute":0},"retention":{"min_keep":3}}`)
+	if res.Code >= 300 {
+		t.Fatalf("create: %d %s", res.Code, res.Body)
+	}
+	var created backup.Schedule
+	_ = json.Unmarshal(res.Body.Bytes(), &created)
+	if res := do("PATCH", "/backup/schedules/"+created.ID, `{"enabled":false}`); res.Code != 200 {
+		t.Fatalf("switch off: %d %s", res.Code, res.Body)
+	}
+	if res := do("PATCH", "/backup/schedules/"+created.ID, `{"destination_id":"dest-1"}`); res.Code != 200 {
+		t.Fatalf("destination: %d %s", res.Code, res.Body)
+	}
+	got, _ := sched.GetSchedule(created.ID)
+	if got.Enabled || got.Name != "nightly" || len(got.Subvolumes) != 1 || got.Retention.MinKeep != 3 || got.DestinationID != "dest-1" {
+		t.Fatalf("after the patches: %+v", got)
+	}
+	if res := do("PATCH", "/backup/schedules/nope", `{"enabled":false}`); res.Code != 404 {
+		t.Fatalf("unknown schedule: %d", res.Code)
+	}
+}
