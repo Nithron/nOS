@@ -73,6 +73,7 @@ mkdir -p "$WORK/pebble-certs"
 cp "$pebble_dir/test/certs/localhost/cert.pem" "$pebble_dir/test/certs/localhost/key.pem" "$pebble_dir/test/certs/pebble.minica.pem" "$WORK/pebble-certs/"
 chmod 0644 "$WORK/pebble-certs/"*
 cp "$ROOT/deploy/caddy/Caddyfile" "$WORK/Caddyfile"
+cp "$ROOT/packaging/deb/nos/acme-renew.sh" "$WORK/acme-renew.sh"
 cp "$ROOT/scripts/live-ui/Dockerfile" "$ROOT/scripts/live-ui/entrypoint.sh" "$ROOT/scripts/live-ui/systemctl" "$ROOT/scripts/live-ui/systemd-run" \
 	"$ROOT/packaging/deb/nos-apps-runtime/nos-app-helper.sh" "$ROOT/packaging/deb/nos-apps-runtime/nos-app-snapshot.sh" "$WORK/"
 cp -r "$ROOT/usr/share/nos/apps" "$WORK/apps"

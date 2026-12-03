@@ -12,6 +12,22 @@ while [ $# -gt 0 ]; do
 	--unit=*) unit="${1#--unit=}" ;;
 	--wait) wait=1 ;;
 	--setenv=*) export "${1#--setenv=}" ;;
+	--property=EnvironmentFile=*)
+		# As systemd reads it: KEY="value" with \" and \\ escaped, no shell
+		# expansion (F-12's credentials).
+		f="${1#--property=EnvironmentFile=}"
+		while IFS= read -r line || [ -n "$line" ]; do
+			k="${line%%=*}"
+			v="${line#*=}"
+			case "$k" in '' | *[!A-Z0-9_]*) continue ;; esac
+			if [ "${v:0:1}" = '"' ] && [ "${v: -1}" = '"' ]; then
+				v="${v:1:${#v}-2}"
+				v="${v//\\\"/\"}"
+				v="${v//\\\\/\\}"
+			fi
+			export "$k=$v"
+		done <"$f"
+		;;
 	-*) ;;
 	*) break ;;
 	esac
