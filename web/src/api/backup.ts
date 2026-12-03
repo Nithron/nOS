@@ -7,6 +7,7 @@ import type {
   RestorePlan,
   RestorePoint,
   SnapshotStats,
+  SnapshotTarget,
   CreateScheduleRequest,
   CreateSnapshotRequest,
   CreateDestinationRequest,
@@ -25,6 +26,9 @@ export const backupApi = {
     delete: (id: string) => http.del<{ status: string }>(`/v1/backup/schedules/${id}`),
   },
   
+  // What a snapshot can be of (the shares that are Btrfs subvolumes)
+  targets: () => http.get<SnapshotTarget[]>('/v1/backup/targets'),
+
   // Snapshots
   snapshots: {
     list: (subvolume?: string) => {

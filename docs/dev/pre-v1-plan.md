@@ -2345,6 +2345,30 @@ described above.
     after a failed load, Save writes empty settings. Reported, high.
 95. **Snapshot and schedule dialogs** offer hard-coded subvolumes
     (`@`, `@home`, `@var`, `@log`). From the server. Reported, high.
+    **Fixed** (branch `revision/issue-95-subvolumes`).
+    - **Before:** confirmed, and worse than a stale list: the dialogs sent
+      "@", "@home", "@var" or "@log" as the subvolume, nosd passed it to
+      nos-agent as the path to snapshot, and the agent snapshots only a
+      pool subvolume below `/srv` or `/mnt` (`snapshotTarget`): every
+      snapshot and scheduled snapshot made from them was refused. No API
+      listed what could be snapshotted. The backup guide showed the same
+      names and an `@snapshots` layout nOS doesn't use.
+    - **Fix:** `GET /api/v1/backup/targets` lists the shares whose folder
+      is a Btrfs subvolume (on Btrfs, with inode 256, a subvolume root's),
+      by name and path; shares made by nOS on a Btrfs pool are (D-11). One
+      picker in both dialogs offers them by name, with the path under it;
+      nothing is ticked at first; a path saved earlier that isn't a target
+      any more is shown so it can be unticked; loading, empty and error
+      states. The guide shows a real request and the real layout (each
+      share's `.snapshots`, a `pre-restore` snapshot before a restore).
+    - **After:** tests: the targets are the shares that are subvolumes, by
+      name; none without a store; the check itself on this machine's
+      Btrfs root (`/` is a subvolume, `/etc` isn't) and on a plain folder.
+      nosd tests pass, lint clean, the OpenAPI document is regenerated;
+      the web app type-checks, passes `check:ui` and its tests. Captures
+      with sample data (three shares; none; nOS answering 500) of both
+      dialogs in light and dark at 1280 and light at 400: no overflow. UI
+      review by the nithron-site session (D-6).
 96. **Six app mutations fail silently** (no `onError`, no global handler).
     Reported, high.
 97. **The contract check** ignores HTTP methods and matches loosely; it passes

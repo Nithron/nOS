@@ -47,6 +47,7 @@ func (d *routeDeps) registerServices(pr chi.Router) {
 	// Jobs endpoints are already defined above
 
 	// Backup endpoints
+	backupHandler.shares = d.sharesStore // the snapshot targets (pre-v1 #95)
 	pr.With(d.adminRequired).Mount("/api/v1/backup", backupHandler.Routes())
 
 }

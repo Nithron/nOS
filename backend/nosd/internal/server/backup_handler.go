@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"nos/backend/nosd/internal/shares"
 	"nos/backend/nosd/pkg/backup"
 
 	"github.com/go-chi/chi/v5"
@@ -19,6 +20,8 @@ type BackupHandler struct {
 	scheduler  *backup.Scheduler
 	replicator *backup.Replicator
 	restorer   *backup.Restorer
+	// shares gives the snapshot targets (backup_targets.go).
+	shares *shares.Store
 }
 
 // NewBackupHandler creates a new backup handler
@@ -45,6 +48,8 @@ func (h *BackupHandler) Routes() chi.Router {
 	})
 
 	// Snapshots
+	r.Get("/targets", h.ListTargets)
+
 	r.Route("/snapshots", func(r chi.Router) {
 		r.Get("/", h.ListSnapshots)
 		r.Post("/create", h.CreateSnapshot)

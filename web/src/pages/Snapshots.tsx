@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { AddIcon, DeleteIcon, PoolIcon, RefreshIcon, WarningIcon } from '@/components/icons'
 import { backupApi } from '@/api/backup';
+import { SnapshotTargets } from '@/components/backup/SnapshotTargets';
 import type { Snapshot } from '@/api/backup.types';
 import { formatBytes } from '@/lib/utils';
 import { toast } from '@/components/ui/toast';
@@ -231,13 +232,13 @@ function CreateSnapshotDialog({
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const [subvolumes, setSubvolumes] = useState<string[]>(['@']);
+  const [subvolumes, setSubvolumes] = useState<string[]>([]);
   const [tag, setTag] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   
   const handleCreate = async () => {
     if (subvolumes.length === 0) {
-      toast.error('Select at least one subvolume');
+      toast.error('Choose at least one share');
       return;
     }
     
@@ -252,41 +253,13 @@ function CreateSnapshotDialog({
       setIsCreating(false);
     }
   };
-  
-  const toggleSubvolume = (subvol: string) => {
-    setSubvolumes((prev) =>
-      prev.includes(subvol)
-        ? prev.filter((s) => s !== subvol)
-        : [...prev, subvol]
-    );
-  };
-  
-  const availableSubvolumes = ['@', '@home', '@var', '@log'];
-  
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-page/70">
       <div className="border border-edge bg-page p-6 max-w-md w-full">
         <h2 className="text-lg font-[560] mb-4">Create snapshot</h2>
         
         <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-2">
-              Select subvolumes
-            </label>
-            <div className="space-y-2">
-              {availableSubvolumes.map((subvol) => (
-                <label key={subvol} className="flex items-center">
-                  <input
-                    type="checkbox"
-                    checked={subvolumes.includes(subvol)}
-                    onChange={() => toggleSubvolume(subvol)}
-                    className="mr-2"
-                  />
-                  <span>{subvol}</span>
-                </label>
-              ))}
-            </div>
-          </div>
+          <SnapshotTargets selected={subvolumes} onChange={setSubvolumes} />
           
           <div>
             <label htmlFor="tag" className="block text-sm font-medium mb-2">
