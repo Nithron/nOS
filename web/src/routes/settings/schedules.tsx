@@ -28,7 +28,7 @@ const FIELDS: { key: Field; label: string; placeholder: string; help: string }[]
     key: 'btrfsScrub',
     label: 'Btrfs scrub',
     placeholder: 'Sun *-*-01..07 03:00',
-    help: 'Example: "Sun *-*-01..07 03:00" (first Sunday monthly)',
+    help: 'Reads every pool\'s data and checks it against its checksums. Example: "Sun *-*-01..07 03:00" (first Sunday monthly)',
   },
 ]
 
