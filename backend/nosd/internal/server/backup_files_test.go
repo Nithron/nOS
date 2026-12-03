@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
@@ -88,5 +89,82 @@ func TestSnapshotFilesRoutes(t *testing.T) {
 	}
 	if res := do("POST", "/backup/snapshots/snap-1/restore", `{"paths":[]}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("nothing picked: %d", res.Code)
+	}
+}
+
+// remoteLister lists a destination's snapshots.
+type remoteLister struct {
+	noSnapshots
+	list []backup.RemoteSnapshot
+}
+
+func (f remoteLister) ListRemote(backup.RemoteRequest) ([]backup.RemoteSnapshot, error) {
+	return f.list, nil
+}
+
+// A destination's own snapshots, with what is here too (F-10 part b).
+func TestDestinationSnapshotsRoute(t *testing.T) {
+	dir := t.TempDir()
+	agent := remoteLister{list: []backup.RemoteSnapshot{
+		{Share: "family", Name: "20261203-180000-daily"}, {Share: "family", Name: "20261202-180000-daily"}, {Share: "gone", Name: "20261201-090000-manual"},
+	}}
+	state := `{"schedules":{},"snapshots":{"/srv/pool/family":[{"id":"snap-1","agent_id":"20261203-180000-daily","subvolume":"/srv/pool/family","path":"/srv/pool/family/.snapshots/20261203-180000-daily","created_at":"2026-12-03T18:00:00Z"}]}}`
+	if err := os.WriteFile(filepath.Join(dir, "schedules.json"), []byte(state), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sched := backup.NewScheduler(zerolog.Nop(), filepath.Join(dir, "schedules.json"), agent)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := sched.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	repl := backup.NewReplicator(zerolog.Nop(), filepath.Join(dir, "d.json"), t.TempDir(), sched.GetJobManager())
+	if err := repl.CreateDestination(&backup.Destination{Name: "usb", Type: "local", Path: "/mnt/usb/backups", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	dest := repl.ListDestinations()[0]
+	h := NewBackupHandler(zerolog.Nop(), sched, repl, backup.NewRestorer(zerolog.Nop(), agent, sched.GetJobManager(), sched, repl))
+	// The share "family" is here (a subvolume, as snapshot targets need);
+	// the test reads the mapping from the local snapshots' subvolume.
+	h.shares = nil
+	r := chi.NewRouter()
+	r.Mount("/backup", h.Routes())
+	res := httptest.NewRecorder()
+	r.ServeHTTP(res, httptest.NewRequest("GET", "/backup/destinations/"+dest.ID+"/snapshots", nil))
+	if res.Code != 200 {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	var out struct {
+		Snapshots []destinationSnapshot `json:"snapshots"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil || len(out.Snapshots) != 3 {
+		t.Fatalf("%v %s", err, res.Body)
+	}
+	if s := out.Snapshots[0]; s.Time.IsZero() || s.Name != "20261203-180000-daily" {
+		t.Fatalf("first: %+v", s)
+	}
+	res = httptest.NewRecorder()
+	r.ServeHTTP(res, httptest.NewRequest("GET", "/backup/destinations/nope/snapshots", nil))
+	if res.Code != 404 {
+		t.Fatalf("unknown destination: %d", res.Code)
+	}
+}
+
+func TestWithHere(t *testing.T) {
+	list := []backup.RemoteSnapshot{{Share: "family", Name: "20261203-180000-daily"}, {Share: "family", Name: "20261202-180000-daily"}, {Share: "gone", Name: "20261201-090000-manual"}}
+	targets := []SnapshotTarget{{Name: "Family", Path: "/srv/pool/family", Kind: "share"}}
+	snaps := []*backup.Snapshot{{ID: "snap-1", AgentID: "20261203-180000-daily", Subvolume: "/srv/pool/family"}}
+	got := withHere(list, targets, snaps)
+	if got[0].ShareName != "Family" || got[0].LocalID != "snap-1" || got[0].Subvolume != "/srv/pool/family" {
+		t.Fatalf("here too: %+v", got[0])
+	}
+	if got[1].ShareName != "Family" || got[1].LocalID != "" {
+		t.Fatalf("only there: %+v", got[1])
+	}
+	if got[2].ShareName != "" || got[2].Subvolume != "" {
+		t.Fatalf("not on this NAS: %+v", got[2])
+	}
+	if !got[2].Time.Equal(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)) {
+		t.Fatalf("time: %v", got[2].Time)
 	}
 }

@@ -739,6 +739,29 @@
         ]
       }
     },
+    "/api/v1/backup/destinations/{id}/snapshots": {
+      "get": {
+        "operationId": "getBackupDestinationsIdSnapshots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "backup"
+        ]
+      }
+    },
     "/api/v1/backup/destinations/{id}/test": {
       "post": {
         "operationId": "postBackupDestinationsIdTest",

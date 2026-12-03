@@ -38,7 +38,7 @@ func TestReplicationIsIncrementalAndRecorded(t *testing.T) {
 	b := s.AddSnapshot("/srv/pool/family", "20261202-180000-daily", t0.Add(24*time.Hour), "daily")
 
 	job, _ := r.Replicate(dest.ID, a.ID, "")
-	if j := waitJob(t, s.GetJobManager(), job.ID); j.State != JobStateSucceeded || j.Incremental {
+	if j := waitJob(t, s.GetJobManager(), job.ID); j.State != JobStateSucceeded || j.Incremental || j.WholeReason != "no earlier snapshot of this share was there" {
 		t.Fatalf("first: %+v", j)
 	}
 	if got := agent.sent[0]; got.Path != "/backups/family" || got.Parent != "" {
@@ -70,7 +70,7 @@ func TestReplicationIsIncrementalAndRecorded(t *testing.T) {
 	c := s.AddSnapshot("/srv/pool/family", "20261203-180000-daily", t0.Add(48*time.Hour), "daily")
 	agent.statuses = []SendStatus{{State: "failed", ExitStatus: 1}, {State: "succeeded"}}
 	job, _ = r.Replicate(dest.ID, c.ID, "")
-	if j := waitJob(t, s.GetJobManager(), job.ID); j.State != JobStateSucceeded || j.Incremental {
+	if j := waitJob(t, s.GetJobManager(), job.ID); j.State != JobStateSucceeded || j.Incremental || j.WholeReason != "the earlier snapshot was no longer there" {
 		t.Fatalf("fallback: %+v", j)
 	}
 	if n := len(agent.sent); agent.sent[n-2].Parent == "" || agent.sent[n-1].Parent != "" {

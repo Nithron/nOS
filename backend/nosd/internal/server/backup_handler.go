@@ -70,6 +70,7 @@ func (h *BackupHandler) Routes() chi.Router {
 		r.Delete("/{id}", h.DeleteDestination)
 		r.Post("/{id}/test", h.TestDestination)
 		r.Post("/{id}/key", h.StoreSSHKey)
+		r.Get("/{id}/snapshots", h.ListDestinationSnapshots)
 	})
 
 	// Replication

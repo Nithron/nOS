@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"nos/backend/nosd/pkg/agentclient"
+	"nos/backend/nosd/pkg/backup"
 	"nos/backend/nosd/pkg/httpx"
 )
 
@@ -106,4 +107,59 @@ func (h *BackupHandler) FetchRestorePoint(w http.ResponseWriter, r *http.Request
 		return
 	}
 	respondJSON(w, http.StatusAccepted, job)
+}
+
+// destinationSnapshot is a snapshot on a destination, as the web shows it.
+type destinationSnapshot struct {
+	Share string    `json:"share"` // the share's folder there
+	Name  string    `json:"name"`
+	Time  time.Time `json:"time"`
+	// On this NAS: the share's subvolume and name, and the local snapshot
+	// of the same name (it is here too), when there are.
+	Subvolume string `json:"subvolume,omitempty"`
+	ShareName string `json:"share_name,omitempty"`
+	LocalID   string `json:"local_id,omitempty"`
+}
+
+// ListDestinationSnapshots handles GET /backup/destinations/{id}/snapshots:
+// the destination's own snapshots, asked there now (F-10).
+func (h *BackupHandler) ListDestinationSnapshots(w http.ResponseWriter, r *http.Request) {
+	dest, list, err := h.restorer.DestinationSnapshots(chi.URLParam(r, "id"))
+	if dest == nil {
+		httpx.WriteTypedError(w, http.StatusNotFound, "destination.not_found", "Destination not found", 0)
+		return
+	}
+	if err != nil {
+		httpx.WriteTypedError(w, http.StatusBadGateway, "destination.unreachable", agentErrorMessage(err), 0)
+		return
+	}
+	var targets []SnapshotTarget
+	if h.shares != nil {
+		targets = snapshotTargets(h.shares)
+	}
+	out := withHere(list, targets, h.scheduler.ListSnapshots())
+	respondJSON(w, http.StatusOK, map[string]any{"snapshots": out, "as_of": time.Now().UTC()})
+}
+
+// withHere adds to a destination's snapshots their share on this NAS and
+// the local snapshot of the same name, when there are.
+func withHere(list []backup.RemoteSnapshot, targets []SnapshotTarget, snaps []*backup.Snapshot) []destinationSnapshot {
+	type share struct{ path, name string }
+	here := map[string]share{} // folder there -> share here
+	for _, t := range targets {
+		here[backup.ShareFolder(t.Path)] = share{t.Path, t.Name}
+	}
+	local := map[string]string{} // subvolume + "/" + name -> local id
+	for _, s := range snaps {
+		local[s.Subvolume+"/"+s.AgentID] = s.ID
+	}
+	out := make([]destinationSnapshot, 0, len(list))
+	for _, rs := range list {
+		d := destinationSnapshot{Share: rs.Share, Name: rs.Name, Time: backup.SnapshotTime(rs.Name)}
+		if sh, ok := here[rs.Share]; ok {
+			d.Subvolume, d.ShareName, d.LocalID = sh.path, sh.name, local[sh.path+"/"+rs.Name]
+		}
+		out = append(out, d)
+	}
+	return out
 }

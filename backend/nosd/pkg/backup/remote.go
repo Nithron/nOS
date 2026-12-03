@@ -215,3 +215,21 @@ func (r *Restorer) receive(job *BackupJob, req ReceiveRequest) error {
 		time.Sleep(r.poll)
 	}
 }
+
+// DestinationSnapshots lists one destination's snapshots (the web asks each
+// destination on its own, so a slow one holds nothing else back).
+func (r *Restorer) DestinationSnapshots(destID string) (*Destination, []RemoteSnapshot, error) {
+	dest, err := r.replicator.GetDestination(destID)
+	if err != nil {
+		return nil, nil, err
+	}
+	req, err := remoteRequest(dest)
+	if err != nil {
+		return dest, nil, err
+	}
+	list, err := r.agentClient.ListRemote(req)
+	return dest, list, err
+}
+
+// SnapshotTime reads the time in a snapshot's name (UTC).
+func SnapshotTime(name string) time.Time { return snapshotTime(name) }

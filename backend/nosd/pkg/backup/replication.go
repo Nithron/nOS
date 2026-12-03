@@ -406,11 +406,15 @@ func (r *Replicator) runReplication(job *BackupJob, dest *Destination, snapshotI
 			}
 		}
 	}
+	if baseSnapshotID == "" {
+		job.WholeReason = "no earlier snapshot of this share was there"
+	}
 	err := r.send(job, dest, snapshotID, baseSnapshotID)
 	if err != nil && auto {
 		// The parent may be gone from the destination: send it whole once.
 		r.jobManager.AddLogEntry(job.ID, "info", "The incremental send failed; sending the whole snapshot")
 		job.Incremental, job.BaseSnapshot = false, ""
+		job.WholeReason = "the earlier snapshot was no longer there"
 		err = r.send(job, dest, snapshotID, "")
 	}
 	if err == nil && r.marked != nil {

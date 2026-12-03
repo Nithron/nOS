@@ -31,7 +31,7 @@ func (f *fakeAgent) DeleteSnapshot(s *Snapshot) error {
 func (f *fakeAgent) RollbackSnapshot(*Snapshot, []string) (string, error) {
 	return "20261126-120500-pre-rollback", nil
 }
-func (f *fakeAgent) NestedSubvolumes(string) ([]string, error) { return f.nested, nil }
+func (f *fakeAgent) NestedSubvolumes(string) ([]string, error)          { return f.nested, nil }
 func (f *fakeAgent) ListRemote(RemoteRequest) ([]RemoteSnapshot, error) { return f.remote, nil }
 func (f *fakeAgent) Receive(req ReceiveRequest) error {
 	f.mu.Lock()

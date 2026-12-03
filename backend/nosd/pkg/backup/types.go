@@ -103,6 +103,8 @@ type BackupJob struct {
 	SnapshotID    string `json:"snapshot_id,omitempty"`
 	Incremental   bool   `json:"incremental,omitempty"`
 	BaseSnapshot  string `json:"base_snapshot,omitempty"`
+	// WholeReason: why a replication sent the whole snapshot (F-10).
+	WholeReason string `json:"whole_reason,omitempty"`
 
 	// For restore jobs
 	SourceType  string `json:"source_type,omitempty"`  // "local", "ssh", "rclone"
