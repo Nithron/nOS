@@ -3377,9 +3377,13 @@ live test.
     rclone as `known_hosts_file`. Without it rclone checks no key, and a
     machine posing as the server would get the password. The host and port
     are validated before they reach `ssh-keyscan`.
-  - A chain is received in `.snapshots/.receiving-<job>`. Only the target
-    moves into `.snapshots`, so a snapshot of the chain that is still here
-    is left alone. A target already here is refused.
+  - A chain is received straight into `.snapshots`. A snapshot of it that
+    is already here is not received again: btrfs finds it by its UUID as
+    the next increment's parent. Those received only on the way are
+    deleted, and a failure leaves none. A target already here is refused.
+    (A first try received into a folder of its own and moved the target;
+    a received snapshot is read-only and can't be renamed. Found by the
+    live test, reproduced on Btrfs.)
   - Web, drawn and approved by the site session: the kind choice, each
     service's fields, checking and failed states, the one-time recovery
     step, and the destination's row (where, "Encrypted files. Recovery text
