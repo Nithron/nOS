@@ -199,9 +199,6 @@ export async function listSyncShares(): Promise<{ shares: SyncShare[]; count: nu
   return http.get<{ shares: SyncShare[]; count: number }>(`${BASE_PATH}/shares`);
 }
 
-/**
-}
-
 // ============================================================================
 // Conflict API Functions
 // ============================================================================
