@@ -2579,6 +2579,25 @@ described above.
       and mobile type-check.
 93. **Engine tests**: only `TestNeedsDownload`. Tests for every case above.
     Largest: `engine.go` 982 lines, `daemon main()` 184. Reported, medium.
+    **Fixed** (branch `revision/issue-93-engine-split`).
+    - **Before:** the tests came with each fix above: the engine has 41
+      tests in 21 files now (63 to 92, each with its own). What was left:
+      `engine.go` had grown to 1,175 lines and the daemon's `main()` to
+      223.
+    - **Fix:** `engine.go` split by what it does, code moved unchanged:
+      `local.go` (the watcher's events, the queue, uploads and deltas up),
+      `remote.go` (server changes, downloads and deltas down, deletes, the
+      engine's own changes); `engine.go` keeps the engine, its state, the
+      loop and conflicts (517 lines). The daemon's `main()` is a list of
+      steps (29 lines): flags, logging, configuration, secrets, setup from
+      the arguments, the checks that end it (not paired: 1, sync off: 0),
+      the engine, the signal, the shutdown.
+    - **After:** the split moves code only: the same declarations and the
+      same lines before and after (compared). sync-core tests pass with
+      `-race`, lint clean. The daemon built and run: `--version`, exit 1
+      unpaired with its hint, exit 0 with sync off and its message, and
+      against an unreachable server it retries, then stops cleanly on
+      SIGTERM.
 
 ### Web interface
 94. **NithronSync settings page** saves under device id "" (no device reads it);
