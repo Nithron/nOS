@@ -14,6 +14,7 @@ import org.junit.Test
 class FakeNos : OfflineApi {
     val files = mutableMapOf<String, String>()
     val uploads = mutableListOf<String>()
+    val reports = mutableListOf<Triple<String, String, String>>()
     var down = false
 
     private fun hash(s: String): String {
@@ -43,6 +44,10 @@ class FakeNos : OfflineApi {
     override fun upload(shareId: String, path: String, src: File) {
         files[path] = src.readText()
         uploads += path
+    }
+
+    override fun reportConflict(shareId: String, path: String, copy: String) {
+        reports += Triple(shareId, path, copy)
     }
 }
 
@@ -100,6 +105,7 @@ class OfflineSyncTest {
         val copy = nos.uploads.single()
         assertTrue(copy, copy.startsWith("notes/a (Conflict ") && copy.endsWith(").md"))
         assertEquals("phone", nos.files[copy])
+        assertEquals(listOf(Triple("s", "notes/a.md", copy)), nos.reports) // nOS lists it (pre-v1 #82)
         assertEquals(PinState.CONFLICT, pin("notes/a.md")!!.state)
         sync.run() // nothing new: still marked
         assertEquals(PinState.CONFLICT, pin("notes/a.md")!!.state)

@@ -114,7 +114,8 @@ at once when you tap **Sync now** (**Files → On this phone**):
   change is uploaded.
 - **Changed on both:** the NAS copy keeps the name, and the phone's copy is
   uploaded beside it as `name (Conflict date time).ext`, as the desktop app
-  does.
+  does. The app's **Conflicts** tab lists it: choose which version to keep,
+  or keep both.
 - **Deleted on the NAS:** the phone's copy is deleted too, unless it changed
   on the phone; then it is uploaded again.
 
@@ -140,7 +141,11 @@ assembleDebug` (Node, JDK 17 and the Android SDK; the APK is in
 - Large files go up as deltas: only the blocks (4 MiB) that changed are sent.
 - If a file changed on both sides since the last sync, the server's version
   is downloaded and yours is kept next to it as a conflict copy (the default
-  `conflict_policy`, `keep_both`).
+  `conflict_policy`, `keep_both`). The desktop app lists it under **Needs
+  attention**, and the web interface under **Settings → Sync → Conflicts**,
+  where you can keep one version or both: the choice changes the files on
+  nOS, and every device follows. Deleting the copy yourself settles it
+  too.
 - Some files are left alone on both sides: nOS's list, sent with each share
   (`*.tmp`, `*.temp`, `~*`, `.DS_Store`, `Thumbs.db`, `desktop.ini`,
   `.git`, `.svn`, `*.swp`, `*.bak`, `.env`, …). Add your own in the

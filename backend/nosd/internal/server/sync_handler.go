@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +30,9 @@ type SyncHandler struct {
 	logger             zerolog.Logger
 	cfg                config.Config
 	cursors            *nosync.CursorStore
+	// writes serializes nosd's checked writes to one file: WebDAV's
+	// conditional ones and conflict resolutions (one set, shared).
+	writes *pathLocks
 	// webTLSAddr is where Caddy serves the web interface (the key pin
 	// comes from there); tests point it elsewhere.
 	webTLSAddr string
@@ -103,6 +105,7 @@ func NewSyncHandler(cfg config.Config, shareStore *shares.Store, access shareAcc
 
 	return &SyncHandler{
 		webTLSAddr:         "127.0.0.1:443",
+		writes:             &pathLocks{},
 		cursors:            cursors,
 		deviceMgr:          deviceMgr,
 		changeTracker:      changeTracker,
@@ -160,6 +163,7 @@ func (h *SyncHandler) Routes() chi.Router {
 
 		// Conflicts
 		pr.Get("/conflicts", h.ListConflicts)
+		pr.Post("/conflicts", h.ReportConflict)
 		pr.Get("/conflicts/{conflict_id}", h.GetConflict)
 		pr.Put("/conflicts/{conflict_id}", h.ResolveConflict)
 
@@ -709,87 +713,6 @@ func (h *SyncHandler) requireCaller(w http.ResponseWriter, r *http.Request) ([]s
 		httpx.WriteTypedError(w, http.StatusUnauthorized, "auth.required", "Authentication required", 0)
 	}
 	return ids, actor, ok
-}
-
-// ListConflicts returns all sync conflicts
-func (h *SyncHandler) ListConflicts(w http.ResponseWriter, r *http.Request) {
-	devices, _, ok := h.requireCaller(w, r)
-	if !ok {
-		return
-	}
-
-	shareID := r.URL.Query().Get("share_id")
-	unresolvedOnly := r.URL.Query().Get("unresolved_only") == "true"
-
-	conflicts := h.conflictStore.ListConflicts(shareID, devices, unresolvedOnly)
-	writeJSON(w, conflicts)
-}
-
-// GetConflict returns a specific conflict
-func (h *SyncHandler) GetConflict(w http.ResponseWriter, r *http.Request) {
-	conflictID := chi.URLParam(r, "conflict_id")
-	if conflictID == "" {
-		httpx.WriteTypedError(w, http.StatusBadRequest, "input.required", "Conflict ID required", 0)
-		return
-	}
-
-	devices, _, ok := h.requireCaller(w, r)
-	if !ok {
-		return
-	}
-	// Another user's conflict is "not found" too.
-	conflict, err := h.conflictStore.GetConflict(conflictID)
-	if err != nil || !slices.Contains(devices, conflict.DeviceID) {
-		httpx.WriteTypedError(w, http.StatusNotFound, "conflict.not_found", "Conflict not found", 0)
-		return
-	}
-
-	writeJSON(w, conflict)
-}
-
-// ResolveConflict resolves a sync conflict
-func (h *SyncHandler) ResolveConflict(w http.ResponseWriter, r *http.Request) {
-	devices, actor, ok := h.requireCaller(w, r)
-	if !ok {
-		return
-	}
-
-	conflictID := chi.URLParam(r, "conflict_id")
-	if conflictID == "" {
-		httpx.WriteTypedError(w, http.StatusBadRequest, "input.required", "Conflict ID required", 0)
-		return
-	}
-
-	var req struct {
-		Resolution string `json:"resolution"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
-		return
-	}
-
-	resolution := nosync.ConflictResolution(req.Resolution)
-	if resolution != nosync.ResolutionKeepLocal &&
-		resolution != nosync.ResolutionKeepRemote &&
-		resolution != nosync.ResolutionKeepBoth {
-		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid resolution type", 0)
-		return
-	}
-
-	if c, err := h.conflictStore.GetConflict(conflictID); err != nil || !slices.Contains(devices, c.DeviceID) {
-		httpx.WriteTypedError(w, http.StatusNotFound, "conflict.not_found", "Conflict not found", 0)
-		return
-	}
-	conflict, err := h.conflictStore.ResolveConflict(conflictID, resolution, actor)
-	if err != nil {
-		httpx.WriteTypedError(w, http.StatusNotFound, "conflict.not_found", "Conflict not found", 0)
-		return
-	}
-
-	// Recorded against the device whose conflict it was.
-	h.activityStore.RecordActivity(conflict.DeviceID, conflict.ShareID, nosync.ActivityConflict, conflict.Path, 0)
-
-	writeJSON(w, conflict)
 }
 
 // ==================== Activity Handlers ====================

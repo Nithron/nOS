@@ -366,6 +366,29 @@ func (c *Client) UploadDelta(ctx context.Context, shareID, path, sha256Hex, base
 	return err
 }
 
+// FileVersion is one side of a conflict.
+type FileVersion struct {
+	Hash     string    `json:"hash"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+}
+
+// ConflictReport tells nOS about a conflict this device kept both versions
+// of: Path holds nOS's version, CopyPath this device's (pre-v1 #82).
+type ConflictReport struct {
+	ShareID       string      `json:"share_id"`
+	Path          string      `json:"path"`
+	CopyPath      string      `json:"copy_path"`
+	LocalVersion  FileVersion `json:"local_version"`
+	RemoteVersion FileVersion `json:"remote_version"`
+}
+
+// ReportConflict records a conflict on nOS, where the user's devices and
+// the web interface list it and a choice acts on the two files.
+func (c *Client) ReportConflict(ctx context.Context, report ConflictReport) error {
+	return c.request(ctx, "POST", "/api/v1/sync/conflicts", report, nil)
+}
+
 // FileMetadata is the server's description of a file (its SHA-256 among it).
 func (c *Client) FileMetadata(ctx context.Context, shareID, path string) (*FileChange, error) {
 	reqPath := fmt.Sprintf("/api/v1/sync/files/%s/metadata?path=%s", url.QueryEscape(shareID), url.QueryEscape(path))

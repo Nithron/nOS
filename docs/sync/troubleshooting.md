@@ -153,7 +153,10 @@ This guide helps resolve common NithronSync issues.
 
 1. **Review conflict files**
    - Open both versions and compare
-   - Keep the correct one, delete the other
+   - Choose in **Settings → Sync → Conflicts** (web interface) or the phone
+     app's **Conflicts** tab: keep one version or both, and nOS changes
+     the files for every device
+   - Or keep the correct one yourself and delete the other
 
 2. **Understand conflict cause**
    - Same file edited on multiple devices while offline

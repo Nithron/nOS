@@ -126,6 +126,16 @@ final class NosApi: NSObject, OfflineApi, URLSessionDelegate, URLSessionTaskDele
         return out
     }
 
+    func reportConflict(_ shareId: String, _ path: String, copy: String) throws {
+        let body = try JSONSerialization.data(withJSONObject: ["share_id": shareId, "path": path, "copy_path": copy])
+        _ = try expect(try send { c in
+            var r = self.request(c, "/api/v1/sync/conflicts", "POST")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = body
+            return r
+        }, "report the conflict on \(path)")
+    }
+
     func list(_ shareId: String, _ folder: String) throws -> [RemoteEntry] {
         let data = try expect(try send { c in
             var r = self.request(c, Self.dav(shareId, folder, dir: true), "PROPFIND")
