@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react'
 import { Working } from '@/components/ui/pixel'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { api, AuthSession, APIError, ProxyMisconfiguredError } from './nos-client'
+import http, { AuthSession, APIError, ProxyMisconfiguredError } from './nos-client'
 import { toast } from '@/components/ui/toast'
 
 // ============================================================================
@@ -42,7 +42,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       
       // First check if we're in first-boot mode
       try {
-        const setupState = await api.setup.getState()
+        const setupState = await http.setup.getState()
         if (setupState.firstBoot) {
           // Force to setup if first boot
           if (location.pathname !== '/setup') {
@@ -66,7 +66,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       
       // Check auth session
-      const authSession = await api.auth.session() as AuthSession
+      const authSession = await http.auth.session() as AuthSession
       setSession(authSession)
       
       // If we have a session but we're on login/setup, redirect to dashboard
@@ -102,7 +102,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setLoading(true)
       setError(null)
       
-      await api.auth.login({
+      await http.auth.login({
         username,
         password,
         code: code?.replace(/\s+/g, ''),
@@ -110,7 +110,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       })
       
       // Fetch session after successful login
-      const authSession = await api.auth.session() as AuthSession
+      const authSession = await http.auth.session() as AuthSession
       setSession(authSession)
       
       // Navigate to dashboard
@@ -145,7 +145,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const logout = useCallback(async () => {
     try {
       setLoading(true)
-      await api.auth.logout()
+      await http.auth.logout()
       setSession(null)
       navigate('/login', { replace: true })
       toast.success('Successfully signed out')

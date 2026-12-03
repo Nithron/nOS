@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { PoolSnapshots } from './PoolSnapshots'
-import http, { api } from '@/lib/nos-client'
+import http from '@/lib/nos-client'
 import type { TxLogResponse } from '@/types/api'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -134,7 +134,7 @@ function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSave
   useEffect(() => {
     let ignore = false
     Promise
-      .resolve((api as any).pools?.getMountOptions ? http.pools.getMountOptions(id) : undefined)
+      .resolve(http.pools.getMountOptions(id))
       .then((r: any) => { if (!ignore && r && typeof r.mountOptions === 'string') setCurrent(r.mountOptions) })
       .catch(()=>{})
     return () => { ignore = true }

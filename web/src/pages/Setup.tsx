@@ -7,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import QRCode from 'qrcode'
 import BrandHeader from '@/components/BrandHeader'
 import { useGlobalNotice } from '@/lib/globalNotice'
-import { api, APIError, ProxyMisconfiguredError, getErrorMessage } from '@/lib/nos-client'
+import http, { APIError, ProxyMisconfiguredError, getErrorMessage } from '@/lib/nos-client'
 import { toast } from '@/components/ui/toast'
 import { TIMEZONE_REGIONS, getTimezoneInfo } from '@/lib/timezone-data'
 
@@ -79,7 +79,7 @@ export default function Setup() {
       setLoading(true)
       setError(null)
       
-      const state = await api.setup.getState()
+      const state = await http.setup.getState()
 
       if (!state.firstBoot) {
         // Setup already complete: leave any session alone (this page used
@@ -91,7 +91,7 @@ export default function Setup() {
       }
       // Clear any stale auth cookies from an earlier installation.
       try {
-        await api.auth.logout()
+        await http.auth.logout()
       } catch {
         // Ignore logout errors
       }
@@ -224,7 +224,7 @@ export default function Setup() {
                     // Mark setup as complete if no TOTP. The administrator is
                     // signed in, which also works after the token expired.
                     try {
-                      await api.setup.complete(setupToken)
+                      await http.setup.complete(setupToken)
                     } catch (err) {
                       toast.error(`Setup could not be finished: ${getErrorMessage(err)}`)
                       return
@@ -232,7 +232,7 @@ export default function Setup() {
                     // Attempt to login so subsequent steps use nos-client session
                     try {
                       if (adminCreds) {
-                        await api.auth.login({ username: adminCreds.username, password: adminCreds.password })
+                        await http.auth.login({ username: adminCreds.username, password: adminCreds.password })
                       }
                     } catch {}
                     setStep('done')
@@ -247,7 +247,7 @@ export default function Setup() {
                 onSuccess={async () => {
                   // Login after TOTP enrollment (session needed for subsequent API calls)
                   try {
-                    await api.auth.login({
+                    await http.auth.login({
                       username: adminCreds.username,
                       password: adminCreds.password,
                     })
@@ -257,7 +257,7 @@ export default function Setup() {
                   
                   // Mark setup as complete after TOTP
                   try {
-                    await api.setup.complete(setupToken)
+                    await http.setup.complete(setupToken)
                   } catch (err) {
                     toast.error(`Setup could not be finished: ${getErrorMessage(err)}`)
                     return
@@ -385,7 +385,7 @@ function StepOTP({ onSuccess }: { onSuccess: (token: string) => void }) {
     let cancelled = false
     const load = async () => {
       try {
-        const st = await api.setup.getState()
+        const st = await http.setup.getState()
         if (!cancelled && st?.expiresAt) setExpiresAt(new Date(st.expiresAt))
       } catch {
         // the submit path reports errors
@@ -401,7 +401,7 @@ function StepOTP({ onSuccess }: { onSuccess: (token: string) => void }) {
   useEffect(() => {
     if (!expiresAt || now < expiresAt.getTime()) return
     let cancelled = false
-    api.setup
+    http.setup
       .getState()
       .then((st) => {
         if (!cancelled && st?.expiresAt) setExpiresAt(new Date(st.expiresAt))
@@ -426,7 +426,7 @@ function StepOTP({ onSuccess }: { onSuccess: (token: string) => void }) {
       setLoading(true)
       setError(null)
       
-      const response = await api.setup.verifyOTP(cleanOtp) as any
+      const response = await http.setup.verifyOTP(cleanOtp) as any
       
       if (response?.token) {
         toast.success('Code verified')
@@ -437,7 +437,7 @@ function StepOTP({ onSuccess }: { onSuccess: (token: string) => void }) {
         if (err.code === 'setup.otp.expired') {
           setError('That code expired. A new code is now shown on the server screen.')
           setOtp('')
-          api.setup
+          http.setup
             .getState()
             .then((st) => st?.expiresAt && setExpiresAt(new Date(st.expiresAt)))
             .catch(() => {})
@@ -545,7 +545,7 @@ function StepCreateAdmin({
       setLoading(true)
       setError(null)
       
-      await api.setup.createAdmin(token, {
+      await http.setup.createAdmin(token, {
         username: data.username,
         password: data.password,
         enable_totp: data.enableTotp,
@@ -556,7 +556,7 @@ function StepCreateAdmin({
       // Login immediately after creating admin (needed for steps 4-7)
       if (!data.enableTotp) {
         try {
-          await api.auth.login({
+          await http.auth.login({
             username: data.username,
             password: data.password,
           })
@@ -723,13 +723,13 @@ function StepTOTPEnroll({
       setLoading(true)
       
       // First login with the new admin credentials
-      await api.auth.login({
+      await http.auth.login({
         username: credentials.username,
         password: credentials.password,
       })
       
       // Get TOTP enrollment data
-      const enrollData = await api.auth.totp.enroll() as any
+      const enrollData = await http.auth.totp.enroll() as any
       
       // Generate QR code
       if (enrollData?.qr_png_base64) {
@@ -769,7 +769,7 @@ function StepTOTPEnroll({
       setLoading(true)
       setError(null)
       
-      const response = await api.auth.totp.verify(cleanCode) as any
+      const response = await http.auth.totp.verify(cleanCode) as any
       
       if (response?.recovery_codes) {
         setRecoveryCodes(response.recovery_codes)
@@ -968,8 +968,8 @@ function StepSystemConfig({ onSuccess }: { onSuccess: () => void }) {
   const loadCurrentConfig = async () => {
     try {
       const [timezoneRes, ntpRes] = await Promise.all([
-        api.system.getTimezone(),
-        api.system.getNTP(),
+        http.system.getTimezone(),
+        http.system.getNTP(),
       ])
       
       // Don't pre-populate hostname during setup - let user choose
@@ -1008,9 +1008,9 @@ function StepSystemConfig({ onSuccess }: { onSuccess: () => void }) {
       setError(null)
       
       await Promise.all([
-        api.system.setHostname({ hostname }),
-        api.system.setTimezone({ timezone }),
-        api.system.setNTP({ enabled: ntp }),
+        http.system.setHostname({ hostname }),
+        http.system.setTimezone({ timezone }),
+        http.system.setNTP({ enabled: ntp }),
       ])
       
       toast.success('System configuration updated')
@@ -1125,7 +1125,7 @@ function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
   
   const loadInterfaces = async () => {
     try {
-      const res = await api.network.getInterfaces() as any
+      const res = await http.network.getInterfaces() as any
       const ifaces = res?.interfaces || []
       setInterfaces(ifaces)
       
@@ -1181,7 +1181,7 @@ function StepNetworkConfig({ onSuccess }: { onSuccess: () => void }) {
       setLoading(true)
       setError(null)
       
-      await api.network.configureInterface(selectedInterface, {
+      await http.network.configureInterface(selectedInterface, {
         dhcp,
         ipv4_address: dhcp ? undefined : ipAddress,
         ipv4_gateway: dhcp ? undefined : gateway,
@@ -1346,7 +1346,7 @@ function StepTelemetry({ onSuccess }: { onSuccess: () => void }) {
         .filter(([_, enabled]) => enabled)
         .map(([type]) => type)
       
-      await api.telemetry.setConsent({
+      await http.telemetry.setConsent({
         enabled: consent,
         data_types: consent ? selectedTypes : [],
       })

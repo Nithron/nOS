@@ -283,18 +283,11 @@ export const http = {
   },
   
   
-  // Storage endpoints
-  storage: {
-    summary: () => httpCore.get('/v1/storage/summary'),
-    pools: () => httpCore.get('/v1/storage/pools'),
-  },
   
   // Pool endpoints
   pools: {
     get: (id: string) => httpCore.get(`/v1/pools/${id}`),
     list: () => httpCore.get('/v1/pools'),
-    create: (data: any) => httpCore.post('/v1/pools', data),
-    delete: (id: string) => httpCore.del(`/v1/pools/${id}`),
     getMountOptions: (id: string) => httpCore.get(`/v1/pools/${id}/mount-options`),
     updateMountOptions: (id: string, options: any) => httpCore.post(`/v1/pools/${id}/mount-options`, options),
     planDevice: (id: string, body: any) => httpCore.post(`/v1/pools/${id}/plan-device`, body),
@@ -308,10 +301,6 @@ export const http = {
     txStream: (id: string) => openSSE(`/v1/pools/tx/${id}/stream`),
   },
   
-  // Disk endpoints
-  disks: {
-    list: () => httpCore.get('/v1/disks'),
-  },
   
   // Updates endpoints
   updates: {
@@ -321,21 +310,7 @@ export const http = {
     streamProgress: () => openSSE('/v1/updates/progress/stream'),
   },
   
-  // Shares endpoints
-  shares: {
-    list: () => httpCore.get('/v1/shares'),
-    get: (name: string) => httpCore.get(`/v1/shares/${name}`),
-    create: (data: any) => httpCore.post('/v1/shares', data),
-    update: (name: string, data: any) => httpCore.put(`/v1/shares/${name}`, data),
-    delete: (name: string) => httpCore.del(`/v1/shares/${name}`),
-    test: (name: string, config: any) => httpCore.post(`/v1/shares/${name}/test`, config),
-  },
   
-  // SMB endpoints
-  smb: {
-    usersList: () => httpCore.get('/v1/smb/users'),
-    userCreate: (data: any) => httpCore.post('/v1/smb/users', data),
-  },
   
   // Apps endpoints
   apps: {
@@ -348,7 +323,9 @@ export const http = {
     restart: (id: string) => httpCore.post(`/v1/apps/${id}/restart`),
     upgrade: (id: string, params: any) => httpCore.post(`/v1/apps/${id}/upgrade`, params),
     delete: (id: string, keepData: boolean) => httpCore.del(`/v1/apps/${id}?keep_data=${keepData}`),
-    schema: (id: string) => httpCore.get(`/v1/apps/schema/${id}`),
+    // The catalog serves each app's form (pre-v1 #97: this asked
+    // /v1/apps/schema/{id}, which nosd never served).
+    schema: (id: string) => httpCore.get(`/v1/apps/catalog/${id}/schema`),
     streamLogs: (id: string, options: any = {}) => {
       const params = new URLSearchParams();
       if (options.follow) params.append('follow', '1');
@@ -361,92 +338,21 @@ export const http = {
   },
   
   // Support endpoints
+  smart: {
+    test: (device: string) => httpCore.get(`/v1/smart/test/${device}`),
+    runTest: (device: string, type: string) => httpCore.post(`/v1/smart/test/${device}`, { test_type: type }),
+  },
   support: {
     bundle: () => httpCore.getBlob('/support/bundle'),
   },
   
   
-  // Additional helper groups for specific features
-  scrub: {
-    status: () => httpCore.get('/v1/scrub/status'),
-    start: () => httpCore.post('/v1/scrub/start'),
-    cancel: () => httpCore.post('/v1/scrub/cancel'),
-  },
-  
-  balance: {
-    status: () => httpCore.get('/v1/balance/status'),
-    start: () => httpCore.post('/v1/balance/start'),
-    cancel: () => httpCore.post('/v1/balance/cancel'),
-  },
   
   
-  jobs: {
-    recent: (limit: number) => httpCore.get(`/v1/jobs/recent?limit=${limit}`),
-  },
   
-  
-  smart: {
-    summary: () => httpCore.get('/v1/smart/summary'),
-    device: (device: string) => httpCore.get(`/v1/smart/device/${device}`),
-    scan: () => httpCore.post('/v1/smart/scan'),
-    devices: () => httpCore.get('/v1/smart/devices'),
-    test: (device: string) => httpCore.get(`/v1/smart/test/${device}`),
-    runTest: (device: string, type: string) => httpCore.post(`/v1/smart/test/${device}`, { test_type: type }),
-  },
 };
 
-// Explicit FE contract of endpoints used by the app (method + path)
-export const NOS_ENDPOINTS: Array<{ method: 'GET'|'POST'|'PUT'|'PATCH'|'DELETE', path: string }> = [
-  // Setup
-  { method: 'GET', path: '/api/v1/setup/state' },
-  { method: 'POST', path: '/api/v1/setup/otp/verify' },
-  { method: 'POST', path: '/api/v1/setup/first-admin' },
-  { method: 'POST', path: '/api/v1/setup/complete' },
-  // Auth
-  { method: 'POST', path: '/api/v1/auth/login' },
-  { method: 'POST', path: '/api/v1/auth/logout' },
-  { method: 'POST', path: '/api/v1/auth/refresh' },
-  { method: 'GET', path: '/api/v1/auth/me' },
-  { method: 'GET', path: '/api/v1/auth/session' },
-  { method: 'GET', path: '/api/v1/auth/sessions' },
-  { method: 'POST', path: '/api/v1/auth/sessions/revoke' },
-  { method: 'POST', path: '/api/v1/auth/totp/verify' },
-  { method: 'POST', path: '/api/v1/auth/totp/enroll' },
-  // System/health
-  { method: 'GET', path: '/api/v1/system/info' },
-  { method: 'GET', path: '/api/v1/health/system' },
-  { method: 'GET', path: '/api/v1/health/disks' },
-  { method: 'GET', path: '/api/v1/smart/summary' },
-  // Storage/pools (subset used)
-  { method: 'GET', path: '/api/v1/storage/summary' },
-  { method: 'GET', path: '/api/v1/pools' },
-  { method: 'GET', path: '/api/v1/pools/{id}' },
-  { method: 'POST', path: '/api/v1/pools/{id}/plan-device' },
-  { method: 'POST', path: '/api/v1/pools/{id}/apply-device' },
-  { method: 'GET', path: '/api/v1/pools/{id}/mount-options' },
-  { method: 'POST', path: '/api/v1/pools/{id}/mount-options' },
-  { method: 'GET', path: '/api/v1/pools/tx/{id}/log' },
-  // Shares
-  { method: 'GET', path: '/api/v1/shares' },
-  { method: 'GET', path: '/api/v1/shares/{name}' },
-  { method: 'POST', path: '/api/v1/shares' },
-  { method: 'PUT', path: '/api/v1/shares/{name}' },
-  { method: 'DELETE', path: '/api/v1/shares/{name}' },
-  // Updates
-  { method: 'GET', path: '/api/v1/updates/check' },
-  { method: 'POST', path: '/api/v1/updates/apply' },
-  { method: 'POST', path: '/api/v1/updates/rollback' },
-  // Apps
-  { method: 'GET', path: '/api/v1/apps/installed' },
-  { method: 'GET', path: '/api/v1/apps/catalog' },
-  { method: 'GET', path: '/api/v1/apps/{id}' },
-];
-
-// Backward compatibility - export api as an alias to http
-export const api = http;
-
-// Export nos as an alias for cleaner imports
-export const nos = http;
-
-// Re-export the base http methods as default
+// The one API client (pre-v1 #101: it was also exported as `api` and `nos`,
+// and listed its own endpoints by hand in NOS_ENDPOINTS). Domain modules in
+// src/api call it; pages call those or it.
 export default http;

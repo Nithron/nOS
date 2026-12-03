@@ -1,5 +1,9 @@
 [
   {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/setup/state"
   },
@@ -24,10 +28,6 @@
     "path": "/api/v1/auth/logout"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/auth/refresh"
-  },
-  {
     "method": "GET",
     "path": "/api/v1/auth/me"
   },
@@ -36,20 +36,12 @@
     "path": "/api/v1/auth/session"
   },
   {
-    "method": "GET",
-    "path": "/api/v1/auth/sessions"
-  },
-  {
     "method": "POST",
-    "path": "/api/v1/auth/sessions/revoke"
+    "path": "/api/v1/auth/totp/enroll"
   },
   {
     "method": "POST",
     "path": "/api/v1/auth/totp/verify"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/auth/totp/enroll"
   },
   {
     "method": "GET",
@@ -57,19 +49,39 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/health/system"
+    "path": "/api/v1/system/metrics"
   },
   {
     "method": "GET",
-    "path": "/api/v1/health/disks"
+    "path": "/api/v1/system/services"
   },
   {
     "method": "GET",
-    "path": "/api/v1/health/smart"
+    "path": "/api/v1/system/timezone"
   },
   {
     "method": "GET",
-    "path": "/api/v1/storage/summary"
+    "path": "/api/v1/system/ntp"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/system/hostname"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/system/timezone"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/system/ntp"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/network/interfaces"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/telemetry/consent"
   },
   {
     "method": "GET",
@@ -77,47 +89,7 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/pools/{id}"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/pools/{id}/plan-device"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/pools/{id}/apply-device"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/pools/{id}/mount-options"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/pools/{id}/mount-options"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/pools/tx/{id}/log"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/shares"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/shares/{name}"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/shares"
-  },
-  {
-    "method": "PUT",
-    "path": "/api/v1/shares/{name}"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/shares/{name}"
+    "path": "/api/v1/pools/roots"
   },
   {
     "method": "GET",
@@ -133,26 +105,14 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/apps/installed"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/apps/catalog"
   },
   {
     "method": "GET",
-    "path": "/api/v1/apps/{id}"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/tokens"
+    "path": "/api/v1/apps/installed"
   },
   {
     "method": "POST",
-    "path": "/api/v1/tokens"
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/v1/tokens/{id}"
+    "path": "/api/v1/apps/install"
   }
 ]

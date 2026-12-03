@@ -53,7 +53,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BrowserRouter } from 'react-router-dom'
 import { Login } from '../pages/Login'
-import http, { APIError, api } from '../lib/nos-client'
+import http, { APIError } from '../lib/nos-client'
 
 // Mock navigation
 const mockNavigate = vi.fn()
@@ -80,7 +80,7 @@ describe('Login Flow', () => {
     mockNavigate.mockClear()
     // Default: setup is complete for both default and alias api
     ;(http.setup.getState as any).mockRejectedValue({ status: 410, message: 'Setup complete' })
-    ;(api.setup.getState as any).mockRejectedValue({ status: 410, message: 'Setup complete' })
+    ;(http.setup.getState as any).mockRejectedValue({ status: 410, message: 'Setup complete' })
   })
 
   const renderLogin = async () => {
