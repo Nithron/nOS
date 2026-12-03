@@ -409,7 +409,7 @@ export function AppCatalog() {
           <div className="flex gap-4 items-center">
             <div className="relative flex-1 max-w-md">
               <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
+              <input aria-label="Search apps"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}

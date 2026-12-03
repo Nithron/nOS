@@ -158,7 +158,7 @@ export default function SyncActivityPage() {
         </div>
         <div className="flex items-center gap-2">
           <Select value={selectedShare} onValueChange={setSelectedShare}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger aria-label="Share" className="w-[180px]">
               <SelectValue placeholder="All shares" />
             </SelectTrigger>
             <SelectContent>

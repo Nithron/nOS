@@ -164,7 +164,7 @@ export function AppInstallWizard() {
         </label>
         
         {prop.enum ? (
-          <select
+          <select aria-label={prop.title || key}
             value={value}
             onChange={(e) => setFormData({ ...formData, [key]: e.target.value })}
             className={cn('input w-full', error && 'border-status-failed')}
@@ -186,7 +186,7 @@ export function AppInstallWizard() {
           </label>
         ) : (
           <div className="relative">
-            <input
+            <input aria-label={prop.title || key}
               type={isPassword && !showPassword ? 'password' : 'text'}
               value={value}
               onChange={(e) => setFormData({ ...formData, [key]: e.target.value })}

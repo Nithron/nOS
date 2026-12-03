@@ -99,7 +99,7 @@ export default function Snapshots() {
       {subvolumes.length > 0 && (
         <div className="flex items-center space-x-4">
           <label className="text-sm font-medium">Filter by subvolume:</label>
-          <select
+          <select aria-label="Filter by subvolume"
             value={selectedSubvolume}
             onChange={(e) => setSelectedSubvolume(e.target.value)}
             className="field h-8 w-auto"

@@ -290,7 +290,7 @@ export default function Updates() {
               <div>
                 <p className="text-sm text-ink-2">Update channel</p>
                 <div className="flex items-center gap-2 mt-1">
-                  <select
+                  <select aria-label="Update channel"
                     value={selectedChannel}
                     onChange={(e) => handleChannelChange(e.target.value as UpdateChannel)}
                     className="field h-8 w-auto"

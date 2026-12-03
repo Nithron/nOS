@@ -325,18 +325,18 @@ function DevicesWizards({ id }: { id: string }) {
       {mode==='remove' && (
         <div className="space-y-2">
           <label className="block text-sm font-[560]">Devices to remove (space-separated)</label>
-          <input className="field font-mono" value={form.remove} onChange={(e)=>setForm({ ...form, remove: e.target.value })} />
+          <input aria-label="Devices to remove" className="field font-mono" value={form.remove} onChange={(e)=>setForm({ ...form, remove: e.target.value })} />
         </div>
       )}
       {mode==='replace' && (
         <div className="space-y-2">
           <div>
             <label className="block text-sm font-[560]">Old device</label>
-            <input className="field font-mono" value={form.replaceOld} onChange={(e)=>setForm({ ...form, replaceOld: e.target.value })} />
+            <input aria-label="Old device" className="field font-mono" value={form.replaceOld} onChange={(e)=>setForm({ ...form, replaceOld: e.target.value })} />
           </div>
           <div>
             <label className="block text-sm font-[560]">New device</label>
-            <input className="field font-mono" value={form.replaceNew} onChange={(e)=>setForm({ ...form, replaceNew: e.target.value })} />
+            <input aria-label="New device" className="field font-mono" value={form.replaceNew} onChange={(e)=>setForm({ ...form, replaceNew: e.target.value })} />
           </div>
         </div>
       )}
