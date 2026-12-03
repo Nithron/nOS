@@ -367,6 +367,7 @@ func (h *NetHandler) WizardNext(w http.ResponseWriter, r *http.Request) {
 	case 3: // HTTPS configuration
 		if state.AccessMode == net.AccessModePublicHTTPS {
 			state.HTTPSConfig = wizardHTTPS(stepData)
+			state.HTTPSCredentials = wizardCredentials(stepData)
 		}
 
 	case 4: // Firewall plan
@@ -420,7 +421,7 @@ func (h *NetHandler) CompleteWizard(w http.ResponseWriter, r *http.Request) {
 	}
 	if hc := state.HTTPSConfig; hc != nil {
 		if err := h.httpsMgr.Configure(net.ConfigureHTTPSRequest{Mode: hc.Mode, Domain: hc.Domain, Email: hc.Email,
-			DNSProvider: hc.DNSProvider, DNSAPIKey: hc.DNSAPIKey, Directory: hc.Directory}); err != nil {
+			DNSProvider: hc.DNSProvider, DNSAPIKey: hc.DNSAPIKey, Directory: hc.Directory, DNSCredentials: state.HTTPSCredentials}); err != nil {
 			fail("HTTPS", err)
 			return
 		}
@@ -551,7 +552,22 @@ func wizardWireGuard(d map[string]interface{}) *net.WireGuardConfig {
 func wizardHTTPS(d map[string]interface{}) *net.HTTPSConfig {
 	str := func(k string) string { v, _ := d[k].(string); return v }
 	return &net.HTTPSConfig{Mode: net.HTTPSMode(str("mode")), Domain: str("domain"), Email: str("email"),
-		DNSProvider: str("dns_provider"), DNSAPIKey: str("dns_api_key")}
+		DNSProvider: str("dns_provider"), DNSAPIKey: str("dns_api_key"), Directory: str("directory")}
+}
+
+// wizardCredentials reads the HTTPS step's DNS provider credentials.
+func wizardCredentials(d map[string]interface{}) map[string]string {
+	raw, _ := d["dns_credentials"].(map[string]interface{})
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		if s, ok := v.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
 }
 
 // Wizard state management (would be in session store)

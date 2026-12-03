@@ -184,9 +184,12 @@ type RemoteAccessWizardState struct {
 	AccessMode      AccessMode       `json:"access_mode"`
 	WireGuardConfig *WireGuardConfig `json:"wireguard_config,omitempty"`
 	HTTPSConfig     *HTTPSConfig     `json:"https_config,omitempty"`
-	FirewallPlan    *FirewallPlan    `json:"firewall_plan,omitempty"`
-	Completed       bool             `json:"completed"`
-	Error           string           `json:"error,omitempty"`
+	// HTTPSCredentials: the DNS provider's credentials from the HTTPS step,
+	// held in memory until the wizard completes and never answered (F-12).
+	HTTPSCredentials map[string]string `json:"-"`
+	FirewallPlan     *FirewallPlan     `json:"firewall_plan,omitempty"`
+	Completed        bool              `json:"completed"`
+	Error            string            `json:"error,omitempty"`
 }
 
 // API Request/Response types
