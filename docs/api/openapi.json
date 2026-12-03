@@ -1579,6 +1579,19 @@
         ]
       }
     },
+    "/api/v1/monitor/alerts/check": {
+      "post": {
+        "operationId": "postMonitorAlertsCheck",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "monitor"
+        ]
+      }
+    },
     "/api/v1/monitor/alerts/events": {
       "get": {
         "operationId": "getMonitorAlertsEvents",

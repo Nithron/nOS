@@ -156,6 +156,7 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 			updatesSvc.OnResult(updateAlerts(monitorHandler.alertEngine))
 		}
 		watch := newAlertWatch(monitorHandler.alertEngine, signins)
+		monitorHandler.checkNow = watch.checkOnce
 		startMonitor := monitorStart
 		monitorStart = func(ctx context.Context) {
 			startMonitor(ctx)

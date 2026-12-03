@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -18,6 +19,8 @@ type MonitorHandler struct {
 	collector   *monitor.Collector
 	storage     *monitor.TimeSeriesStorage
 	alertEngine *alerts.Engine
+	// checkNow runs the disk and pool checks at once (F-11; set in deps).
+	checkNow func(context.Context)
 }
 
 // NewMonitorHandler creates a new monitor handler
@@ -66,6 +69,7 @@ func (h *MonitorHandler) Routes(adminRequired func(http.Handler) http.Handler) c
 		r.Get("/active", h.ListActiveAlerts)
 		r.Get("/settings", h.GetAlertSettings)
 		r.Put("/settings", h.PutAlertSettings)
+		r.Post("/check", h.CheckAlertsNow)
 	})
 
 	return r
@@ -359,4 +363,15 @@ func (h *MonitorHandler) PutAlertSettings(w http.ResponseWriter, r *http.Request
 		return
 	}
 	respondJSON(w, http.StatusOK, map[string]interface{}{"settings": h.alertEngine.GetSettings(), "kinds": alerts.Kinds})
+}
+
+// CheckAlertsNow runs the disk and pool checks now instead of at the next
+// 10 minutes, and answers the open alerts.
+func (h *MonitorHandler) CheckAlertsNow(w http.ResponseWriter, r *http.Request) {
+	if h.checkNow == nil {
+		respondError(w, http.StatusServiceUnavailable, "The alert checks are not running")
+		return
+	}
+	h.checkNow(r.Context())
+	h.ListActiveAlerts(w, r)
 }
