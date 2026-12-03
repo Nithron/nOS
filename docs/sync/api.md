@@ -197,13 +197,13 @@ statistics.
 ## Device settings, conflicts, activity
 
 ```http
-GET /api/v1/sync/config                    → SyncConfig of the calling device
-PUT /api/v1/sync/config  SyncConfig        → SyncConfig
+GET /api/v1/sync/config                    → {"device_id": "…", …}
 ```
 
-`SyncConfig`: `device_id` (the calling device: how a client learns its own
-id, which the pairing link doesn't carry), `sync_shares`, `selective_paths`,
-`bandwidth_limit_kbps`, `pause_sync`, `sync_on_mobile_data`.
+How a client learns its own device id, which the pairing link doesn't
+carry. Settings such as pausing or a bandwidth limit belong to each device
+(the desktop app's Settings, the daemon's configuration file); nOS doesn't
+hold them.
 
 ```http
 POST /api/v1/sync/conflicts  ConflictReport                   → 201 Conflict

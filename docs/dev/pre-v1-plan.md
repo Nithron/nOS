@@ -47,6 +47,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-15 | 2026-11-30 | **Telemetry (F-17): anonymous usage on by default, with an opt-out; error reports only when the user sends one.** Usage: which features are used and how often, and error counts by type, nothing that names or locates anyone. The first-time admin setup (the page reached with the one-time setup code) has a step that says what is sent and offers to turn it off; a switch in Settings turns it off later; nothing is sent before setup is finished. Error reports: when something fails, and from "Report a problem" in the web UI and the Android and iOS apps, the user can send a report with logs and system details, which may identify them; it is shown in full before it goes, with secrets redacted. Both go to `https://telemetry.nos.nithron.com`, a collector service on Nithron's server reached by that name (a server move is a DNS change), in separate stores; it never stores the sender's IP with usage data, and reports are kept 90 days (180 for a critical issue, which Thiago marks by hand in the panel; nAI later) and can be deleted on request. An admin panel, its own service on Nithron's server, handles it all: usage, reports, and the package repository. The field list and the privacy text get Thiago's sign-off before release. | Thiago | To see which features are used and which errors happen, and to let users report problems; a domain rather than the server's IP so the server can move. Claude's note, given with it: on by default is easier to defend under the GDPR when nothing in the usage data identifies anyone, so its fields stay minimal; reports are sent only by choice. A legal check of the privacy text before release is worth it. |
 | D-16 | 2026-11-30 | **nOS runs systemd-networkd** for its network settings (131), set up by the installer, with systemd-resolved for DNS. A change of address is confirmed from the new address or reverted after 90 seconds. | Claude | ifupdown, what the installer sets up today, has no way to apply a change to one interface and check it; systemd-networkd is part of systemd, reconfigures one interface at a time, and is what the agent's settings and the first-boot guide already target. Thiago can overrule it on the status page. |
 | D-17 | 2026-12-03 | **Sync conflicts are found by the clients, recorded on nOS, and settled on nOS (82).** A client that finds a file changed on both sides keeps both (nOS's version keeps the name, the device's goes beside it as a conflict copy) and reports it. The user's devices and the web interface list the reports; a choice changes the two files on nOS (keep one, or both), and every device follows through its change list. Deleting the copy anywhere settles it too. | Claude, on Thiago's "use your best judgment" | Only a client sees both versions at the moment they differ; nOS sees each file's current state, so it is the one place where a choice can be carried out once for every device. Keeping both first means no version is lost while nobody has chosen. Settling by deleting the copy matches what people already do in a folder. |
+| D-18 | 2026-12-03 | **Sync settings belong to each device; nOS doesn't hold them (94).** Pausing, the bandwidth limit and syncing on a metered connection are set on the device: the desktop app's Settings, the daemon's configuration file, the phone app's own settings. Which shares sync is each share's setting. The web interface's NithronSync page says so and shows the shares that sync; it no longer offers per-device switches that no device read. Settings pushed from nOS to devices aren't part of v1. | Claude, on Thiago's "use your best judgment" | No client ever read the page's settings, and two places to set the same thing (on the device and on nOS) would need rules for which wins. A device is where its connection, battery and bandwidth are. Each share's sync switch already exists and works. |
 
 ---
 
@@ -2398,6 +2399,30 @@ described above.
 ### Web interface
 94. **NithronSync settings page** saves under device id "" (no device reads it);
     after a failed load, Save writes empty settings. Reported, high.
+    **Fixed** (branch `revision/issue-94-sync-settings`), as D-18.
+    - **Before:** confirmed, and wider: the page's pause switch,
+      bandwidth limit and share choices went to `PUT /sync/config` from a
+      signed-in session, which has no device, so they were saved under
+      device id "". No client reads those settings at all: the phone asks
+      `GET /sync/config` only for its device id, and every client applies
+      its own settings (the desktop app's Settings, the daemon's file).
+      After a failed load the form held empty values and Save wrote them.
+      Its Downloads tab had "Coming soon" buttons, and its three
+      documentation links went to `#`.
+    - **Fix:** the page shows what is real: the shares that sync (each
+      share's own setting, changed in the share), that pausing, the
+      bandwidth limit and metered connections are set on each device, the
+      security facts, and how to get the apps (the client guide on
+      GitHub until the documentation site is published; WebDAV). The
+      share list has loading, empty and error states. `PUT /sync/config`,
+      which only this page used, is gone from nosd, the web API client
+      and the docs; `GET` stays for a device's id.
+    - **After:** nosd's tests pass (the route table without the PUT), the
+      OpenAPI document is regenerated, the UI calls only served paths;
+      the web app type-checks, lints, passes `check:ui` and its tests.
+      Captures with sample data (three shares; none; nOS answering 500)
+      in light and dark at 1280 and light at 480: no overflow. UI review
+      by the nithron-site session (D-6).
 95. **Snapshot and schedule dialogs** offer hard-coded subvolumes
     (`@`, `@home`, `@var`, `@log`). From the server. Reported, high.
 96. **Six app mutations fail silently** (no `onError`, no global handler).
