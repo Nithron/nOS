@@ -5,4 +5,5 @@ sudo
 ca-certificates
 curl
 openssh-server
-
+# DNS for systemd-networkd, which nOS runs the network with (D-16)
+systemd-resolved

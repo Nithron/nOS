@@ -25,6 +25,8 @@ type AgentRequest struct {
 type SystemConfigHandler struct {
 	logger      zerolog.Logger
 	agentClient AgentClient
+	// netConfirm is the interface change waiting to be confirmed.
+	netConfirm networkConfirmer
 }
 
 func NewSystemConfigHandler(logger zerolog.Logger, agentClient AgentClient) *SystemConfigHandler {
@@ -294,13 +296,6 @@ type NetworkInterface struct {
 	DHCP        bool     `json:"dhcp"`
 }
 
-type NetworkConfig struct {
-	DHCP        bool     `json:"dhcp"`
-	IPv4Address string   `json:"ipv4_address,omitempty"`
-	IPv4Gateway string   `json:"ipv4_gateway,omitempty"`
-	DNS         []string `json:"dns,omitempty"`
-}
-
 func (h *SystemConfigHandler) ListInterfaces(w http.ResponseWriter, r *http.Request) {
 	interfaces := []NetworkInterface{}
 
@@ -357,6 +352,7 @@ func (h *SystemConfigHandler) ListInterfaces(w http.ResponseWriter, r *http.Requ
 
 		// Try to determine if DHCP is in use (simplified)
 		ni.DHCP = h.isDHCP(iface.Name)
+		fillRoutes(&ni, iface)
 
 		interfaces = append(interfaces, ni)
 	}
@@ -386,6 +382,7 @@ func (h *SystemConfigHandler) GetInterface(w http.ResponseWriter, r *http.Reques
 	if iface.Flags&net.FlagUp != 0 {
 		ni.State = "up"
 	}
+	fillRoutes(&ni, *iface)
 
 	// Get addresses
 	addrs, _ := iface.Addrs()
@@ -403,59 +400,6 @@ func (h *SystemConfigHandler) GetInterface(w http.ResponseWriter, r *http.Reques
 	}
 
 	respondJSON(w, http.StatusOK, ni)
-}
-
-func (h *SystemConfigHandler) ConfigureInterface(w http.ResponseWriter, r *http.Request) {
-	ifaceName := chi.URLParam(r, "iface")
-
-	var config NetworkConfig
-	if err := json.NewDecoder(r.Body).Decode(&config); err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid request body")
-		return
-	}
-
-	// Validate interface exists
-	if _, err := net.InterfaceByName(ifaceName); err != nil {
-		respondError(w, http.StatusNotFound, "Interface not found")
-		return
-	}
-
-	// Validate IP address if static
-	if !config.DHCP {
-		if _, _, err := net.ParseCIDR(config.IPv4Address); err != nil {
-			respondError(w, http.StatusBadRequest, "Invalid IP address format")
-			return
-		}
-
-		if config.IPv4Gateway != "" {
-			if net.ParseIP(config.IPv4Gateway) == nil {
-				respondError(w, http.StatusBadRequest, "Invalid gateway address")
-				return
-			}
-		}
-	}
-
-	// Use agent to configure interface; bypass in tests
-	if os.Getenv("NOS_TEST_BYPASS_AGENT") != "1" {
-		req := AgentRequest{
-			Action: "network.interface.configure",
-			Params: map[string]interface{}{
-				"interface":    ifaceName,
-				"dhcp":         config.DHCP,
-				"ipv4_address": config.IPv4Address,
-				"ipv4_gateway": config.IPv4Gateway,
-				"dns":          config.DNS,
-			},
-		}
-		var resp interface{}
-		if err := h.agentClient.PostJSON(context.Background(), "/execute", req, &resp); err != nil {
-			h.logger.Error().Err(err).Msg("Failed to configure interface")
-			respondError(w, http.StatusInternalServerError, "Failed to configure interface")
-			return
-		}
-	}
-
-	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // Telemetry consent

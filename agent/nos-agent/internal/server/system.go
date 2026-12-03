@@ -42,6 +42,10 @@ func handleExecute(w http.ResponseWriter, r *http.Request) {
 		handleSetNTP(w, req.Params)
 	case "system.network.configure", "network.interface.configure":
 		handleConfigureNetwork(w, req.Params)
+	case "network.interface.confirm":
+		handleNetworkPending(w, req.Params, true)
+	case "network.interface.revert":
+		handleNetworkPending(w, req.Params, false)
 	default:
 		writeErr(w, http.StatusBadRequest, fmt.Sprintf("unknown action: %s", req.Action))
 	}
@@ -276,10 +280,22 @@ func handleConfigureNetwork(w http.ResponseWriter, params map[string]interface{}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	switch {
+	case networkdActive(ctx):
+		// nOS's own stack (D-16): the change waits to be confirmed.
+		p, err := configureNetworkd(ctx, n)
+		switch {
+		case errors.Is(err, errNetworkBusy):
+			writeErr(w, http.StatusConflict, err.Error())
+		case err != nil:
+			answerSettings(w, err)
+		default:
+			writeJSON(w, http.StatusOK, map[string]string{
+				"status": "pending", "result": "success",
+				"revert_at": p.RevertAt.Format(time.RFC3339),
+			})
+		}
 	case hasCommand("nmcli"):
 		answerSettings(w, configureNetworkManager(ctx, n))
-	case hasCommand("systemctl"):
-		answerSettings(w, configureNetworkd(ctx, n))
 	default:
 		answerSettings(w, configureIP(ctx, n))
 	}
@@ -303,30 +319,6 @@ func configureNetworkManager(ctx context.Context, n networkSettings) error {
 		return &errStep{step: "configure " + n.iface, err: errors.New("a static configuration needs an address")}
 	}
 	return runSteps(ctx, mod, []string{"nmcli", "con", "up", conn})
-}
-
-// configureNetworkd writes the interface's systemd-networkd file and
-// restarts systemd-networkd.
-func configureNetworkd(ctx context.Context, n networkSettings) error {
-	var b strings.Builder
-	fmt.Fprintf(&b, "[Match]\nName=%s\n\n[Network]\n", n.iface)
-	if n.dhcp {
-		b.WriteString("DHCP=yes\n")
-	} else {
-		for _, a := range n.addrs {
-			fmt.Fprintf(&b, "Address=%s\n", a)
-		}
-		if n.gateway != "" {
-			fmt.Fprintf(&b, "Gateway=%s\n", n.gateway)
-		}
-		for _, d := range n.dns {
-			fmt.Fprintf(&b, "DNS=%s\n", d)
-		}
-	}
-	if err := writeSetting(filepath.Join(networkdDir, fmt.Sprintf("10-%s.network", n.iface)), b.String()); err != nil {
-		return err
-	}
-	return runSteps(ctx, []string{"systemctl", "restart", "systemd-networkd"})
 }
 
 // configureIP sets the interface up with dhclient or ip, without a network

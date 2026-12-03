@@ -32,6 +32,7 @@ var userMayCall = map[string]string{
 	"POST /api/v1/setup/otp/verify":      "first-boot setup: needs the setup code, not a session",
 	"POST /api/v1/setup/first-admin":     "first-boot setup: needs the setup token",
 	"POST /api/v1/setup/complete":        "first-boot setup: needs the setup token or an admin",
+	"POST /api/v1/network-confirm":       "keeps an admin's address change: needs the one-time token the admin's page made",
 
 	"POST /api/v1/monitor/timeseries": "a read: queries metrics (POST for the query body)",
 

@@ -47,6 +47,8 @@ func Start() error {
 
 	// init prometheus registry
 	initMetrics()
+	// A network change left waiting is reverted on time.
+	resumePendingNetwork()
 
 	srv := &http.Server{
 		Handler:           requirePeer(acc, buildMux()),

@@ -48,6 +48,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-16 | 2026-11-30 | **nOS runs systemd-networkd** for its network settings (131), set up by the installer, with systemd-resolved for DNS. A change of address is confirmed from the new address or reverted after 90 seconds. | Claude | ifupdown, what the installer sets up today, has no way to apply a change to one interface and check it; systemd-networkd is part of systemd, reconfigures one interface at a time, and is what the agent's settings and the first-boot guide already target. Thiago can overrule it on the status page. |
 | D-17 | 2026-12-03 | **Sync conflicts are found by the clients, recorded on nOS, and settled on nOS (82).** A client that finds a file changed on both sides keeps both (nOS's version keeps the name, the device's goes beside it as a conflict copy) and reports it. The user's devices and the web interface list the reports; a choice changes the two files on nOS (keep one, or both), and every device follows through its change list. Deleting the copy anywhere settles it too. | Claude, on Thiago's "use your best judgment" | Only a client sees both versions at the moment they differ; nOS sees each file's current state, so it is the one place where a choice can be carried out once for every device. Keeping both first means no version is lost while nobody has chosen. Settling by deleting the copy matches what people already do in a folder. |
 | D-18 | 2026-12-03 | **Sync settings belong to each device; nOS doesn't hold them (94).** Pausing, the bandwidth limit and syncing on a metered connection are set on the device: the desktop app's Settings, the daemon's configuration file, the phone app's own settings. Which shares sync is each share's setting. The web interface's NithronSync page says so and shows the shares that sync; it no longer offers per-device switches that no device read. Settings pushed from nOS to devices aren't part of v1. | Claude, on Thiago's "use your best judgment" | No client ever read the page's settings, and two places to set the same thing (on the device and on nOS) would need rules for which wins. A device is where its connection, battery and bandwidth are. Each share's sync switch already exists and works. |
+| D-19 | 2026-12-03 | **An address change is confirmed with a one-time token the page makes**, from wherever the browser reaches nOS after the change: the address it was on, or the new one. The page sends the token with the change; nosd keeps its hash in memory and takes it at `POST /api/v1/network-confirm` without a session. The agent holds the 90-second countdown, and the previous file, on disk. | Claude | D-16 said "confirmed from the new address". When the change takes away the address the browser used, the answer to the change never arrives, and the new address has no sign-in cookie (it belongs to the old address), so the page can't get a token from nosd or sign in again in time; with its own token it can. Confirming from the old address is just as good a proof when it still works (only the gateway or DNS changed, or the browser reaches nOS by name). If nosd restarts the token is gone and the change is reverted, the safe side. Thiago can overrule it on the status page. |
 
 ---
 
@@ -2700,20 +2701,48 @@ described above.
      systemd-networkd, which then runs beside ifupdown's DHCP client until
      the next boot, when it stays disabled and the setting is gone. The
      first-boot guide names `/etc/systemd/network/*.network` as the network
-     configuration. Found doing 55. **Open**, planned (D-16):
-     - The installer's late command writes the DHCP `.network` file for the
-       installed interface, enables systemd-networkd and systemd-resolved
-       (added to the ISO), and takes the interface out of
-       `/etc/network/interfaces`.
-     - The agent writes the interface's file, keeps the previous one, and
-       runs `networkctl reload` and `networkctl reconfigure <iface>`.
-     - A change of address is confirmed or reverted, like the firewall:
-       unless nosd confirms from the new address within 90 seconds, the
-       agent puts the previous file back and reconfigures.
-     - nosd and the Settings page follow the confirm step (drawn with the
-       nithron-site session).
-     - The ISO test sets the address it got by DHCP as static, confirms,
-       restarts the machine, and finds the address static.
+     configuration. Found doing 55. **Part 1 fixed** (branch
+     `revision/found-131-networkd`, D-16, D-19); part 2, the Settings page,
+     is next, drawn with the nithron-site session.
+     - The installer's late command moves the interface the installer set up
+       (DHCP, or a static address with its netmask, gateway and DNS) into
+       its `/etc/systemd/network/10-<iface>.network`, keeps only the
+       loopback in `/etc/network/interfaces`, enables systemd-networkd and
+       systemd-resolved (added to the ISO) and points `/etc/resolv.conf` at
+       resolved. No interface from the installer: wired interfaces use DHCP
+       (`90-nos-dhcp.network`).
+     - The agent, when systemd-networkd runs, writes the interface's file
+       and runs `networkctl reload` and `networkctl reconfigure <iface>`
+       (only that interface) instead of restarting systemd-networkd. The
+       previous file and the deadline are saved first
+       (`/var/lib/nos-agent/network-pending.json`); unless confirmed within
+       90 seconds the previous file is back and applied, also after an
+       agent restart. One change waits at a time (409). New actions
+       `network.interface.confirm` and `network.interface.revert`.
+     - nosd answers a change with 202, the deadline, the token and the
+       interface's address (after a DHCP change, the one the DHCP server
+       gave, if within 20 s). `POST /api/v1/network-confirm` keeps it (no
+       session; 403 for another token, 410 when it's too late),
+       `POST /api/v1/network/keep` keeps it for a signed-in admin (the page
+       may have been reloaded and lost the token),
+       `POST /api/v1/network/revert` puts it back now (admin),
+       `GET /api/v1/network/pending` says whether one waits. The interfaces
+       now report their real gateway (the kernel's default route) and DNS
+       servers (systemd-networkd's state for the link); they were empty.
+     - The ISO test finds the interface on DHCP, makes the DHCP address
+       static without confirming and waits for the revert, makes it again
+       and confirms with the token and no session, powers the machine off
+       through QEMU's monitor, boots it and finds the address static.
+     - Before: the agent wrote `10-<iface>.network` and restarted a
+       systemd-networkd that nothing enabled, beside ifupdown's DHCP client,
+       and the setting was gone at the next boot; a wrong address left the
+       machine unreachable. After: agent tests (kept when confirmed,
+       reverted when not, a new file removed on revert, one change at a
+       time, a failed apply restored at once, a change left waiting
+       reverted when the agent starts), nosd tests (the page's token keeps
+       it and isn't handed out, a wrong token, too late, revert now,
+       validation), the late command run on a DHCP, a static and an empty
+       `interfaces` file; the ISO test in CI.
 130. **An unused agent route ran `btrfs check --repair`** on any absolute
      path, given `advanced` and `confirm=REPAIR`. Nothing in nOS called
      `/v1/btrfs/check-repair`, btrfs's own documentation warns against
