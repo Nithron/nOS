@@ -116,36 +116,56 @@ func TestRcloneReceiveChain(t *testing.T) {
 			t.Errorf("accepted %v", files)
 		}
 	}
-	// The pipeline with stubs: rclone cat each stream, btrfs receive it, the
-	// ones on the way deleted once the next is in.
+	// The pipeline with stubs: rclone cat prints the stream's name, btrfs
+	// receive makes a folder of that snapshot's name, a delete removes it.
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
-	for _, name := range []string{"rclone", "btrfs"} {
-		stub := "#!/bin/sh\necho \"" + name + " $*\" >> " + log + "\n[ \"$1\" = receive ] && cat >/dev/null\nexit 0\n"
-		_ = os.WriteFile(filepath.Join(bin, name), []byte(stub), 0o755)
+	stubs := map[string]string{
+		"rclone": "echo \"rclone $*\" >> " + log + "\nf=\"$4\"; echo \"${f##*/}\"\n",
+		"btrfs": "echo \"btrfs $*\" >> " + log + "\nif [ \"$1\" = receive ]; then read f; mkdir \"$2/${f%%.*}\"; fi\n" +
+			"if [ \"$1\" = subvolume ] && [ \"$2\" = delete ]; then rmdir \"$3\"; fi\nexit 0\n",
+	}
+	for name, body := range stubs {
+		_ = os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/bash\n"+body), 0o755)
+	}
+	run := func(req rcloneReceiveRequest) (string, error) {
+		cmd := rcloneReceiveCommand(req)
+		i := slicesIndex(cmd, "-c")
+		c := exec.Command("/bin/bash", append([]string{"-o", "pipefail", "-c"}, cmd[i+1:]...)...)
+		c.Env = []string{"PATH=" + bin + ":/usr/bin:/bin"}
+		out, err := c.CombinedOutput()
+		return string(out), err
 	}
 	into := t.TempDir()
+	snaps := filepath.Join(into, ".snapshots")
+	// The first snapshot of the chain is still here: it stays as it is.
+	_ = os.MkdirAll(filepath.Join(snaps, "20261201-180000-daily", "mine"), 0o755)
 	req := ok
 	req.Into = into
-	cmd := rcloneReceiveCommand(req)
-	i := slicesIndex(cmd, "-c")
-	c := exec.Command("/bin/bash", append([]string{"-o", "pipefail", "-c"}, cmd[i+1:]...)...)
-	c.Env = []string{"PATH=" + bin + ":/usr/bin:/bin"}
-	if out, err := c.CombinedOutput(); err != nil {
+	if out, err := run(req); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	b, _ := os.ReadFile(log)
 	got := string(b)
-	for _, want := range []string{
-		"rclone --config " + rcloneConf + " cat cloud:family/20261201-180000-daily.full.btrfs",
-		"btrfs subvolume delete " + into + "/.snapshots/20261201-180000-daily",
-		"btrfs subvolume delete " + into + "/.snapshots/20261202-180000-daily",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in\n%s", want, got)
-		}
+	if !strings.Contains(got, "rclone --config "+rcloneConf+" cat cloud:family/20261201-180000-daily.full.btrfs") {
+		t.Errorf("no cat of the whole stream:\n%s", got)
 	}
-	if strings.Contains(got, "delete "+into+"/.snapshots/20261203-180000-daily") {
-		t.Fatalf("deleted the target:\n%s", got)
+	entries, _ := os.ReadDir(snaps)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if strings.Join(names, " ") != "20261201-180000-daily 20261203-180000-daily" {
+		t.Fatalf(".snapshots holds %v:\n%s", names, got)
+	}
+	if _, err := os.Stat(filepath.Join(snaps, "20261201-180000-daily", "mine")); err != nil {
+		t.Fatal("the snapshot that was here was touched")
+	}
+	// The target already here: refused, and nothing is left behind.
+	if out, err := run(req); err == nil || !strings.Contains(out, "is already here") {
+		t.Fatalf("received over a snapshot here: %v %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(snaps, ".receiving-"+req.Job)); !os.IsNotExist(err) {
+		t.Fatal("the job's folder was left")
 	}
 }
 

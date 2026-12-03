@@ -93,15 +93,26 @@ func (r rcloneReceiveRequest) validate() string {
 	return ""
 }
 
-// rcloneReceiveCommand receives each stream in order into the share's
-// .snapshots, then deletes the ones received only on the way. $1 config,
-// $2 remote:share/, $3 .snapshots, $4... the files.
+// rcloneReceiveCommand receives each stream in order into a folder of its
+// own in the share's .snapshots, deleting each one received only on the way
+// once the next is in, then moves the target into .snapshots. Snapshots of
+// the chain that are still here are left alone, and the folder goes again
+// whatever happens. $1 config, $2 remote:share/, $3 .snapshots, $4 the
+// job's folder, $5... the files.
 func rcloneReceiveCommand(req rcloneReceiveRequest) []string {
-	script := `set -e; cfg="$1"; src="$2"; into="$3"; shift 3; mkdir -p "$into"; n=$#; i=0
-for f in "$@"; do i=$((i+1)); rclone --config "$cfg" cat "$src$f" | btrfs receive "$into"
-  if [ "$i" -gt 1 ]; then btrfs subvolume delete "$into/$prev" >/dev/null; fi; prev="${f%%.*}"; done`
+	script := `set -e; cfg="$1"; src="$2"; into="$3"; tmp="$4"; shift 4
+last=""; for f in "$@"; do last="${f%%.*}"; done
+mkdir -p "$into"
+if [ -e "$into/$last" ]; then echo "$last is already here" >&2; exit 1; fi
+mkdir "$tmp"
+clean() { for s in "$tmp"/*; do [ -e "$s" ] && btrfs subvolume delete "$s" >/dev/null; done; rmdir "$tmp"; }
+trap clean EXIT
+prev=""; for f in "$@"; do rclone --config "$cfg" cat "$src$f" | btrfs receive "$tmp"
+  if [ -n "$prev" ]; then btrfs subvolume delete "$tmp/$prev" >/dev/null; fi; prev="${f%%.*}"; done
+mv "$tmp/$last" "$into/$last"`
+	snaps := filepath.Join(req.Into, ".snapshots")
 	args := append(unitHead(req.Job, "restore"), script, "nos-restore", rcloneConf, req.Remote+":"+req.Share+"/",
-		filepath.Join(req.Into, ".snapshots"))
+		snaps, filepath.Join(snaps, ".receiving-"+req.Job))
 	return append(args, req.Files...)
 }
 

@@ -158,24 +158,57 @@ code="$(api_status POST /api/v1/backup/replicate "$(jq -nc --arg d "$cid" --arg 
 [ "$code" = 409 ] && jq -e '.error.code == "destination.recovery_unconfirmed"' "$API_BODY_FILE" >/dev/null ||
 	fail "a send before the recovery text was confirmed as saved: $code $(cat "$API_BODY_FILE")"
 api POST "/api/v1/backup/destinations/$cid/recovery-saved" '{}' | jq -e .recovery_confirmed >/dev/null || fail "confirm the recovery text"
-for sid in "$snap2" "$back"; do
-	jc="$(api POST /api/v1/backup/replicate "$(jq -nc --arg d "$cid" --arg s "$sid" '{destination_id:$d, snapshot_id:$s}')" | jq -r .id)" || fail "send to S3"
-	[ "$(wait_job "$jc")" = succeeded ] || fail "the send to S3: $(api GET "/api/v1/backup/jobs/$jc" | jq -c '{error, log: [.log_entries[].message]}')"
-done
+# A snapshot to send whole, then one that goes as an increment from it.
+snapshot_now() { # tag; prints the new snapshot's id
+	local j
+	j="$(api POST /api/v1/backup/snapshots/create "$(jq -nc --arg s "$SRC/data" --arg t "$1" '{subvolumes:[$s], tag:$t}')" | jq -r .id)" || fail "snapshot $1"
+	[ "$(wait_job "$j")" = succeeded ] || fail "snapshot $1"
+	api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq -r '.snapshots | max_by(.created_at) | .id'
+}
+send_to() { # destination, snapshot; prints whether it went as an increment
+	local j
+	j="$(api POST /api/v1/backup/replicate "$(jq -nc --arg d "$1" --arg s "$2" '{destination_id:$d, snapshot_id:$s}')" | jq -r .id)" || fail "send to $1"
+	[ "$(wait_job "$j")" = succeeded ] || fail "the send: $(api GET "/api/v1/backup/jobs/$j" | jq -c '{error, log: [.log_entries[].message]}')"
+	api GET "/api/v1/backup/jobs/$j" | jq -r .incremental
+}
+in_box "echo 'cloud one' > $SRC/data/cloud1.txt" || fail "a file for the cloud"
+c1="$(snapshot_now cloud1)"
+[ "$(send_to "$cid" "$c1")" = false ] || fail "the first send to S3 wasn't whole"
+in_box "echo 'cloud two' > $SRC/data/cloud2.txt" || fail "a second file for the cloud"
+sleep 1
+c2="$(snapshot_now cloud2)"
+[ "$(send_to "$cid" "$c2")" = true ] || fail "the second send to S3 wasn't an increment"
 n="$(api GET "/api/v1/backup/destinations/$cid/snapshots" | jq '.snapshots | length')"
-[ "$n" -ge 1 ] || fail "the S3 destination lists $n snapshots"
+[ "$n" = 2 ] || fail "the S3 destination lists $n snapshots"
 in_box "rclone --config /etc/nos/backup/rclone.conf lsf -R $(jq -r .remote_name <<<"$cloud")-base: | grep -q 'data/'" &&
 	fail "the share's name is readable on S3: the streams aren't encrypted"
-log "ok: sent to S3, encrypted, no secret kept by nosd"
+log "ok: sent to S3 whole, then as an increment, encrypted, no secret kept by nosd"
+# The second comes back through its chain while the first is still here.
 last="$(api GET "/api/v1/backup/destinations/$cid/snapshots" | jq -c '[.snapshots[]] | max_by(.time)')"
-api DELETE "/api/v1/backup/snapshots/$(api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq -r --arg n "$(jq -r .name <<<"$last")" '.snapshots[] | select(.path | endswith("/" + $n)) | .id')" >/dev/null ||
-	fail "delete the snapshot here"
+api DELETE "/api/v1/backup/snapshots/$c2" >/dev/null || fail "delete the second snapshot here"
 code="$(api_status POST /api/v1/backup/restore/fetch "$(jq -nc --arg d "$cid" --argjson p "$last" --arg s "$SRC/data" '{destination_id:$d, share:$p.share, name:$p.name, subvolume:$s}')")"
 [ "$code" = 202 ] || fail "fetch from S3: $code $(cat "$API_BODY_FILE")"
 fc="$(jq -r .id "$API_BODY_FILE")"
 [ "$(wait_job "$fc")" = succeeded ] || fail "the fetch from S3: $(api GET "/api/v1/backup/jobs/$fc" | jq -c '{error, log: [.log_entries[].message]}')"
 back2="$(api GET "/api/v1/backup/jobs/$fc" | jq -r .snapshot_id)"
-api GET "/api/v1/backup/snapshots/$back2/files?path=" | jq -e '.entries[] | select(.name == "note.txt")' >/dev/null || fail "the snapshot from S3 has no note.txt"
+api GET "/api/v1/backup/snapshots/$back2/files?path=" | jq -e '.entries[] | select(.name == "cloud2.txt")' >/dev/null || fail "the snapshot from S3 has no cloud2.txt"
+api GET "/api/v1/backup/snapshots/$c1/files?path=" | jq -e '.entries[] | select(.name == "cloud1.txt")' >/dev/null || fail "the first snapshot here changed"
+in_box "! ls -a $SRC/data/.snapshots | grep -q receiving" || fail "the fetch left its folder behind"
 in_box "docker rm -f e2e-minio >/dev/null" || true
 log "ok: a snapshot came back from S3 through its streams"
+
+# The same over SFTP, to any server, files only.
+log "an rclone destination over SFTP"
+in_box "docker run -d --name e2e-sftp -p 127.0.0.1:2222:22 atmoz/sftp e2e:e2e-sftp-pass:::upload >/dev/null" || fail "start the SFTP server"
+for _ in $(seq 1 30); do in_box "bash -c '</dev/tcp/127.0.0.1/2222'" 2>/dev/null && break; sleep 2; done
+code="$(api_status POST /api/v1/backup/destinations "$(jq -nc '{name:"e2e sftp", type:"rclone", backend:"sftp", remote_path:"upload/nos", enabled:true,
+	params:{host:"127.0.0.1", port:"2222", user:"e2e", pass:"e2e-sftp-pass"}}')")"
+[ "$code" = 201 ] || fail "create the SFTP destination: $code $(cat "$API_BODY_FILE")"
+sid="$(jq -r .id "$API_BODY_FILE")"
+api POST "/api/v1/backup/destinations/$sid/recovery-saved" '{}' >/dev/null || fail "confirm the SFTP recovery text"
+send_to "$sid" "$c1" >/dev/null
+n="$(api GET "/api/v1/backup/destinations/$sid/snapshots" | jq '.snapshots | length')"
+[ "$n" = 1 ] || fail "the SFTP destination lists $n snapshots"
+in_box "docker rm -f e2e-sftp >/dev/null" || true
+log "ok: sent over SFTP"
 log "passed"
