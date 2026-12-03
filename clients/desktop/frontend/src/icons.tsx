@@ -49,17 +49,19 @@ export const WarningIcon = pixelIcon('warning');
 export const FailedIcon = pixelIcon('failed');
 export const RunningIcon = pixelIcon('running');
 export const OffIcon = pixelIcon('off');
+export const NoticeIcon = pixelIcon('notice');
 
 /** The state of a thing, as the set's state icon beside its word. */
-export type MarkState = 'ok' | 'warning' | 'failed' | 'running' | 'off';
+export type MarkState = 'ok' | 'warning' | 'failed' | 'running' | 'off' | 'notice';
 
-const markIcon = { ok: OkIcon, warning: WarningIcon, failed: FailedIcon, running: RunningIcon, off: OffIcon };
+const markIcon = { ok: OkIcon, warning: WarningIcon, failed: FailedIcon, running: RunningIcon, off: OffIcon, notice: NoticeIcon };
 const markTone = {
   ok: 'text-status-ok',
   warning: 'text-status-warning',
   failed: 'text-status-failed',
   running: 'text-ink',
   off: 'text-ink-2',
+  notice: 'text-ink',
 };
 
 export function StatusMark({ state, children, className = '' }: { state: MarkState; children: React.ReactNode; className?: string }) {

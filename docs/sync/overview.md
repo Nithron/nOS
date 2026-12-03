@@ -9,7 +9,8 @@ NithronSync is nOS's built-in file synchronization system, providing OneDrive-li
 - **Delta sync** — only changed parts of a file are sent
 - **Device management** — pair, monitor and revoke devices from the web UI
 - **WebDAV access** — file managers connect with a device token
-- **Not available yet:** file versioning, selective sync, bandwidth limits (planned for 1.0)
+- **Desktop settings** — a Sync switch, a bandwidth limit (uploads and downloads together), and waiting on a metered connection
+- **Not available yet:** file versioning, selective sync (planned for 1.0)
 
 ## Architecture
 
@@ -146,5 +147,5 @@ WebDAV access is available at `/dav/{share_id}/`.
 
 What works today is listed above. What is still to come before nOS 1.0
 (signed phone apps, client-side encryption, selective sync,
-bandwidth limits, signed builds) is tracked in
+signed builds) is tracked in
 [docs/dev/pre-v1-plan.md](../dev/pre-v1-plan.md).

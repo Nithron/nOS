@@ -126,6 +126,9 @@ This guide helps resolve common NithronSync issues.
 1. **Check sync status**
    - Look at client status icon/panel
    - Check for error messages
+   - "Sync is off": turn **Sync** on in Settings
+   - "Waiting for an unmetered connection": the connection is metered; use
+     **Sync now**, or turn on **Sync on metered connections** in Settings
 
 2. **Verify share has sync enabled**
    - Web UI → Shares → Edit share → Sync tab
@@ -176,8 +179,8 @@ This guide helps resolve common NithronSync issues.
 **Solutions:**
 
 1. **Check bandwidth limits**
-   - Client settings → Sync → Bandwidth limit
-   - Remove or increase limit
+   - Desktop app: Settings → Bandwidth limit in KB/s (0 is no limit)
+   - Daemon: `bandwidth_limit_kbps` in the configuration file
 
 2. **Check network speed**
    ```bash

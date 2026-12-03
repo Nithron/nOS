@@ -75,6 +75,7 @@ interface Status {
   downloaded_bytes: number;
   pending_uploads: number;
   pending_downloads: number;
+  waiting_for_unmetered?: boolean;
 }
 
 interface SyncStats {
@@ -333,8 +334,13 @@ function SetupView({ onComplete }: { onComplete: () => void }) {
   );
 }
 
-function syncState(status: Status, problems: Problems): { state: MarkState; words: string } {
+function syncState(config: Config, status: Status, problems: Problems): { state: MarkState; words: string } {
+  // The Sync switch, then the metered wait (pre-v1 #80).
+  if (!config.sync_enabled) return { state: 'off', words: 'Sync is off' };
   if (!status.is_connected) return { state: 'off', words: 'Not connected' };
+  if (status.waiting_for_unmetered && status.state !== 'syncing') {
+    return { state: 'notice', words: 'Waiting for an unmetered connection' };
+  }
   switch (status.state) {
     case 'syncing':
       return { state: 'running', words: 'Syncing' };
@@ -369,7 +375,8 @@ function MainView({
   const isSyncing = status.state === 'syncing';
   const isPaused = status.state === 'paused';
   const [actionError, setActionError] = useState('');
-  const { state, words } = syncState(status, problems);
+  const { state, words } = syncState(config, status, problems);
+  const isOff = !config.sync_enabled;
 
   const run = async (what: () => Promise<void>, failed: string) => {
     setActionError('');
@@ -404,7 +411,7 @@ function MainView({
         <button
           type="button"
           onClick={() => run(() => window.go.app.App.SyncNow(), 'Could not start a sync')}
-          disabled={isSyncing || isPaused}
+          disabled={isOff || isSyncing || isPaused}
           className="btn btn-primary"
         >
           <RefreshIcon />
@@ -418,6 +425,7 @@ function MainView({
               isPaused ? 'Could not resume' : 'Could not pause',
             )
           }
+          disabled={isOff}
           className="btn btn-line"
         >
           {isPaused ? <ResumeIcon /> : <PauseIcon />}
@@ -505,16 +513,38 @@ function Figure({ icon, label, value, detail, divider = false }: { icon: ReactNo
   );
 }
 
-function Switch({ id, checked, onChange, label }: { id: string; checked: boolean; onChange: (on: boolean) => void; label: string }) {
+function Switch({ id, checked, onChange, label, help }: { id: string; checked: boolean; onChange: (on: boolean) => void; label: string; help?: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <label htmlFor={id}>{label}</label>
-      <span className="flex items-center gap-3">
-        <span className="w-7 font-mono text-xs text-ink-2" aria-hidden>
-          {checked ? 'On' : 'Off'}
-        </span>
-        <button id={id} type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="switch" />
-      </span>
+    <div className="py-3">
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor={id}>{label}</label>
+        {/* Off | On: a click on a side chooses it; Space or Enter
+            (a click on the button itself) turns it over. */}
+        <button
+          id={id}
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          aria-describedby={help ? `${id}-help` : undefined}
+          onClick={(e) => {
+            const side = (e.target as HTMLElement).dataset.value;
+            onChange(side ? side === 'on' : !checked);
+          }}
+          className="onoff"
+        >
+          <span data-value="off" aria-hidden>
+            Off
+          </span>
+          <span data-value="on" aria-hidden>
+            On
+          </span>
+        </button>
+      </div>
+      {help && (
+        <p id={`${id}-help`} className="mt-2 text-xs text-ink-2">
+          {help}
+        </p>
+      )}
     </div>
   );
 }
@@ -579,7 +609,13 @@ function SettingsView({
         </h2>
         <div className="divide-y divide-hairline border-y border-hairline">
           <Switch id="sync-enabled" label="Sync" checked={syncEnabled} onChange={setSyncEnabled} />
-          <Switch id="sync-metered" label="Sync on metered connections" checked={syncOnMetered} onChange={setSyncOnMetered} />
+          <Switch
+            id="sync-metered"
+            label="Sync on metered connections"
+            checked={syncOnMetered}
+            onChange={setSyncOnMetered}
+            help="Off: on a connection the system marks as metered, such as a phone's hotspot, syncing waits for another one. Sync now still syncs."
+          />
           <div className="py-3">
             <label htmlFor="bandwidth" className="mb-2 block">
               Bandwidth limit in KB/s
@@ -594,7 +630,7 @@ function SettingsView({
               aria-describedby="bandwidth-help"
             />
             <p id="bandwidth-help" className="mt-2 text-xs text-ink-2">
-              0 means no limit.
+              Uploads and downloads together. 0 means no limit.
             </p>
           </div>
         </div>

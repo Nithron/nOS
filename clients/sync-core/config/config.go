@@ -466,3 +466,18 @@ func (c *Config) GetExcludePatterns() []string {
 	defer c.mu.RUnlock()
 	return append([]string(nil), c.ExcludePatterns...)
 }
+
+// GetSyncOnMetered returns whether syncing on a metered connection is
+// allowed.
+func (c *Config) GetSyncOnMetered() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.SyncOnMetered
+}
+
+// GetSyncEnabled returns whether syncing is turned on.
+func (c *Config) GetSyncEnabled() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.SyncEnabled
+}

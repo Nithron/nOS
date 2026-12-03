@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	gruntime "runtime"
+	"sync"
 
 	"github.com/rs/zerolog"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -26,8 +27,18 @@ type App struct {
 	ctx     context.Context
 	logger  zerolog.Logger
 	cfg     *config.Config
-	engine  *engine.Engine
 	trayMgr *TrayManager
+
+	// engMu guards engine, which the Sync switch and pairing replace.
+	engMu  sync.Mutex
+	engine *engine.Engine
+}
+
+// eng is the current sync engine (nil before pairing).
+func (a *App) eng() *engine.Engine {
+	a.engMu.Lock()
+	defer a.engMu.Unlock()
+	return a.engine
 }
 
 // New creates a new App.
@@ -88,19 +99,32 @@ func (a *App) BeforeClose(ctx context.Context) (prevent bool) {
 
 // Shutdown is called when the app is shutting down.
 func (a *App) Shutdown(ctx context.Context) {
+	a.engMu.Lock()
 	if a.engine != nil {
 		if err := a.engine.Stop(); err != nil {
 			a.logger.Error().Err(err).Msg("Stopping the sync engine")
 		}
 	}
+	a.engMu.Unlock()
 	if a.trayMgr != nil {
 		a.trayMgr.Stop()
 	}
 	a.logger.Info().Msg("Application shutdown")
 }
 
-// initEngine initializes the sync engine.
+// initEngine makes a new sync engine in place of the current one, which is
+// stopped first (pairing again, the Sync switch: pre-v1 #80, two engines
+// shared the database after a new pairing, and the switch did nothing).
+// The new one starts when Sync is on; off, it only answers the lists.
 func (a *App) initEngine() error {
+	a.engMu.Lock()
+	defer a.engMu.Unlock()
+	if a.engine != nil {
+		if err := a.engine.Stop(); err != nil {
+			a.logger.Error().Err(err).Msg("Stopping the sync engine")
+		}
+		a.engine = nil
+	}
 	eng, err := engine.New(a.cfg, a.logger)
 	if err != nil {
 		return err
@@ -124,7 +148,7 @@ func (a *App) initEngine() error {
 	)
 
 	// Start engine
-	if a.cfg.SyncEnabled {
+	if a.cfg.GetSyncEnabled() {
 		go func() {
 			// Tries again while the server is out of reach (pre-v1 #74).
 			if err := eng.StartRetrying(); err != nil {
@@ -196,6 +220,7 @@ func (a *App) Setup(req SetupRequest) error {
 
 // UpdateSettings updates sync settings.
 func (a *App) UpdateSettings(settings SettingsUpdate) error {
+	wasOn := a.cfg.GetSyncEnabled()
 	err := a.cfg.Update(func(cfg *config.Config) {
 		if settings.SyncEnabled != nil {
 			cfg.SyncEnabled = *settings.SyncEnabled
@@ -216,9 +241,13 @@ func (a *App) UpdateSettings(settings SettingsUpdate) error {
 	if err != nil {
 		return err
 	}
-	// The limit and the poll interval take effect now (pre-v1 #80).
-	if a.engine != nil {
-		a.engine.ApplySettings()
+	// The Sync switch starts or stops syncing; the limit and the poll
+	// interval take effect now (pre-v1 #80).
+	if a.cfg.GetSyncEnabled() != wasOn && a.cfg.IsConfigured() {
+		return a.initEngine()
+	}
+	if eng := a.eng(); eng != nil {
+		eng.ApplySettings()
 	}
 	return nil
 }
@@ -239,12 +268,17 @@ func (a *App) GetStatus() *StatusResponse {
 		IsConnected: false,
 	}
 
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return status
 	}
 
-	progress := a.engine.GetProgress()
+	progress := eng.GetProgress()
 	status.State = progress.State.String()
+	if !a.cfg.GetSyncEnabled() {
+		status.State = "off" // the Sync switch (pre-v1 #80)
+	}
+	status.WaitingForUnmetered = progress.WaitingForUnmetered
 	status.IsConnected = progress.State != engine.StateStopped && progress.State != engine.StateError
 	status.CurrentFile = progress.CurrentFile
 	status.UploadedBytes = progress.UploadedBytes
@@ -264,46 +298,51 @@ type StatusResponse struct {
 	DownloadedBytes  int64  `json:"downloaded_bytes"`
 	PendingUploads   int64  `json:"pending_uploads"`
 	PendingDownloads int64  `json:"pending_downloads"`
+	// WaitingForUnmetered: syncing waits for a connection that isn't
+	// metered (Sync on metered connections is off; pre-v1 #80).
+	WaitingForUnmetered bool `json:"waiting_for_unmetered"`
 }
 
 // GetStats returns sync statistics.
 func (a *App) GetStats() map[string]*db.SyncStats {
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return nil
 	}
-	return a.engine.GetStats()
+	return eng.GetStats()
 }
 
 // GetRecentActivity returns recent sync activity.
 func (a *App) GetRecentActivity(limit int) ([]ActivityResponse, error) {
-	if a.engine == nil {
+	eng := a.eng()
+	if eng == nil {
 		return []ActivityResponse{}, nil
 	}
 	if limit <= 0 {
 		limit = 50
 	}
-	acts, err := a.engine.GetRecentActivity(limit)
+	acts, err := eng.GetRecentActivity(limit)
 	return activityResponses(acts), err
 }
 
 // PauseSync pauses synchronization.
 func (a *App) PauseSync() {
-	if a.engine != nil {
-		a.engine.Pause()
+	if eng := a.eng(); eng != nil {
+		eng.Pause()
 	}
 }
 
 // ResumeSync resumes synchronization.
 func (a *App) ResumeSync() {
-	if a.engine != nil {
-		a.engine.Resume()
+	if eng := a.eng(); eng != nil {
+		eng.Resume()
 	}
 }
 
 // SyncNow triggers an immediate sync.
 func (a *App) SyncNow() {
-	if a.engine != nil {
-		a.engine.SyncNow()
+	if eng := a.eng(); eng != nil {
+		eng.SyncNow()
 	}
 }
 
@@ -394,25 +433,36 @@ func (a *App) HideWindow() {
 
 // Event handlers
 
+// emit sends an event to the window. Without the window's context (before
+// Startup, in tests) there is nothing to send to, and Wails would stop the
+// process.
+func (a *App) emit(name string, data ...interface{}) {
+	if a.ctx == nil {
+		return
+	}
+	wailsruntime.EventsEmit(a.ctx, name, data...)
+}
+
 func (a *App) onStateChange(state engine.State) {
 	a.logger.Debug().Str("state", state.String()).Msg("State changed")
-	wailsruntime.EventsEmit(a.ctx, "sync:state", state.String())
+	a.emit("sync:state", state.String())
 }
 
 func (a *App) onProgress(progress engine.Progress) {
-	wailsruntime.EventsEmit(a.ctx, "sync:progress", map[string]interface{}{
-		"state":             progress.State.String(),
-		"current_file":      progress.CurrentFile,
-		"uploaded_bytes":    progress.UploadedBytes,
-		"downloaded_bytes":  progress.DownloadedBytes,
-		"pending_uploads":   progress.PendingUploads,
-		"pending_downloads": progress.PendingDownloads,
+	a.emit("sync:progress", map[string]interface{}{
+		"state":                 progress.State.String(),
+		"current_file":          progress.CurrentFile,
+		"uploaded_bytes":        progress.UploadedBytes,
+		"downloaded_bytes":      progress.DownloadedBytes,
+		"pending_uploads":       progress.PendingUploads,
+		"pending_downloads":     progress.PendingDownloads,
+		"waiting_for_unmetered": progress.WaitingForUnmetered,
 	})
 }
 
 func (a *App) onError(err error) {
 	a.logger.Error().Err(err).Msg("Sync error")
-	wailsruntime.EventsEmit(a.ctx, "sync:error", err.Error())
+	a.emit("sync:error", err.Error())
 }
 
 func (a *App) onConflict(conflict engine.Conflict) {
@@ -420,7 +470,7 @@ func (a *App) onConflict(conflict engine.Conflict) {
 		Str("share", conflict.ShareID).
 		Str("path", conflict.Path).
 		Msg("Conflict detected")
-	wailsruntime.EventsEmit(a.ctx, "sync:conflict", map[string]interface{}{
+	a.emit("sync:conflict", map[string]interface{}{
 		"share_id": conflict.ShareID,
 		"path":     conflict.Path,
 	})
