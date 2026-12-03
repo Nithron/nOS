@@ -352,6 +352,7 @@ func (h *SystemConfigHandler) ListInterfaces(w http.ResponseWriter, r *http.Requ
 
 		// Try to determine if DHCP is in use (simplified)
 		ni.DHCP = h.isDHCP(iface.Name)
+		fillRoutes(&ni, iface)
 
 		interfaces = append(interfaces, ni)
 	}
@@ -381,6 +382,7 @@ func (h *SystemConfigHandler) GetInterface(w http.ResponseWriter, r *http.Reques
 	if iface.Flags&net.FlagUp != 0 {
 		ni.State = "up"
 	}
+	fillRoutes(&ni, *iface)
 
 	// Get addresses
 	addrs, _ := iface.Addrs()

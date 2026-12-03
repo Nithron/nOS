@@ -2649,8 +2649,12 @@ described above.
        interface's address (after a DHCP change, the one the DHCP server
        gave, if within 20 s). `POST /api/v1/network-confirm` keeps it (no
        session; 403 for another token, 410 when it's too late),
+       `POST /api/v1/network/keep` keeps it for a signed-in admin (the page
+       may have been reloaded and lost the token),
        `POST /api/v1/network/revert` puts it back now (admin),
-       `GET /api/v1/network/pending` says whether one waits.
+       `GET /api/v1/network/pending` says whether one waits. The interfaces
+       now report their real gateway (the kernel's default route) and DNS
+       servers (systemd-networkd's state for the link); they were empty.
      - The ISO test finds the interface on DHCP, makes the DHCP address
        static without confirming and waits for the revert, makes it again
        and confirms with the token and no session, powers the machine off

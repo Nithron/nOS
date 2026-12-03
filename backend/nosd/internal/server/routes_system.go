@@ -94,6 +94,7 @@ func (d *routeDeps) registerSystem(r chi.Router) {
 		nr.Get("/interfaces/{iface}", systemConfigHandler.GetInterface)
 		nr.With(d.adminRequired).Post("/interfaces/{iface}", systemConfigHandler.ConfigureInterface)
 		nr.Get("/pending", systemConfigHandler.PendingNetwork)
+		nr.With(d.adminRequired).Post("/keep", systemConfigHandler.KeepNetwork)
 		nr.With(d.adminRequired).Post("/revert", systemConfigHandler.RevertNetwork)
 	})
 	// Keeping an address change: no session, the page's one-time token is

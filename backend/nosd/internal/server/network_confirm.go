@@ -212,6 +212,30 @@ func (h *SystemConfigHandler) ConfirmNetwork(w http.ResponseWriter, r *http.Requ
 		httpx.WriteTypedError(w, http.StatusGone, "network.confirm.expired", "Too late: the previous settings are back.", 0)
 		return
 	}
+	h.keepPendingLocked(w, r, p)
+}
+
+// KeepNetwork keeps the waiting change for a signed-in admin: reaching nOS
+// with a session is as good a proof as the token (the page may have been
+// reloaded and lost it).
+func (h *SystemConfigHandler) KeepNetwork(w http.ResponseWriter, r *http.Request) {
+	h.netConfirm.mu.Lock()
+	defer h.netConfirm.mu.Unlock()
+	p := h.netConfirm.pending
+	if p == nil {
+		httpx.WriteTypedError(w, http.StatusNotFound, "network.confirm.none", "No network change is waiting.", 0)
+		return
+	}
+	if time.Now().After(p.revertAt) {
+		h.netConfirm.pending = nil
+		httpx.WriteTypedError(w, http.StatusGone, "network.confirm.expired", "Too late: the previous settings are back.", 0)
+		return
+	}
+	h.keepPendingLocked(w, r, p)
+}
+
+// keepPendingLocked tells the agent to keep p (netConfirm.mu held).
+func (h *SystemConfigHandler) keepPendingLocked(w http.ResponseWriter, r *http.Request, p *networkPending) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	req := AgentRequest{Action: "network.interface.confirm", Params: map[string]interface{}{"interface": p.iface}}

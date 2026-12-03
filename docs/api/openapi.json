@@ -2017,6 +2017,19 @@
         ]
       }
     },
+    "/api/v1/network/keep": {
+      "post": {
+        "operationId": "postNetworkKeep",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "network"
+        ]
+      }
+    },
     "/api/v1/network/pending": {
       "get": {
         "operationId": "getNetworkPending",

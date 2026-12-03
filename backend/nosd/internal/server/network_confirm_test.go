@@ -45,6 +45,7 @@ func netRouter(h *SystemConfigHandler) http.Handler {
 	r := chi.NewRouter()
 	r.Post("/interfaces/{iface}", h.ConfigureInterface)
 	r.Post("/confirm", h.ConfirmNetwork)
+	r.Post("/keep", h.KeepNetwork)
 	r.Post("/revert", h.RevertNetwork)
 	r.Get("/pending", h.PendingNetwork)
 	return r
@@ -163,5 +164,21 @@ func TestNetworkChangeValidates(t *testing.T) {
 	}
 	if code, _ := netDo(t, r, "POST", "/interfaces/nosuchif0", `{"dhcp":true}`); code != http.StatusNotFound {
 		t.Errorf("missing interface: %d", code)
+	}
+}
+
+// A signed-in admin keeps it without the token (the page was reloaded).
+func TestNetworkKeepWithASession(t *testing.T) {
+	f := &fakeNetAgent{revertAt: time.Now().Add(time.Minute)}
+	_, r := newNetHandler(f)
+	if code, _ := netDo(t, r, "POST", "/keep", ""); code != http.StatusNotFound {
+		t.Fatalf("nothing waiting: %d", code)
+	}
+	netDo(t, r, "POST", "/interfaces/lo", `{"dhcp":false,"ipv4_address":"127.0.0.1/8"}`)
+	if code, ans := netDo(t, r, "POST", "/keep", ""); code != 200 || ans["status"] != "kept" {
+		t.Fatalf("keep: %d %v", code, ans)
+	}
+	if _, ans := netDo(t, r, "GET", "/pending", ""); ans["pending"] != false {
+		t.Fatalf("still pending: %v", ans)
 	}
 }
