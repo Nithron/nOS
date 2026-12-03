@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 )
@@ -53,10 +55,43 @@ func (e *Engine) Problems() (Problems, error) {
 		return p, fmt.Errorf("reading the conflicts: %w", err)
 	}
 	for _, c := range conflicts {
+		if e.copyGone(c.ShareID, c.CopyPath) {
+			// Settled: someone deleted the copy here, or resolved the
+			// conflict on nOS or another device and the delete came down
+			// (pre-v1 #82). Nothing is left to choose.
+			if err := e.database.ResolveConflict(c.ID, "copy_removed"); err == nil {
+				continue
+			} else {
+				e.logger.Error().Err(err).Int64("conflict", c.ID).Msg("close a settled conflict")
+			}
+		}
 		p.Conflicts = append(p.Conflicts, OpenConflict{ID: c.ID, ShareID: c.ShareID, ShareName: e.getShareName(c.ShareID),
 			Path: c.Path, Kind: c.Kind, CopyPath: c.CopyPath, When: c.CreatedAt})
 	}
 	return p, nil
+}
+
+// copyGone reports whether a conflict's copy is known to be gone from this
+// computer: the share's folder is there and the copy isn't. (Not when it
+// has none, the share isn't synced here, or its folder is missing, as on a
+// drive that isn't mounted.)
+func (e *Engine) copyGone(shareID, copyPath string) bool {
+	if copyPath == "" {
+		return false
+	}
+	name, ok := e.shareName(shareID)
+	if !ok {
+		return false
+	}
+	if fi, err := os.Stat(filepath.Join(e.cfg.SyncFolder, name)); err != nil || !fi.IsDir() {
+		return false
+	}
+	local, err := e.LocalPath(shareID, copyPath)
+	if err != nil {
+		return false
+	}
+	_, err = os.Lstat(local)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 // RetryFailed makes a failed file due again (the caller starts a sync).

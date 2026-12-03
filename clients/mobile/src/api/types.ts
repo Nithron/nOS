@@ -99,11 +99,13 @@ export interface SyncConflict {
   share_id: string;
   device_id: string;
   path: string;
+  /** The device's version, beside the file (nOS's version keeps path). */
+  copy_path: string;
   local_version: FileVersion;
   remote_version: FileVersion;
   detected_at: string;
   resolved: boolean;
-  resolution?: ConflictResolution | 'merge';
+  resolution?: ConflictResolution;
   resolved_at?: string;
   resolved_by?: string;
 }

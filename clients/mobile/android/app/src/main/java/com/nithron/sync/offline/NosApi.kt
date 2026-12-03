@@ -108,6 +108,13 @@ class NosApi(private val http: OkHttpClient, private val credentials: Credential
         src.source().use { sink.writeAll(it) }
     }
 
+    override fun reportConflict(shareId: String, path: String, copy: String) {
+        val body = JSONObject().put("share_id", shareId).put("path", path).put("copy_path", copy).toString()
+        send { url, tok ->
+            Request.Builder().url("$url/api/v1/sync/conflicts").auth(tok).post(body.toRequestBody(json)).build()
+        }.use { r -> expect(r, "report the conflict on $path").close() }
+    }
+
     /** PUTs a body of size bytes; makes the missing folders first if nOS says so (409). */
     fun put(shareId: String, path: String, size: Long, write: (BufferedSink) -> Unit) {
         fun body() = object : RequestBody() {

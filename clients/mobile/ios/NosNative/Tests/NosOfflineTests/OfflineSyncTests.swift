@@ -7,6 +7,7 @@ import XCTest
 final class FakeNos: OfflineApi {
     var files: [String: String] = [:]
     var uploads: [String] = []
+    var reports: [[String]] = []
     var down = false
 
     func hashes(_ shareId: String, _ paths: [String]) throws -> [String: String] {
@@ -32,6 +33,10 @@ final class FakeNos: OfflineApi {
     func upload(_ shareId: String, _ path: String, from src: URL) throws {
         files[path] = try String(contentsOf: src, encoding: .utf8)
         uploads.append(path)
+    }
+
+    func reportConflict(_ shareId: String, _ path: String, copy: String) throws {
+        reports.append([shareId, path, copy])
     }
 }
 
@@ -86,6 +91,7 @@ final class OfflineSyncTests: XCTestCase {
         let copy = try XCTUnwrap(nos.uploads.first)
         XCTAssertTrue(copy.hasPrefix("notes/a (Conflict ") && copy.hasSuffix(").md"), copy)
         XCTAssertEqual(nos.files[copy], "phone")
+        XCTAssertEqual(nos.reports, [["s", "notes/a.md", copy]]) // nOS lists it (pre-v1 #82)
         XCTAssertEqual(pin("notes/a.md")?.state, .conflict)
         _ = try sync.run() // nothing new: still marked
         XCTAssertEqual(pin("notes/a.md")?.state, .conflict)

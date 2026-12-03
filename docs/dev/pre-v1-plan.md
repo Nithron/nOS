@@ -46,6 +46,7 @@ Status values: **open**, **in progress**, **fixed** (with PR), **closed**
 | D-14 | 2026-11-30 | **NFS access by user ID:** NFS clients send a user ID, and shares decide by the owner and reader IDs of nOS's Unix accounts. nOS now shows each user's ID (Users, "User ID (NFS)"; the API's `unix_uid`), and the guide says to give the client's user the same ID. Root on a client stays squashed. No squash-everyone-to-one-user option for now. | Claude, on Thiago's "use your best judgment" | With no ID shown, a client reached a share only when its user happened to have the same ID (often 1000 at home). Showing the ID is the smallest fix that makes NFS usable as documented; a squash option can come when someone needs it. |
 | D-15 | 2026-11-30 | **Telemetry (F-17): anonymous usage on by default, with an opt-out; error reports only when the user sends one.** Usage: which features are used and how often, and error counts by type, nothing that names or locates anyone. The first-time admin setup (the page reached with the one-time setup code) has a step that says what is sent and offers to turn it off; a switch in Settings turns it off later; nothing is sent before setup is finished. Error reports: when something fails, and from "Report a problem" in the web UI and the Android and iOS apps, the user can send a report with logs and system details, which may identify them; it is shown in full before it goes, with secrets redacted. Both go to `https://telemetry.nos.nithron.com`, a collector service on Nithron's server reached by that name (a server move is a DNS change), in separate stores; it never stores the sender's IP with usage data, and reports are kept 90 days (180 for a critical issue, which Thiago marks by hand in the panel; nAI later) and can be deleted on request. An admin panel, its own service on Nithron's server, handles it all: usage, reports, and the package repository. The field list and the privacy text get Thiago's sign-off before release. | Thiago | To see which features are used and which errors happen, and to let users report problems; a domain rather than the server's IP so the server can move. Claude's note, given with it: on by default is easier to defend under the GDPR when nothing in the usage data identifies anyone, so its fields stay minimal; reports are sent only by choice. A legal check of the privacy text before release is worth it. |
 | D-16 | 2026-11-30 | **nOS runs systemd-networkd** for its network settings (131), set up by the installer, with systemd-resolved for DNS. A change of address is confirmed from the new address or reverted after 90 seconds. | Claude | ifupdown, what the installer sets up today, has no way to apply a change to one interface and check it; systemd-networkd is part of systemd, reconfigures one interface at a time, and is what the agent's settings and the first-boot guide already target. Thiago can overrule it on the status page. |
+| D-17 | 2026-12-03 | **Sync conflicts are found by the clients, recorded on nOS, and settled on nOS (82).** A client that finds a file changed on both sides keeps both (nOS's version keeps the name, the device's goes beside it as a conflict copy) and reports it. The user's devices and the web interface list the reports; a choice changes the two files on nOS (keep one, or both), and every device follows through its change list. Deleting the copy anywhere settles it too. | Claude, on Thiago's "use your best judgment" | Only a client sees both versions at the moment they differ; nOS sees each file's current state, so it is the one place where a choice can be carried out once for every device. Keeping both first means no version is lost while nobody has chosen. Settling by deleting the copy matches what people already do in a folder. |
 
 ---
 
@@ -2317,6 +2318,60 @@ described above.
       lint clean, the desktop app builds.
 82. **The server never records conflicts** (`CreateConflict` has no callers):
     the mobile Conflicts screen is always empty. Reported, medium.
+    **Fixed** (branch `revision/issue-82-server-conflicts`), as D-17.
+    - **Before:** confirmed: `CreateConflict` had no caller; no route took
+      a conflict from a client (a device's POST to `/sync/conflicts` got
+      405, and the list stayed `[]`, run against main); the clients kept
+      conflicts to themselves (sync-core in its own database, the phones
+      as a pin's mark). Resolving only set a flag: no file changed, so the
+      web interface's and the phone's "Kept the local version" would have
+      been untrue. The store wrote its file in place, 0640.
+    - **Fix:** a sync device reports a conflict it kept both versions of
+      (`POST /sync/conflicts`: the file, the copy, both versions; nOS fills
+      each version in from its own file when it is there). sync-core
+      reports from `handleConflict`, Android and iOS after uploading the
+      phone's copy; a report that fails is logged, and the conflict stays
+      on the device's own list. A resolution changes the files on nOS under
+      the same per-file locks as WebDAV's conditional writes: keep nOS's
+      version deletes the copy; keep the device's puts the copy's content
+      into the file (its inode, owner and ACLs stay, as with a delta, 36),
+      only if the file is still the version the conflict recorded, then
+      deletes the copy; keep both changes nothing. It needs write access.
+      A conflict whose copy was on nOS and is gone closes by itself, and on
+      the desktop one whose copy is gone from the folder leaves Needs
+      attention: settled anywhere, settled everywhere. The store is written
+      atomically (0600), keeps one open conflict per device and file, and
+      drops resolved ones after 30 days. `merge`, never accepted, is gone
+      from the types. The API docs and the client guide say what happens.
+      From a review of the change (a Go reviewer agent): keep the device's
+      version checks the copy against the hash the device reported (a copy
+      still uploading isn't taken, then deleted); with no recorded version
+      of the file, a file there now counts as changed; neither path is
+      followed if it is a symbolic link (opened with `O_NOFOLLOW`, regular
+      files only); a resolution replaces a "copy removed" closure that a
+      list made while it ran; a missing share folder on the desktop (a
+      drive not mounted) settles nothing; one device has at most 1,000 open
+      conflicts. Left as they are: a failed write can leave the file
+      part-written, as with a delta (36; the copy stays, so the choice can
+      be made again), and a report that fails isn't sent again (the
+      conflict stays on the device's own list).
+    - **After:** tests: a report is listed for the device and the web
+      interface, not for another device, and shows in the activity; a
+      second report updates it; bad paths, an unknown share and a report
+      from a session are refused; each resolution leaves the files it
+      should (keep the device's in the same inode); a changed file or a
+      missing copy is refused and nothing changes; a reader can't resolve;
+      a deleted copy closes its conflict, one not yet uploaded doesn't; a
+      partly uploaded copy is refused until it is whole; a link as the copy
+      or the file is refused and its target untouched; a file that appeared
+      after a report with none isn't overwritten; the store's cap, the
+      resolution after a sweep, its 0600 file and the 30-day pruning.
+      sync-core: the report goes up with the right versions, and the
+      conflict leaves the desktop's list when the copy goes, not when the
+      share's folder is missing (with `-race`).
+      Android: the pass reports the conflict (OfflineSync 9/9); iOS the
+      same test, run in CI. nosd and sync-core tests pass, the OpenAPI
+      document is regenerated, web and mobile type-check.
 83. **Pause/Resume** swaps channels without synchronisation: a race that can stop
     polling and leak the goroutine. Reported, medium.
 84. **`SyncNow` goroutines pile up** behind the global lock. Reported, medium.
@@ -2404,6 +2459,14 @@ described above.
 
 ### Found while fixing
 
+136. **nosd's writes into a share follow a symbolic link made after the
+     path was checked.** `ResolveInShare` refuses a link that leaves the
+     share, but the delta upload (`applyDelta`) and WebDAV
+     (`shareFileSystem.OpenFile`) then open the path without
+     `O_NOFOLLOW`: someone who can make links in the share (a shell or an
+     SMB user) could swap the file for a link between the check and the
+     open, and nosd would read or write the link's target. Found by the
+     review of 82, confirmed in the source. Open.
 134. **A sync-core test failed on Windows, so main's Windows job did.**
      `TestSaveIsAtomic` (78) wanted the configuration file at mode 0600;
      Windows has no Unix permission bits and reports 0666. The file is

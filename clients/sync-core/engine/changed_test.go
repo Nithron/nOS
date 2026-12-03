@@ -27,11 +27,19 @@ type fakeNos struct {
 	mu      sync.Mutex
 	files   map[string]string
 	deletes int
+	reports []api.ConflictReport
 }
 
 func (f *fakeNos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if r.URL.Path == "/api/v1/sync/conflicts" && r.Method == http.MethodPost {
+		var rep api.ConflictReport
+		_ = json.NewDecoder(r.Body).Decode(&rep)
+		f.reports = append(f.reports, rep)
+		w.WriteHeader(http.StatusCreated)
+		return
+	}
 	if r.URL.Path == "/api/v1/sync/files/s/metadata" {
 		p := r.URL.Query().Get("path")
 		_ = json.NewEncoder(w).Encode(api.FileChange{Path: p, Size: int64(len(f.files[p])), Hash: sum(f.files[p])})
@@ -117,6 +125,36 @@ func TestUploadOverAnotherDevicesChangeKeepsBoth(t *testing.T) {
 	c := open.Conflicts[0]
 	if c.Kind != db.ConflictBothKept || c.Path != "doc.txt" || c.ShareName != "docs" || filepath.Join(r.share, filepath.FromSlash(c.CopyPath)) != copies[0] {
 		t.Fatalf("conflict %+v, copy %s", c, copies[0])
+	}
+	// nOS hears of it, so the other devices and the web interface list it
+	// (pre-v1 #82).
+	if len(f.reports) != 1 {
+		t.Fatalf("reports: %+v", f.reports)
+	}
+	rep := f.reports[0]
+	if rep.ShareID != "s" || rep.Path != "doc.txt" || rep.CopyPath != c.CopyPath ||
+		rep.LocalVersion.Hash != sum("mine") || rep.LocalVersion.Size != 4 || rep.RemoteVersion.Hash != sum("theirs") {
+		t.Fatalf("report %+v", rep)
+	}
+
+	// The share's folder missing (a drive not mounted) settles nothing.
+	moved := r.share + ".away"
+	if err := os.Rename(r.share, moved); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := r.e.Problems(); err != nil || len(open.Conflicts) != 1 {
+		t.Fatalf("with the folder missing: %+v %v", open, err)
+	}
+	if err := os.Rename(moved, r.share); err != nil {
+		t.Fatal(err)
+	}
+	// Resolved elsewhere: nOS deletes the copy and this device follows, so
+	// the conflict leaves this device's list too.
+	if err := os.Remove(copies[0]); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := r.e.Problems(); err != nil || len(open.Conflicts) != 0 {
+		t.Fatalf("after the copy went: %+v %v", open, err)
 	}
 }
 

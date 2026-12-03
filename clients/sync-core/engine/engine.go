@@ -1162,6 +1162,7 @@ func (e *Engine) handleConflict(shareID, path string, localModTime time.Time, lo
 		kind, copyPath = db.ConflictBothKept, conflictPath
 		logErr("download the remote version", e.downloadFile(shareID, shareName, path, localPath))
 		logErr("queue the conflict copy for upload", e.database.EnqueueOperation(shareID, conflictPath, "upload", 0))
+		logErr("report the conflict to nOS", e.reportConflict(shareID, path, conflictPath, conflictLocalPath, localHash, localModTime, remote))
 	}
 
 	// Record conflict

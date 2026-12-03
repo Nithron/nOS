@@ -24,7 +24,7 @@ type WebDAVHandler struct {
 	shareStore *shares.Store
 	deviceMgr  *nosync.DeviceManager
 	access     shareAccessChecker
-	writes     pathLocks // conditional writes, one at a time per file
+	writes     *pathLocks // conditional writes, one at a time per file (shared with the sync API)
 	// fileHash is a file's SHA-256 (the sync change tracker's, cached).
 	fileHash func(path string) (string, error)
 	logger   zerolog.Logger
@@ -41,6 +41,7 @@ func NewWebDAVHandler(shareStore *shares.Store, deviceMgr *nosync.DeviceManager,
 		deviceMgr:  deviceMgr,
 		logger:     logger.With().Str("component", "webdav").Logger(),
 		handlers:   make(map[string]*webdav.Handler),
+		writes:     &pathLocks{},
 	}
 }
 

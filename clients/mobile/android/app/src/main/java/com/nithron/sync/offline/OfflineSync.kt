@@ -19,6 +19,12 @@ interface OfflineApi {
     /** Downloads a file into dest, reporting progress (0-100). */
     fun download(shareId: String, path: String, dest: File, progress: (Int) -> Unit)
     fun upload(shareId: String, path: String, src: File)
+    /**
+     * Tells nOS about a conflict this phone kept both versions of (the
+     * phone's is at copy), so the user's devices and the web interface list
+     * it and a choice there acts on the two files (pre-v1 #82).
+     */
+    fun reportConflict(shareId: String, path: String, copy: String)
 }
 
 /** What a pass did, for the notification and the activity list. */
@@ -132,6 +138,9 @@ class OfflineSync(
                 val copy = conflictName(pin.path, now())
                 api.upload(pin.shareId, copy, local)
                 download(pin, local)
+                // Both versions are on nOS either way; a report that fails
+                // leaves the conflict marked on this phone only.
+                runCatching { api.reportConflict(pin.shareId, pin.path, copy) }
                 store.set(store.files().first { it.shareId == pin.shareId && it.path == pin.path }
                     .copy(state = PinState.CONFLICT, message = "Changed here and on the NAS. This phone's copy is on the NAS as ${copy.substringAfterLast('/')}."))
             }

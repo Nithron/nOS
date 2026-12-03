@@ -21,6 +21,10 @@ public protocol OfflineApi {
     /// Downloads a file into dest, reporting progress (0-100).
     func download(_ shareId: String, _ path: String, to dest: URL, progress: (Int) -> Void) throws
     func upload(_ shareId: String, _ path: String, from src: URL) throws
+    /// Tells nOS about a conflict this phone kept both versions of (the
+    /// phone's is at copy), so the user's devices and the web interface list
+    /// it and a choice there acts on the two files (pre-v1 #82).
+    func reportConflict(_ shareId: String, _ path: String, copy: String) throws
 }
 
 public struct PassResult: Equatable {
@@ -150,6 +154,9 @@ public final class OfflineSync {
             let copy = conflictName(pin.path, at: now())
             try api.upload(pin.shareId, copy, from: local)
             try download(pin, local)
+            // Both versions are on nOS either way; a report that fails
+            // leaves the conflict marked on this phone only.
+            try? api.reportConflict(pin.shareId, pin.path, copy: copy)
             if var p = store.files().first(where: { $0.shareId == pin.shareId && $0.path == pin.path }) {
                 p.state = .conflict
                 p.message = "Changed here and on the NAS. This phone's copy is on the NAS as \((copy as NSString).lastPathComponent)."

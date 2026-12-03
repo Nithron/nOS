@@ -206,14 +206,42 @@ id, which the pairing link doesn't carry), `sync_shares`, `selective_paths`,
 `bandwidth_limit_kbps`, `pause_sync`, `sync_on_mobile_data`.
 
 ```http
-GET /api/v1/sync/conflicts?share_id=<id>&unresolved_only=true  → [Conflict]
-GET /api/v1/sync/conflicts/{conflict_id}                       → Conflict
-PUT /api/v1/sync/conflicts/{conflict_id}  {"resolution": "keep_local" | "keep_remote" | "keep_both" | "merge"}
+POST /api/v1/sync/conflicts  ConflictReport                   → 201 Conflict
+GET  /api/v1/sync/conflicts?share_id=<id>&unresolved_only=true → [Conflict], newest first
+GET  /api/v1/sync/conflicts/{conflict_id}                      → Conflict
+PUT  /api/v1/sync/conflicts/{conflict_id}  {"resolution": "keep_local" | "keep_remote" | "keep_both"}
 ```
 
-`Conflict`: `id`, `share_id`, `device_id`, `path`, `local_version`,
-`remote_version`, `detected_at`, `resolved`, `resolution`, `resolved_at`,
-`resolved_by`.
+A client that finds a file changed on both sides keeps both: nOS's version
+keeps the name, and the device's goes up beside it as a conflict copy
+(`name (Conflict date time).ext`). It then reports the conflict, with a
+device token only: `ConflictReport` is `share_id`, `path`, `copy_path` and,
+optionally, `local_version` and `remote_version` as the device saw them;
+nOS takes each version from its own file when the file is there. A second
+report of the same file by the same device updates the open conflict.
+
+A resolution changes the files on nOS, and every device follows through its
+changes; it needs write access to the share (`403` otherwise):
+
+- `keep_remote`: the copy is deleted.
+- `keep_local`: the copy's content goes into the file (which keeps its
+  owner and permissions) and the copy is deleted. `409 conflict.changed`
+  when the file changed on nOS since the conflict (or appeared, when there
+  was none), `409 conflict.copy_missing` when the copy isn't on nOS, `409
+  conflict.copy_incomplete` while the copy isn't yet the version the
+  device reported (still uploading). Neither path is followed if it is a
+  symbolic link.
+- `keep_both`: both files stay.
+
+A conflict whose copy someone deleted closes by itself, as `keep_remote`
+with `resolved_by` `copy_removed`. Resolved conflicts are listed for 30
+days. A device has at most 1,000 open conflicts (`409 conflict.too_many`).
+
+`Conflict`: `id`, `share_id`, `device_id`, `path`, `copy_path`,
+`local_version` (the device's: the copy), `remote_version` (nOS's, under
+`path`), each `{hash, size, modified}`, `detected_at`, `resolved`,
+`resolution`, `resolved_at`, `resolved_by`. A device lists its own
+conflicts; a signed-in session lists all of its user's devices'.
 
 ```http
 GET /api/v1/sync/activity?share_id=<id>&page=1&page_size=50
