@@ -416,7 +416,8 @@ func (h *SyncHandler) ListSyncShares(w http.ResponseWriter, r *http.Request) {
 		if share.SyncDisabled {
 			continue
 		}
-		if read, _ := h.access.ShareAccess(share, userID); !read {
+		read, write := h.access.ShareAccess(share, userID)
+		if !read {
 			continue
 		}
 
@@ -434,6 +435,7 @@ func (h *SyncHandler) ListSyncShares(w http.ResponseWriter, r *http.Request) {
 			// (pre-v1 #81: they never got either and kept their own list).
 			ExcludePatterns: h.changeTracker.GetExcludePatterns(),
 			MaxSyncSize:     h.changeTracker.MaxFileSize(),
+			ReadOnly:        !write,
 		})
 	}
 

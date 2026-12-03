@@ -11,6 +11,7 @@ var reasons = []struct {
 	match *regexp.Regexp
 	say   func(op string) string
 }{
+	{regexp.MustCompile(`read-only on nos`), fixed("You may only read this share on nOS, so the change stays on this computer.")},
 	{regexp.MustCompile(`status 507|insufficient storage`), fixed("nOS has no space left on this share.")},
 	{regexp.MustCompile(`status 413`), fixed("The file is larger than nOS accepts.")},
 	{regexp.MustCompile(`status 401`), fixed("nOS did not accept this device. Pair it again if this lasts.")},

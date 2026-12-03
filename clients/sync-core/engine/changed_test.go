@@ -28,6 +28,7 @@ type fakeNos struct {
 	files   map[string]string
 	deletes int
 	reports []api.ConflictReport
+	shares  []api.SyncShare
 }
 
 func (f *fakeNos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -38,6 +39,10 @@ func (f *fakeNos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&rep)
 		f.reports = append(f.reports, rep)
 		w.WriteHeader(http.StatusCreated)
+		return
+	}
+	if r.URL.Path == "/api/v1/sync/shares" {
+		_ = json.NewEncoder(w).Encode(map[string]any{"shares": f.shares})
 		return
 	}
 	if r.URL.Path == "/api/v1/sync/files/s/metadata" {
