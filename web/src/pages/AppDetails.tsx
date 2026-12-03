@@ -218,7 +218,7 @@ export function AppDetails() {
       <div className="border border-hairline p-6">
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-4">
-            <button
+            <button aria-label="Back to apps"
               onClick={() => navigate('/apps')}
               className="btn btn-secondary btn-sm mt-1"
             >

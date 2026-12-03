@@ -327,7 +327,7 @@ export function AppCatalog() {
                     </Button>
                   </>
                 ) : null}
-                <Button
+                <Button aria-label={`Open ${app.id}`}
                   size="sm"
                   variant="default"
                   onClick={() => navigate(`/apps/${app.id}`)}

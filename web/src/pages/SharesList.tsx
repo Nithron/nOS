@@ -152,7 +152,7 @@ export function SharesList() {
 				return (
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
-							<Button variant="ghost" size="icon">
+							<Button aria-label={`Actions for ${share.name}`} variant="ghost" size="icon">
 								<MoreIcon className="h-4 w-4" />
 							</Button>
 						</DropdownMenuTrigger>

@@ -3,6 +3,7 @@
  * Manage shared folders and invitations
  */
 
+import { confirmAction } from '@/components/ui/confirm';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AddIcon, AddUserIcon, ChosenIcon, CloseIcon, DeleteIcon, EditIcon, FolderIcon, MailIcon, OwnerIcon, RefreshIcon, ShowIcon, UsersIcon } from '@/components/icons'
@@ -317,7 +318,7 @@ export default function SyncSharing() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-2">
-                            <Button
+                            <Button aria-label={`Members of ${folder.name}`}
                               variant="ghost"
                               size="sm"
                               onClick={() => {
@@ -327,10 +328,17 @@ export default function SyncSharing() {
                             >
                               <UsersIcon className="h-4 w-4" />
                             </Button>
-                            <Button
+                            <Button aria-label={`Delete ${folder.name}`}
                               variant="ghost"
                               size="sm"
-                              onClick={() => deleteMutation.mutate(folder.id)}
+                              onClick={async () => {
+                                // pre-v1 issue 105: it deleted at once.
+                                if (await confirmAction({
+                                  title: `Delete the shared folder ${folder.name}?`,
+                                  description: 'Its members lose access to it. The files stay in the share.',
+                                  action: 'Delete shared folder',
+                                })) deleteMutation.mutate(folder.id)
+                              }}
                             >
                               <DeleteIcon className="h-4 w-4 text-status-failed-text" />
                             </Button>
@@ -508,7 +516,7 @@ export default function SyncSharing() {
                 <div className="flex items-center gap-2">
                   {getPermissionBadge(member.permission)}
                   {member.user_id !== selectedFolder?.owner_id && (
-                    <Button
+                    <Button aria-label={`Remove ${member.username}`}
                       variant="ghost"
                       size="sm"
                       onClick={() =>

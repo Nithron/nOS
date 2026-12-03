@@ -413,7 +413,11 @@ export function NetworkSettings() {
                         <Badge variant={peer.enabled ? 'default' : 'secondary'}>
                           {peer.enabled ? 'Active' : 'Disabled'}
                         </Badge>
-                        <Button size="sm" variant="ghost" onClick={() => handleRemovePeer(peer.id)}>
+                        <Button aria-label={`Remove ${peer.name}`}
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleRemovePeer(peer.id)}
+                        >
                           <DeleteIcon className="h-4 w-4" />
                         </Button>
                       </div>
@@ -469,7 +473,7 @@ export function NetworkSettings() {
               <Label className="text-muted-foreground">Domain</Label>
               <div className="mt-1 flex items-center gap-2">
                 <span className="font-mono">{httpsConfig.data.domain}</span>
-                <Button
+                <Button aria-label="Open the site"
                   size="sm"
                   variant="ghost"
                   onClick={() => window.open(`https://${httpsConfig.data.domain}`, '_blank')}

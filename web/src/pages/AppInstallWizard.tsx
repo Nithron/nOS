@@ -194,7 +194,7 @@ export function AppInstallWizard() {
               className={cn('input w-full', error && 'border-status-failed', isPassword && 'pr-10')}
             />
             {isPassword && (
-              <button
+              <button aria-label={showPassword ? 'Hide the value' : 'Show the value'} aria-pressed={showPassword}
                 type="button"
                 onClick={() => setShowPasswords({ ...showPasswords, [key]: !showPassword })}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-2 hover:text-ink"
