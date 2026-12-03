@@ -29,30 +29,6 @@ export function PoolDetails() {
 
   if (!id) return <div className="p-4">Missing id</div>
 
-  if (loadError) {
-    return (
-      <div role="alert" className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-2">
-          <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
-          <div>
-            <p>Could not load the pool.</p>
-            <p className="mt-1 text-sm text-ink-2">{loadError}</p>
-          </div>
-        </div>
-        <Button variant="outline" size="sm" onClick={load}>Try again</Button>
-      </div>
-    )
-  }
-  if (pools && !pool) {
-    return (
-      <div className="space-y-3">
-        <h1 className="screen-title">No pool {id}</h1>
-        <p className="text-ink-2">nOS has no pool with this name or id. It may have been removed, or not be mounted.</p>
-        <Link to="/storage" className="underline decoration-ink-2 underline-offset-4 hover:decoration-ink">Storage</Link>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6">
       <div>
@@ -61,8 +37,22 @@ export function PoolDetails() {
           <span className="mx-2">/</span>
           <span className="font-mono text-ink">{pool?.label || id}</span>
         </nav>
-        <h1 className="screen-title">Pool {pool?.label || id}</h1>
+        <h1 className="screen-title">{pools && !pool && !loadError ? `No pool ${id}` : `Pool ${pool?.label || id}`}</h1>
       </div>
+      {loadError ? (
+        <div role="alert" className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-2">
+            <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
+            <div>
+              <p>Could not load the pool.</p>
+              <p className="mt-1 text-sm text-ink-2">{loadError}</p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={load}>Try again</Button>
+        </div>
+      ) : pools && !pool ? (
+        <p className="text-ink-2">nOS has no pool with this name or id. It may have been removed, or not be mounted.</p>
+      ) : (<>
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -106,6 +96,7 @@ export function PoolDetails() {
       {tab==='devices' && (
         <DevicesWizards id={id!} />
       )}
+      </>)}
     </div>
   )
 }
@@ -164,13 +155,15 @@ function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSave
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let ignore = false
+    setReadError(null)
     http.pools.getMountOptions(id)
       .then((r: any) => { if (!ignore && r && typeof r.mountOptions === 'string') setCurrent(r.mountOptions) })
       .catch((e) => { if (!ignore) setReadError(getErrorMessage(e)) })
     return () => { ignore = true }
-  }, [id])
+  }, [id, attempt])
 
   async function onEdit() {
     setError(null)
@@ -203,13 +196,20 @@ function MountOptionsCard({ pool, id, onSaved }: { pool: any; id: string; onSave
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-[560]">Mount options</h2>
-        <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
+        {readError ? (
+          <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+        ) : (
+          <Button variant="outline" size="sm" onClick={onEdit}>Edit</Button>
+        )}
       </div>
       {readError ? (
-        <p role="alert" className="flex items-start gap-2 text-sm">
+        <div role="alert" className="flex items-start gap-2 text-sm">
           <FailedIcon className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
-          Could not read the mount options: {readError}
-        </p>
+          <div>
+            <p>Could not read the mount options.</p>
+            <p className="mt-1 text-ink-2">{readError}</p>
+          </div>
+        </div>
       ) : (
         <p className="break-all font-mono text-sm">{current || <Working />}</p>
       )}

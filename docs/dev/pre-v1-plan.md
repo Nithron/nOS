@@ -2490,6 +2490,11 @@ described above.
       `try` that hid a failure.
     - **After:** three tests, which fail on the old page; the web app's
       tests pass (63), it type-checks and lints.
+      UI review by the nithron-site session: approved, with its notes
+      made: every state keeps the breadcrumb and the title ("Pool tank";
+      "No pool tank" when there is none), the breadcrumb being the way
+      back; unreadable mount options offer "Try again" in place of "Edit",
+      and say "Could not read the mount options." with the reason under it.
 100. **Login error codes don't match nosd** (`setup.incomplete` vs
      `setup.required`; 423 never sent; `retryAfterSec` not parsed). With 1.
      **Fixed** with 1. Before: confirmed in `Login.tsx`/`auth.tsx` against

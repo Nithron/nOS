@@ -27,7 +27,7 @@ function renderAt(id: string) {
 // pool" for good; and the mount options showed a spinner when they couldn't
 // be read.
 describe('PoolDetails states', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks() })
 
   it('says the pools could not be loaded', async () => {
     vi.mocked(http.pools.list).mockRejectedValue(new Error('nosd is restarting'))
@@ -46,6 +46,8 @@ describe('PoolDetails states', () => {
     vi.mocked(http.pools.list).mockResolvedValue([{ id: 'tank', mount: '/srv/tank', size: 10, used: 1, free: 9 }] as never)
     vi.mocked(http.pools.getMountOptions).mockRejectedValue(new Error('agent down'))
     renderAt('tank')
-    expect(await screen.findByText(/Could not read the mount options: agent down/)).toBeInTheDocument()
+    expect(await screen.findByText("Could not read the mount options.")).toBeInTheDocument()
+    expect(screen.getByText("agent down")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument()
   })
 })
