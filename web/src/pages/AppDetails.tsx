@@ -45,6 +45,7 @@ export function AppDetails() {
       toast.success('App started');
       queryClient.invalidateQueries({ queryKey: ['apps', id] });
     },
+    onError: (e) => toast.error(`Could not start the app: ${getErrorMessage(e)}`),
   });
 
   const snapshotMutation = useMutation({
@@ -62,6 +63,7 @@ export function AppDetails() {
       toast.success('App stopped');
       queryClient.invalidateQueries({ queryKey: ['apps', id] });
     },
+    onError: (e) => toast.error(`Could not stop the app: ${getErrorMessage(e)}`),
   });
 
   const restartMutation = useMutation({
@@ -70,6 +72,7 @@ export function AppDetails() {
       toast.success('App restarted');
       queryClient.invalidateQueries({ queryKey: ['apps', id] });
     },
+    onError: (e) => toast.error(`Could not restart the app: ${getErrorMessage(e)}`),
   });
 
   const deleteMutation = useMutation({
@@ -78,6 +81,7 @@ export function AppDetails() {
       toast.success('App deleted');
       navigate('/apps');
     },
+    onError: (e) => toast.error(`Could not delete the app: ${getErrorMessage(e)}`),
   });
 
   const rollbackMutation = useMutation({
@@ -87,6 +91,7 @@ export function AppDetails() {
       queryClient.invalidateQueries({ queryKey: ['apps', id] });
       setSelectedSnapshot(null);
     },
+    onError: (e) => toast.error(`Could not roll the app back: ${getErrorMessage(e)}`),
   });
 
   const healthCheckMutation = useMutation({
@@ -95,6 +100,7 @@ export function AppDetails() {
       toast.success('Health check completed');
       queryClient.invalidateQueries({ queryKey: ['apps', id] });
     },
+    onError: (e) => toast.error(`Could not check the app's health: ${getErrorMessage(e)}`),
   });
 
   // Live logs: server-sent events from nosd, one line per message. Each

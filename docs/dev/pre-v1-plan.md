@@ -2402,6 +2402,19 @@ described above.
     (`@`, `@home`, `@var`, `@log`). From the server. Reported, high.
 96. **Six app mutations fail silently** (no `onError`, no global handler).
     Reported, high.
+    **Fixed** (branch `revision/issue-96-app-mutations`).
+    - **Before:** confirmed: in the app's page (`AppDetails`), start, stop,
+      restart, delete, rollback and the health check had no `onError`, and
+      the query client has no global one: a refusal from nOS left the
+      button as it was, without a word. A test that makes start and stop
+      fail got no error message. Every other mutation in the web interface
+      handles its error (a scan of all 83: the shared hooks are called
+      with an `onError` or `mutateAsync` in a `try` at each call site).
+    - **Fix:** each of the six says what failed and nOS's reason ("Could
+      not start the app: …"). No global handler: it would say it twice
+      where the call site already does.
+    - **After:** the test passes for start and stop; the web app
+      type-checks and lints.
 97. **The contract check** ignores HTTP methods and matches loosely; it passes
     `GET /v1/apps/schema/{id}`, `POST /v1/pools`, `DELETE /v1/pools/{id}`, which
     nosd doesn't serve. Check method + path against the route table. Reported, medium.
