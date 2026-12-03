@@ -243,7 +243,7 @@ export function HttpsCard() {
       description="The certificate of the web interface"
       actions={
         <div className="flex flex-wrap gap-2">
-          {c && c.mode !== 'self_signed' && (
+          {(st.kind === 'active' || st.kind === 'renewal-failed') && (
             <button
               type="button"
               className="btn btn-line"

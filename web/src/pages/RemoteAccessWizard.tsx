@@ -283,7 +283,7 @@ export function RemoteAccessWizard() {
           <Card>
             <CardHeader>
               <CardTitle>HTTPS configuration</CardTitle>
-              <CardDescription>Configure domain and SSL certificate</CardDescription>
+              <CardDescription>The domain and its HTTPS certificate.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <CertificateFields

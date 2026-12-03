@@ -182,7 +182,7 @@ function ProviderHelp({ form }: { form: CertForm }) {
         Make a token in Cloudflare's dashboard with these permissions for this domain's zone:{' '}
         {CLOUDFLARE_PERMISSIONS.map((p, i) => (
           <span key={p}>
-            <span className="font-mono text-ink">{p}</span>
+            <span className="whitespace-nowrap font-mono text-ink">{p}</span>
             {i < CLOUDFLARE_PERMISSIONS.length - 1 ? ' and ' : '. '}
           </span>
         ))}
