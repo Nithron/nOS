@@ -42,3 +42,57 @@ func TestBackupAlerts(t *testing.T) {
 		t.Fatalf("still open: %+v", engine.ActiveAlerts())
 	}
 }
+
+// Ten failed sign-ins from one address within the window raise an alert
+// for it; once the address is quiet for the window, a sweep resolves it.
+func TestSigninAlerts(t *testing.T) {
+	engine := alerts.NewEngine(zerolog.Nop(), t.TempDir(), nil, nil)
+	w := newSigninWatch(engine)
+	now := time.Date(2026, 12, 3, 22, 0, 0, 0, time.UTC)
+	w.now = func() time.Time { return now }
+	for i := 0; i < 9; i++ {
+		w.failed("203.0.113.9", "alex")
+		now = now.Add(time.Minute)
+	}
+	w.failed("198.51.100.4", "")
+	if len(engine.ActiveAlerts()) != 0 {
+		t.Fatal("raised under the count")
+	}
+	w.failed("203.0.113.9", "admin")
+	act := engine.ActiveAlerts()
+	if len(act) != 1 || act[0].Key != "203.0.113.9" || act[0].Detail != "10 failed sign-ins in 15 minutes from 203.0.113.9, the last as admin." {
+		t.Fatalf("after ten: %+v", act)
+	}
+	// Quiet for less than the window: still open; for the window: resolved.
+	now = now.Add(14 * time.Minute)
+	w.sweep()
+	if len(engine.ActiveAlerts()) != 1 {
+		t.Fatal("resolved too soon")
+	}
+	now = now.Add(2 * time.Minute)
+	w.sweep()
+	if len(engine.ActiveAlerts()) != 0 {
+		t.Fatalf("not resolved: %+v", engine.ActiveAlerts())
+	}
+	// Spread out, the old ones fall out of the window: no alert.
+	for i := 0; i < 12; i++ {
+		now = now.Add(2 * time.Minute)
+		w.failed("192.0.2.7", "")
+	}
+	if len(engine.ActiveAlerts()) != 0 {
+		t.Fatalf("slow failures raised one: %+v", engine.ActiveAlerts())
+	}
+}
+
+func TestUpdateAlerts(t *testing.T) {
+	engine := alerts.NewEngine(zerolog.Nop(), t.TempDir(), nil, nil)
+	f := updateAlerts(engine)
+	f(false, "apt: dpkg was interrupted")
+	if a := engine.ActiveAlerts(); len(a) != 1 || a[0].Detail != "apt: dpkg was interrupted" {
+		t.Fatalf("%+v", a)
+	}
+	f(true, "")
+	if len(engine.ActiveAlerts()) != 0 {
+		t.Fatal("not resolved")
+	}
+}

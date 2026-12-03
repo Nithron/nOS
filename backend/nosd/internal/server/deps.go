@@ -55,8 +55,10 @@ type routeDeps struct {
 	backupHandler *BackupHandler
 	appsManager   *apps.Manager
 	rlStore       *ratelimit.Store
-	mgr           *session.Manager
-	fb            *firstboot.Manager
+	// signins counts failed sign-ins for the alerts (F-11).
+	signins *signinWatch
+	mgr     *session.Manager
+	fb      *firstboot.Manager
 }
 
 func newRouteDeps(cfg config.Config) *routeDeps {
@@ -146,6 +148,15 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 	// runs its rotation loop, these handlers use it on demand.
 	fb := FirstBootManager(cfg)
 
+	// Alerts (F-11): failed updates and sign-ins raise them too.
+	var signins *signinWatch
+	if monitorHandler != nil {
+		signins = newSigninWatch(monitorHandler.alertEngine)
+		if updatesSvc != nil {
+			updatesSvc.OnResult(updateAlerts(monitorHandler.alertEngine))
+		}
+	}
+
 	return &routeDeps{
 		cfg: cfg, users: users, agentClient: agentClient, smart: &smartCache{collect: collectSMARTDevices},
 		sharesStore: sharesStore, sharesHandler: sharesHandler, backupHandler: backupHandler,
@@ -155,7 +166,7 @@ func newRouteDeps(cfg config.Config) *routeDeps {
 		appsManager: appsManager,
 		tokens:      apitokens.New(filepath.Join(etcDir, "api-tokens.json")),
 		audit:       newAuditLog(cfg.SessionsPath),
-		rlStore:     rlStore, mgr: mgr, fb: fb,
+		rlStore:     rlStore, mgr: mgr, fb: fb, signins: signins,
 	}
 }
 
