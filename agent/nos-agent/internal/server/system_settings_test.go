@@ -21,7 +21,14 @@ func useFakeSystem(t *testing.T, haveNmcli bool) *fakeSystem {
 	t.Helper()
 	f := &fakeSystem{fail: map[string]bool{}, out: map[string]string{}}
 	oldCmd, oldLook, oldNet, oldNTP := systemCommand, hasCommand, networkdDir, timesyncdDir
-	t.Cleanup(func() { systemCommand, hasCommand, networkdDir, timesyncdDir = oldCmd, oldLook, oldNet, oldNTP })
+	oldPending := networkPendingFile
+	t.Cleanup(func() {
+		systemCommand, hasCommand, networkdDir, timesyncdDir = oldCmd, oldLook, oldNet, oldNTP
+		networkPendingFile = oldPending
+		resetNetGuard()
+	})
+	networkPendingFile = filepath.Join(t.TempDir(), "network-pending.json")
+	resetNetGuard()
 	systemCommand = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		line := strings.TrimSpace(name + " " + strings.Join(args, " "))
 		f.ran = append(f.ran, line)
@@ -54,10 +61,10 @@ func TestNTPReportsAFailedStep(t *testing.T) {
 
 func TestNetworkReportsAFailedStep(t *testing.T) {
 	f := useFakeSystem(t, false)
-	f.fail["systemctl restart systemd-networkd"] = true
+	f.fail["networkctl reconfigure eth0"] = true
 	res := httptest.NewRecorder()
 	handleConfigureNetwork(res, map[string]interface{}{"interface": "eth0", "dhcp": true})
-	if res.Code != http.StatusInternalServerError || !strings.Contains(res.Body.String(), "systemd-networkd") {
+	if res.Code != http.StatusInternalServerError || !strings.Contains(res.Body.String(), "networkctl reconfigure eth0") {
 		t.Fatalf("restart failed: %d %s", res.Code, res.Body.String())
 	}
 }
@@ -66,6 +73,7 @@ func TestNetworkReportsAFailedStep(t *testing.T) {
 // one on the interface is looked up, not assumed to be the interface's name.
 func TestNetworkUsesTheInterfacesNetworkManagerConnection(t *testing.T) {
 	f := useFakeSystem(t, true)
+	f.fail["systemctl is-active --quiet systemd-networkd"] = true
 	f.out["nmcli -g GENERAL.CONNECTION device show eth0"] = "Wired connection 1\n"
 	res := httptest.NewRecorder()
 	handleConfigureNetwork(res, map[string]interface{}{"interface": "eth0", "dhcp": false, "ipv4_address": "192.0.2.10/24", "ipv4_gateway": "192.0.2.1"})

@@ -52,6 +52,70 @@ if grep -q '[[:space:]]btrfs[[:space:]]' "$T/etc/fstab"; then
 	log "Btrfs mounts use compress=zstd:3"
 fi
 
+# 2c. The network runs on systemd-networkd (pre-v1 D-16), which nOS's
+#     settings change one interface at a time and can revert. The installer
+#     set the interface up for ifupdown in /etc/network/interfaces: the same
+#     settings go into the interface's networkd file, and ifupdown keeps only
+#     the loopback. DNS goes through systemd-resolved.
+nd="$T/etc/systemd/network"
+mkdir -p "$nd" "$T/etc/network"
+ifaces="$T/etc/network/interfaces"
+wrote=""
+if [ -f "$ifaces" ]; then
+	# One "name method address netmask gateway dns" line per interface
+	# stanza (busybox awk). A netmask in dotted form becomes a prefix.
+	awk '
+	function prefix(m,   n, i, o, b) {
+		if (m ~ /^[0-9]+$/) return m
+		n = split(m, o, "."); b = 0
+		for (i = 1; i <= n; i++) {
+			while (o[i] > 0) { b += o[i] % 2; o[i] = int(o[i] / 2) }
+		}
+		return b
+	}
+	function flush() {
+		if (name != "" && name != "lo") {
+			a = addr
+			if (a != "" && a !~ /\//) a = a "/" prefix(mask == "" ? "24" : mask)
+			print name, method, (a == "" ? "-" : a), (gw == "" ? "-" : gw), (dns == "" ? "-" : dns)
+		}
+		name = ""; method = ""; addr = ""; mask = ""; gw = ""; dns = ""
+	}
+	$1 == "iface" { flush(); name = $2; method = $4; next }
+	$1 == "address" { addr = $2 }
+	$1 == "netmask" { mask = $2 }
+	$1 == "gateway" { gw = $2 }
+	$1 == "dns-nameservers" { for (i = 2; i <= NF; i++) dns = dns (dns == "" ? "" : ",") $i }
+	END { flush() }' "$ifaces" > /tmp/nos-ifaces || fail "cannot read $ifaces"
+	while read -r name method addr gw dns; do
+		case "$name" in *[!A-Za-z0-9_.-]*|"") continue ;; esac
+		f="$nd/10-$name.network"
+		printf '[Match]\nName=%s\n\n[Network]\n' "$name" > "$f"
+		if [ "$method" = static ] && [ "$addr" != "-" ]; then
+			echo "Address=$addr" >> "$f"
+			[ "$gw" = "-" ] || echo "Gateway=$gw" >> "$f"
+			[ "$dns" = "-" ] || echo "$dns" | tr ',' '\n' | sed 's/^/DNS=/' >> "$f"
+		else
+			echo "DHCP=yes" >> "$f"
+		fi
+		log "network: $name ($method) moved to $f"
+		wrote="$wrote $name"
+	done < /tmp/nos-ifaces
+fi
+if [ -z "$wrote" ]; then
+	# The installer configured no interface (no DHCP answer): every wired
+	# interface asks for an address. The settings page writes the
+	# interface's own file (10-*), which comes first.
+	printf '[Match]\nName=en* eth*\n\n[Network]\nDHCP=yes\n' > "$nd/90-nos-dhcp.network"
+	log "network: no interface from the installer; wired interfaces use DHCP"
+fi
+printf '# The network is set up by systemd-networkd: /etc/systemd/network.\nauto lo\niface lo inet loopback\n' > "$ifaces"
+ln -sf ../run/systemd/resolve/stub-resolv.conf "$T/etc/resolv.conf"
+for unit in systemd-networkd.service systemd-resolved.service; do
+	in-target systemctl enable "$unit" || fail "cannot enable $unit"
+done
+log "network: systemd-networkd and systemd-resolved enabled"
+
 # 3. Services that must start on first boot. nosd shows the first-boot setup
 #    code on the console; nos-issue-reload.path refreshes the login prompts.
 for unit in nosd.service nos-agent.service nos-firewall.service nos-certgen.service caddy.service; do

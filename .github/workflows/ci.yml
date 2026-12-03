@@ -797,7 +797,7 @@ jobs:
       # one-time setup code from the serial console, checks that the web
       # API accepts it (and rejects a wrong one), then updates nosd through
       # the API and rolls the update back.
-      - name: Install, boot, set up, reach a share, update and roll back
+      - name: Install, boot, set up, reach a share, network settings, update and roll back
         run: |
           ISO_FILE="$(find . -name '*.iso' -type f | head -1)"
           [ -n "$ISO_FILE" ] || { echo "::error::No ISO artifact found"; exit 1; }

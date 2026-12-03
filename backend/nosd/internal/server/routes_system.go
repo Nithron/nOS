@@ -93,7 +93,12 @@ func (d *routeDeps) registerSystem(r chi.Router) {
 		nr.Get("/interfaces", systemConfigHandler.ListInterfaces)
 		nr.Get("/interfaces/{iface}", systemConfigHandler.GetInterface)
 		nr.With(d.adminRequired).Post("/interfaces/{iface}", systemConfigHandler.ConfigureInterface)
+		nr.Get("/pending", systemConfigHandler.PendingNetwork)
+		nr.With(d.adminRequired).Post("/revert", systemConfigHandler.RevertNetwork)
 	})
+	// Keeping an address change: no session, the page's one-time token is
+	// the proof (network_confirm.go). The new address has no sign-in cookie.
+	r.Post("/api/v1/network-confirm", systemConfigHandler.ConfirmNetwork)
 
 	// Telemetry endpoints to match FE contract: /api/v1/telemetry/consent
 	r.Route("/api/v1/telemetry", func(tr chi.Router) {

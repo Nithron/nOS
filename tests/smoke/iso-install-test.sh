@@ -160,8 +160,15 @@ size=$(qemu-img info --output=json "$WORK_DIR/disk.qcow2" | grep -o '"actual-siz
 #    on the serial console.
 log "booting the installed system (timeout ${BOOT_TIMEOUT}s)"
 : > "$WORK_DIR/boot-serial.log"
-"${qemu_base[@]}" "${boot_firmware[@]}" -serial "file:$WORK_DIR/boot-serial.log" &
-QEMU_PID=$!
+# boot_vm <serial log>: the installed system, with a monitor socket to
+# power it off cleanly.
+boot_vm() {
+	rm -f "$WORK_DIR/monitor.sock"
+	"${qemu_base[@]}" "${boot_firmware[@]}" -serial "file:$1" \
+		-monitor "unix:$WORK_DIR/monitor.sock,server=on,wait=off" &
+	QEMU_PID=$!
+}
+boot_vm "$WORK_DIR/boot-serial.log"
 start=$(date +%s)
 code=""
 while [ -z "$code" ]; do
@@ -246,11 +253,30 @@ got="$(jq -r '"\(.system.firmware) \(.system.secure_boot)"' <<<"$about")"
 [ "$got" = "$want_fw $want_sb" ] || fail "nOS says it booted '$got', want '$want_fw $want_sb'"
 log "nOS booted with $want_fw firmware, Secure Boot $want_sb"
 
-# 10. Update and roll back (with UPGRADE_REPO).
+# 10. The network settings (pre-v1 found 131): the installer's DHCP runs on
+#     systemd-networkd, an unconfirmed change is reverted, a confirmed one is
+#     kept, and stays after a restart.
+bash "$(dirname "$0")/network-test.sh" "https://127.0.0.1:$PORT" "$ADMIN_USER" "$ADMIN_PASS" before-restart ||
+	fail "the network settings"
+log "restarting the installed system"
+python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b"system_powerdown\n")' \
+	"$WORK_DIR/monitor.sock" || fail "cannot reach the QEMU monitor"
+for _ in $(seq 1 60); do
+	kill -0 "$QEMU_PID" 2>/dev/null || break
+	sleep 3
+done
+kill -0 "$QEMU_PID" 2>/dev/null && fail "the installed system did not power off"
+: > "$WORK_DIR/boot2-serial.log"
+boot_vm "$WORK_DIR/boot2-serial.log"
+bash "$(dirname "$0")/network-test.sh" "https://127.0.0.1:$PORT" "$ADMIN_USER" "$ADMIN_PASS" after-restart ||
+	{ tr -cd '\11\12\15\40-\176' < "$WORK_DIR/boot2-serial.log" | tail -n 30; fail "the network settings after a restart"; }
+log "the static address stayed after a restart"
+
+# 11. Update and roll back (with UPGRADE_REPO).
 if [ -n "${UPGRADE_REPO:-}" ]; then
 	next="$(awk '/^Package: /{p=$2} /^Version: / && p=="nosd"{print $2; exit}' "$UPGRADE_REPO/dists/beta/main/binary-amd64/Packages")"
 	bash "$(dirname "$0")/../upgrade/upgrade-test.sh" "https://127.0.0.1:$PORT" "$ADMIN_USER" "$ADMIN_PASS" "$next" ||
 		{ tail -n 20 "$WORK_DIR/repo.log"; fail "update and rollback"; }
 fi
 
-log "PASS: installed, console shows the setup code, the API accepts it, nos-agent works, a share is reached from a client${UPGRADE_REPO:+, update and rollback work}"
+log "PASS: installed, console shows the setup code, the API accepts it, nos-agent works, a share is reached from a client, the network settings are kept or reverted${UPGRADE_REPO:+, update and rollback work}"
