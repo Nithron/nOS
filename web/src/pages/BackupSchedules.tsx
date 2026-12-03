@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { readNumber, scheduleNumbersError, shown } from './backupScheduleNumbers';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { confirmAction } from '@/components/ui/confirm';
@@ -269,6 +270,12 @@ function ScheduleDialog({
       setPickError('Pick at least one share.');
       return;
     }
+
+    const numbers = scheduleNumbersError(frequency, retention);
+    if (numbers) {
+      toast.error(numbers);
+      return;
+    }
     
     setIsSaving(true);
     try {
@@ -373,8 +380,8 @@ function ScheduleDialog({
                   type="number"
                   min="0"
                   max="59"
-                  value={frequency.minute || 0}
-                  onChange={(e) => setFrequency({ ...frequency, minute: parseInt(e.target.value) })}
+                  value={shown(frequency.minute)}
+                  onChange={(e) => setFrequency({ ...frequency, minute: readNumber(e.target.value) })}
                   className="field h-8 w-20"
                 />
               </div>
@@ -388,8 +395,8 @@ function ScheduleDialog({
                     type="number"
                     min="0"
                     max="23"
-                    value={frequency.hour || 0}
-                    onChange={(e) => setFrequency({ ...frequency, hour: parseInt(e.target.value) })}
+                    value={shown(frequency.hour)}
+                    onChange={(e) => setFrequency({ ...frequency, hour: readNumber(e.target.value) })}
                     className="field h-8 w-20"
                   />
                 </div>
@@ -399,8 +406,8 @@ function ScheduleDialog({
                     type="number"
                     min="0"
                     max="59"
-                    value={frequency.minute || 0}
-                    onChange={(e) => setFrequency({ ...frequency, minute: parseInt(e.target.value) })}
+                    value={shown(frequency.minute)}
+                    onChange={(e) => setFrequency({ ...frequency, minute: readNumber(e.target.value) })}
                     className="field h-8 w-20"
                   />
                 </div>
@@ -411,8 +418,8 @@ function ScheduleDialog({
               <div className="mt-2">
                 <label className="mb-1 block text-sm">Day of week</label>
                 <select aria-label="Day of the week"
-                  value={frequency.weekday || 0}
-                  onChange={(e) => setFrequency({ ...frequency, weekday: parseInt(e.target.value) })}
+                  value={shown(frequency.weekday)}
+                  onChange={(e) => setFrequency({ ...frequency, weekday: readNumber(e.target.value) })}
                   className="field h-8 w-auto"
                 >
                   <option value="0">Sunday</option>
@@ -433,8 +440,8 @@ function ScheduleDialog({
                   type="number"
                   min="1"
                   max="31"
-                  value={frequency.day || 1}
-                  onChange={(e) => setFrequency({ ...frequency, day: parseInt(e.target.value) })}
+                  value={shown(frequency.day)}
+                  onChange={(e) => setFrequency({ ...frequency, day: readNumber(e.target.value) })}
                   className="field h-8 w-20"
                 />
               </div>
@@ -468,8 +475,8 @@ function ScheduleDialog({
                 <input aria-label="Keep at least"
                   type="number"
                   min="0"
-                  value={retention.min_keep}
-                  onChange={(e) => setRetention({ ...retention, min_keep: parseInt(e.target.value) })}
+                  value={shown(retention.min_keep)}
+                  onChange={(e) => setRetention({ ...retention, min_keep: readNumber(e.target.value) })}
                   className="field h-8 w-20"
                 />
               </div>
@@ -478,8 +485,8 @@ function ScheduleDialog({
                 <input aria-label="Daily snapshots to keep"
                   type="number"
                   min="0"
-                  value={retention.days}
-                  onChange={(e) => setRetention({ ...retention, days: parseInt(e.target.value) })}
+                  value={shown(retention.days)}
+                  onChange={(e) => setRetention({ ...retention, days: readNumber(e.target.value) })}
                   className="field h-8 w-20"
                 />
               </div>
@@ -488,8 +495,8 @@ function ScheduleDialog({
                 <input aria-label="Weekly snapshots to keep"
                   type="number"
                   min="0"
-                  value={retention.weeks}
-                  onChange={(e) => setRetention({ ...retention, weeks: parseInt(e.target.value) })}
+                  value={shown(retention.weeks)}
+                  onChange={(e) => setRetention({ ...retention, weeks: readNumber(e.target.value) })}
                   className="field h-8 w-20"
                 />
               </div>
@@ -498,8 +505,8 @@ function ScheduleDialog({
                 <input aria-label="Monthly snapshots to keep"
                   type="number"
                   min="0"
-                  value={retention.months}
-                  onChange={(e) => setRetention({ ...retention, months: parseInt(e.target.value) })}
+                  value={shown(retention.months)}
+                  onChange={(e) => setRetention({ ...retention, months: readNumber(e.target.value) })}
                   className="field h-8 w-20"
                 />
               </div>
@@ -508,8 +515,8 @@ function ScheduleDialog({
                 <input aria-label="Yearly snapshots to keep"
                   type="number"
                   min="0"
-                  value={retention.years}
-                  onChange={(e) => setRetention({ ...retention, years: parseInt(e.target.value) })}
+                  value={shown(retention.years)}
+                  onChange={(e) => setRetention({ ...retention, years: readNumber(e.target.value) })}
                   className="field h-8 w-20"
                 />
               </div>
