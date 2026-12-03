@@ -2480,6 +2480,21 @@ described above.
     nosd doesn't serve. Check method + path against the route table. Reported, medium.
 98. **Focus pollers** in `globalNotice.tsx` multiply on each window focus; a
     nosd that is down never shows the banner. Reported, medium.
+    **Fixed** (branch `revision/issue-98-focus-pollers`).
+    - **Before:** confirmed with a test on the old code: after five window
+      focuses it asked nOS 12 times in 20 s instead of twice (each focus
+      started a loop beside the running ones), and with nOS not answering
+      no banner came (only an HTML answer from a misconfigured proxy raised
+      one). Its stop flag was a ref never reset, so after a remount the
+      checks stopped for good.
+    - **Fix:** one timer and one question at a time: a focus asks at once
+      and restarts the 10 s wait. No answer (the network, a timeout) or a
+      502, 503 or 504 shows "nOS is not answering", which goes when it
+      answers again; a 401 or 403 is an answer. The stop flag belongs to
+      each run of the effect.
+    - **After:** three tests: two checks per 20 s after five focuses; the
+      banner comes and goes; which errors count as no answer. The web app
+      type-checks and lints.
 99. **PoolDetails** has no error or not-found state (loads forever); leftover
     `(api as any)` check. Reported, medium.
 100. **Login error codes don't match nosd** (`setup.incomplete` vs
