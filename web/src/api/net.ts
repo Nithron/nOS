@@ -3,18 +3,13 @@ import http from '@/lib/nos-client';
 import type {
   NetworkStatus,
   FirewallState,
-  FirewallPlan,
   WireGuardConfig,
   WireGuardPeerConfig,
   HTTPSConfig,
   TOTPEnrollment,
   TOTPStatus,
   RemoteAccessWizardState,
-  EnableWireGuardRequest,
   AddWireGuardPeerRequest,
-  ConfigureHTTPSRequest,
-  PlanFirewallRequest,
-  ApplyFirewallRequest,
   VerifyTOTPRequest,
   EnrollTOTPRequest,
 } from './net.types';
@@ -36,30 +31,6 @@ export function useFirewallState() {
     refetchInterval: 5000, // Poll more frequently when confirming
   });
 }
-
-export function usePlanFirewall() {
-  const queryClient = useQueryClient();
-  
-  return useMutation<FirewallPlan, Error, PlanFirewallRequest>({
-    mutationFn: (data) => http.post('/v1/net/firewall/plan', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['firewall'] });
-    },
-  });
-}
-
-export function useApplyFirewall() {
-  const queryClient = useQueryClient();
-  
-  return useMutation<void, Error, ApplyFirewallRequest>({
-    mutationFn: (data) => http.post('/v1/net/firewall/apply', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['firewall'] });
-      queryClient.invalidateQueries({ queryKey: ['network'] });
-    },
-  });
-}
-
 export function useConfirmFirewall() {
   const queryClient = useQueryClient();
   
@@ -92,31 +63,6 @@ export function useWireGuardState() {
     refetchInterval: 30000, // Poll every 30 seconds
   });
 }
-
-export function useEnableWireGuard() {
-  const queryClient = useQueryClient();
-  
-  return useMutation<void, Error, EnableWireGuardRequest>({
-    mutationFn: (data) => http.post('/v1/net/wg/enable', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['wireguard'] });
-      queryClient.invalidateQueries({ queryKey: ['network'] });
-    },
-  });
-}
-
-export function useDisableWireGuard() {
-  const queryClient = useQueryClient();
-  
-  return useMutation<void, Error>({
-    mutationFn: () => http.post('/v1/net/wg/disable'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['wireguard'] });
-      queryClient.invalidateQueries({ queryKey: ['network'] });
-    },
-  });
-}
-
 export function useAddWireGuardPeer() {
   const queryClient = useQueryClient();
   
@@ -147,19 +93,6 @@ export function useHTTPSConfig() {
     refetchInterval: 60000, // Poll every minute
   });
 }
-
-export function useConfigureHTTPS() {
-  const queryClient = useQueryClient();
-  
-  return useMutation<void, Error, ConfigureHTTPSRequest>({
-    mutationFn: (data) => http.post('/v1/net/https/configure', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['https'] });
-      queryClient.invalidateQueries({ queryKey: ['network'] });
-    },
-  });
-}
-
 export function useTestHTTPS() {
   return useMutation<{ status: string; message: string }, Error>({
     mutationFn: () => http.post('/v1/net/https/test'),

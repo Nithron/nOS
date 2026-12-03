@@ -1,5 +1,4 @@
 import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom'
-import { Working } from './components/ui/pixel'
 import { AppShell } from './components/layout/AppShell'
 import { useAppliedTheme } from './api/appearance'
 import { Dashboard } from './pages/Dashboard'
@@ -41,10 +40,7 @@ import Banner from './components/Banner'
 import HelpProxy from './pages/HelpProxy'
 import NetworkKeep from './pages/NetworkKeep'
 import { NotFound } from './pages/NotFound'
-import { Toasts } from '@/components/ui/toast'
 import { AuthProvider, AuthGuard } from './lib/auth'
-import { useEffect, useState } from 'react'
-import http, { ApiError } from './lib/nos-client'
 
 // ============================================================================
 // Root Layout with Auth Provider
@@ -94,50 +90,6 @@ function ProtectedLayout() {
 // ============================================================================
 // Setup Guard Component
 // ============================================================================
-
-function SetupGuard({ children }: { children: React.ReactNode }) {
-  const [loading, setLoading] = useState(true)
-  const [needsSetup, setNeedsSetup] = useState(false)
-  
-  useEffect(() => {
-    checkSetupState()
-  }, [])
-  
-  const checkSetupState = async () => {
-    try {
-      const state = await http.get<{firstBoot: boolean}>('/v1/setup/state')
-      setNeedsSetup(state.firstBoot)
-    } catch (err) {
-      const error = err as ApiError
-      if (error.status === 410) {
-        // Setup complete
-        setNeedsSetup(false)
-      } else if (error.status === 502 || error.status === 503) {
-        // Proxy misconfigured or backend down
-        setNeedsSetup(false)
-      } else {
-        console.error('Setup state check failed:', err)
-        setNeedsSetup(false)
-      }
-    } finally {
-      setLoading(false)
-    }
-  }
-  
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Working />
-      </div>
-    )
-  }
-  
-  if (needsSetup) {
-    return <Navigate to="/setup" replace />
-  }
-  
-  return <>{children}</>
-}
 
 // ============================================================================
 // Router Configuration
@@ -198,9 +150,9 @@ const router = createBrowserRouter([
       {
         path: '/login',
         element: (
-          <SetupGuard>
-            <Login />
-          </SetupGuard>
+          // The auth provider sends a first boot to /setup (pre-v1 issue
+          // 115: a guard here and the page asked again).
+          <Login />
         ),
       },
       {
@@ -231,7 +183,6 @@ const router = createBrowserRouter([
 export default function App() {
   return (
     <GlobalNoticeProvider>
-      <Toasts />
       <RouterProvider router={router} />
     </GlobalNoticeProvider>
   )

@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AppIcon, ChevronRightIcon, DownloadIcon, FailedIcon, NoticeIcon, OkIcon, OpenExternalIcon, RestartIcon, SearchIcon, SecurityIcon, StartIcon, StopIcon, WorkingIcon } from '@/components/icons'
+import { AppIcon, ChevronRightIcon, DownloadIcon, FailedIcon, NoticeIcon, OkIcon, RestartIcon, SearchIcon, SecurityIcon, StartIcon, StopIcon, WorkingIcon } from '@/components/icons'
 import { appsApi } from '../api/apps';
 import type { CatalogEntry, InstalledApp } from '../api/apps.types';
 import { cn } from '../lib/utils';
@@ -221,17 +221,6 @@ export function AppCatalog() {
               {/* Version and Size */}
               <div className="mt-auto flex items-center justify-between font-mono text-xs text-ink-2">
                 <span>{/^\d/.test(app.version) ? `v${app.version}` : app.version}</span>
-                {(app as any).repository && (
-                  <a
-                    href={(app as any).repository}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center underline decoration-ink-2 underline-offset-4 hover:text-ink"
-                  >
-                    <OpenExternalIcon className="w-3 h-3 mr-1" />
-                    Source
-                  </a>
-                )}
               </div>
               
               {/* Action Button */}

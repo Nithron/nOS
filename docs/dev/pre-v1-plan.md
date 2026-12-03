@@ -2713,6 +2713,11 @@ described above.
      file. Reported + measured, medium.
 111. **Dead link** to `/docs/dev/observability`; fields nosd never sends
      (`changelog_url`, `repository`). Reported, low.
+     **Fixed** with 113 to 116 (branch `revision/issue-111-116-web-small`):
+     the dashboard's "Troubleshooting" link goes to the help page the
+     app has (`/help/proxy`); the app catalog's "Source" link and the
+     Updates page's changelog link, which read fields nosd never sends,
+     are gone with the field from the types.
 112. **Duplicated helpers**: `formatBytes` ×11, `formatUptime` ×4. Reported, low.
      **Fixed** (branch `revision/issue-112-format-helpers`): one
      `formatBytes` and one `formatUptime`, in `lib/format.ts` (base 1024,
@@ -2726,9 +2731,26 @@ described above.
 113. **Dead files and shims**: `status-pill.tsx`, `textarea.tsx`, the `Toasts`
      shim, unused exports in `api/sync.ts` (15), `api/encryption.ts` (6),
      `api/net.ts` (5). Reported, low.
+     **Fixed** with 111: `status-pill.tsx` and `textarea.tsx` (no
+     importer) are deleted, and the `Toasts` stub (it rendered nothing)
+     with its two uses; `api/encryption.ts` was already gone; 16 unused
+     functions and the 10 types only they used are out of `api/sync.ts`,
+     the five unused hooks out of `api/net.ts`. The web app type-checks.
 114. **Cross-tab logout** listens for a key nothing writes. Reported, low.
+     **Fixed** with 111: signing out writes the key the other tabs listen
+     for (a new value each time, so the event always fires), and they
+     sign out too.
 115. **Setup check runs twice** on `/login`. Reported, low.
+     **Fixed** with 111: on `/login` the setup state was asked by the auth
+     provider, by a guard around the route and by the page itself (three,
+     plus the health check, 98). The auth provider already sends a first
+     boot to `/setup` from any page; the guard and the page's own check
+     are gone. Checked in a browser: the login form shows, with one
+     setup check from the provider and one from the health check (twice
+     each under the development server's strict mode).
 116. **Dead debug output** (`__DEV__` never defined). Reported, low.
+     **Fixed** with 111: the three `__DEV__` lines (never defined, so they
+     never ran) are removed.
 
 ### Mobile
 117. **npm audit**: `image-size` (high, DoS) and the React Native CLI chain (6

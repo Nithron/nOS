@@ -63,27 +63,6 @@ export function Login() {
     }
   }, [setFocus, isBackendUnreachable])
   
-  // Check if we should redirect to setup
-  useEffect(() => {
-    checkSetupState()
-  }, [])
-  
-  const checkSetupState = async () => {
-    try {
-      const state = await http.setup.getState()
-      if (state.firstBoot) {
-        navigate('/setup', { replace: true })
-      }
-    } catch (err) {
-      // If setup returns 410, it's complete - stay on login
-      if (err instanceof APIError && err.status === 410) {
-        return
-      }
-      // For other errors, just continue to login
-      console.error('Setup state check failed:', err)
-    }
-  }
-  
   const onSubmit = async (data: LoginInput) => {
     try {
       setLoading(true)

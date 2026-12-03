@@ -581,7 +581,7 @@ export function Dashboard() {
           <FailedIcon className="h-4 w-4" />
           <AlertDescription>
             Backend unreachable or proxy misconfigured — metrics temporarily unavailable.{' '}
-            <a href="/docs/dev/observability" className="underline">Troubleshooting</a>
+            <a href="/help/proxy" className="underline">Troubleshooting</a>
           </AlertDescription>
         </Alert>
       )}

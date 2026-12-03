@@ -44,16 +44,6 @@ export interface DeviceRegisterResponse {
   server_key_sha256?: string;
 }
 
-export interface DeviceRefreshRequest {
-  refresh_token: string;
-}
-
-export interface DeviceRefreshResponse {
-  device_token: string;
-  refresh_token: string;
-  expires_at: string;
-}
-
 export interface SyncShare {
   share_id: string;
   share_name: string;
@@ -63,64 +53,6 @@ export interface SyncShare {
   file_count: number;
   max_sync_size?: number;
   exclude_patterns?: string[];
-}
-
-export type FileChangeType = 'create' | 'modify' | 'delete' | 'rename';
-
-export interface FileChange {
-  path: string;
-  type: FileChangeType;
-  size?: number;
-  mtime?: string;
-  hash?: string;
-  old_path?: string;
-  is_dir?: boolean;
-}
-
-export interface ChangesResponse {
-  changes: FileChange[];
-  cursor: string;
-  has_more: boolean;
-}
-
-export interface FileMetadata {
-  path: string;
-  size?: number;
-  mtime?: string;
-  hash?: string;
-  is_dir?: boolean;
-  mode?: number;
-}
-
-export interface BlockHash {
-  offset: number;
-  size: number;
-  hash: string;
-  weak?: number;
-}
-
-export interface BlockHashResponse {
-  path: string;
-  size: number;
-  hash: string;
-  block_size: number;
-  blocks: BlockHash[];
-}
-
-export interface SyncState {
-  device_id: string;
-  share_id: string;
-  cursor: string;
-  last_sync: string;
-  total_files: number;
-  total_bytes: number;
-}
-
-export interface SyncStats {
-  total_devices: number;
-  token_cache_size: number;
-  max_devices_per_user: number;
-  device_token_ttl_sec: number;
 }
 
 // Conflict types
@@ -240,24 +172,10 @@ export async function registerDevice(request: DeviceRegisterRequest): Promise<De
 }
 
 /**
- * Refresh device tokens using a refresh token
- */
-export async function refreshDeviceToken(request: DeviceRefreshRequest): Promise<DeviceRefreshResponse> {
-  return http.post<DeviceRefreshResponse>(`${BASE_PATH}/devices/refresh`, request);
-}
-
-/**
  * List all sync devices for the current user
  */
 export async function listDevices(): Promise<{ devices: SyncDevice[]; count: number }> {
   return http.get<{ devices: SyncDevice[]; count: number }>(`${BASE_PATH}/devices`);
-}
-
-/**
- * Get details for a specific device
- */
-export async function getDevice(deviceId: string): Promise<SyncDevice> {
-  return http.get<SyncDevice>(`${BASE_PATH}/devices/${deviceId}`);
 }
 
 /**
@@ -281,63 +199,6 @@ export async function listSyncShares(): Promise<{ shares: SyncShare[]; count: nu
   return http.get<{ shares: SyncShare[]; count: number }>(`${BASE_PATH}/shares`);
 }
 
-/**
- * Get file changes since the given cursor
- */
-export async function getChanges(
-  shareId: string,
-  cursor?: string,
-  limit?: number
-): Promise<ChangesResponse> {
-  const params: Record<string, string> = { share_id: shareId };
-  if (cursor) params.cursor = cursor;
-  if (limit) params.limit = limit.toString();
-  
-  return http.get<ChangesResponse>(`${BASE_PATH}/changes`, params);
-}
-
-/**
- * Get metadata for a single file
- */
-export async function getFileMetadata(shareId: string, path: string): Promise<FileMetadata> {
-  return http.get<FileMetadata>(`${BASE_PATH}/files/${shareId}/metadata`, { path });
-}
-
-/**
- * Get metadata for multiple files
- */
-export async function getFilesMetadata(shareId: string, paths: string[]): Promise<{ files: FileMetadata[] }> {
-  return http.post<{ files: FileMetadata[] }>(`${BASE_PATH}/files/${shareId}/metadata`, { paths });
-}
-
-/**
- * Get block hashes for delta sync
- */
-export async function getBlockHashes(
-  shareId: string,
-  path: string,
-  blockSize?: number
-): Promise<BlockHashResponse> {
-  return http.post<BlockHashResponse>(`${BASE_PATH}/files/${shareId}/hash`, {
-    path,
-    block_size: blockSize,
-  });
-}
-
-/**
- * Get sync state for a share
- */
-export async function getSyncState(shareId: string): Promise<SyncState> {
-  return http.get<SyncState>(`${BASE_PATH}/state/${shareId}`);
-}
-
-/**
- * Update sync state for a share
- */
-export async function updateSyncState(shareId: string, state: Partial<SyncState>): Promise<SyncState> {
-  return http.put<SyncState>(`${BASE_PATH}/state/${shareId}`, state);
-}
-
 // ============================================================================
 // Conflict API Functions
 // ============================================================================
@@ -350,13 +211,6 @@ export async function listConflicts(shareId?: string, unresolvedOnly = true): Pr
   if (shareId) params.share_id = shareId;
   if (unresolvedOnly) params.unresolved_only = 'true';
   return http.get<SyncConflict[]>(`${BASE_PATH}/conflicts`, params);
-}
-
-/**
- * Get a specific conflict
- */
-export async function getConflict(conflictId: string): Promise<SyncConflict> {
-  return http.get<SyncConflict>(`${BASE_PATH}/conflicts/${conflictId}`);
 }
 
 /**
@@ -387,13 +241,6 @@ export async function listActivity(
   };
   if (shareId) params.share_id = shareId;
   return http.get<ActivityListResponse>(`${BASE_PATH}/activity`, params);
-}
-
-/**
- * Get recent sync activity
- */
-export async function getRecentActivity(limit = 20): Promise<SyncActivity[]> {
-  return http.get<SyncActivity[]>(`${BASE_PATH}/activity/recent`, { limit: limit.toString() });
 }
 
 /**
@@ -434,33 +281,10 @@ export async function createSharedFolder(
 }
 
 /**
- * Get a specific shared folder
- */
-export async function getSharedFolder(folderId: string): Promise<SharedFolder> {
-  return http.get<SharedFolder>(`${BASE_PATH}/shared-folders/${folderId}`);
-}
-
-/**
  * Delete a shared folder
  */
 export async function deleteSharedFolder(folderId: string): Promise<void> {
   return http.del<void>(`${BASE_PATH}/shared-folders/${folderId}`);
-}
-
-/**
- * Add a member to a shared folder
- */
-export async function addFolderMember(
-  folderId: string,
-  userId: string,
-  username: string,
-  permission: SharePermission
-): Promise<SharedFolder> {
-  return http.post<SharedFolder>(`${BASE_PATH}/shared-folders/${folderId}/members`, {
-    user_id: userId,
-    username,
-    permission,
-  });
 }
 
 /**
@@ -471,44 +295,10 @@ export async function removeFolderMember(folderId: string, userId: string): Prom
 }
 
 /**
- * Update a member's permission
- */
-export async function updateFolderMember(
-  folderId: string,
-  userId: string,
-  permission: SharePermission
-): Promise<SharedFolder> {
-  return http.put<SharedFolder>(`${BASE_PATH}/shared-folders/${folderId}/members/${userId}`, {
-    permission,
-  });
-}
-
-/**
  * List pending invitations
  */
 export async function listPendingInvites(): Promise<{ invites: ShareInvite[]; count: number }> {
   return http.get<{ invites: ShareInvite[]; count: number }>(`${BASE_PATH}/invites`);
-}
-
-/**
- * Create an invitation
- */
-export async function createInvite(
-  folderId: string,
-  inviterName: string,
-  inviteeId: string,
-  inviteeEmail: string,
-  permission: SharePermission,
-  message?: string
-): Promise<ShareInvite> {
-  return http.post<ShareInvite>(`${BASE_PATH}/invites`, {
-    folder_id: folderId,
-    inviter_name: inviterName,
-    invitee_id: inviteeId,
-    invitee_email: inviteeEmail,
-    permission,
-    message,
-  });
 }
 
 /**
@@ -544,20 +334,6 @@ export function formatDeviceType(type: DeviceType): string {
 }
 
 /**
- * Get icon name for device type
- */
-export function getDeviceIcon(type: DeviceType): string {
-  const icons: Record<DeviceType, string> = {
-    windows: 'monitor',
-    linux: 'terminal',
-    macos: 'laptop',
-    android: 'smartphone',
-    ios: 'smartphone',
-  };
-  return icons[type] || 'device-unknown';
-}
-
-/**
  * Format relative time
  */
 export function formatRelativeTime(dateString: string | undefined): string {
@@ -589,18 +365,6 @@ export function isDeviceActive(device: SyncDevice): boolean {
   const diffMs = now.getTime() - lastSeen.getTime();
   const diffHours = diffMs / (1000 * 60 * 60);
   return diffHours < 24;
-}
-
-/**
- * Generate QR code data for mobile device registration
- */
-export function generateDeviceQRData(serverUrl: string, setupToken: string): string {
-  return JSON.stringify({
-    type: 'nos-sync',
-    version: 1,
-    server: serverUrl,
-    token: setupToken,
-  });
 }
 
 // ============================================================================
