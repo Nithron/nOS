@@ -105,7 +105,7 @@ export function EmailFields({
         <Label htmlFor="ch-user">User</Label>
         <Input
           id="ch-user"
-          className="font-mono"
+          className="font-mono disabled:border-hairline disabled:bg-ink/[.05]"
           autoComplete="off"
           spellCheck={false}
           value={e.user}
@@ -119,8 +119,8 @@ export function EmailFields({
         value={e.password}
         onChange={(password) => edit({ password })}
         disabled={!pwOk}
+        disabledNote="nOS sends no password without encryption, except to this machine."
       />
-      {!pwOk && <Help>nOS sends no password without encryption, except to this machine.</Help>}
       <div className="space-y-2">
         <Label htmlFor="ch-from">From</Label>
         <Input
@@ -217,9 +217,12 @@ export function WebhookFields({
         <legend className="mb-2 text-sm font-medium">Extra headers</legend>
         {w.headers.map((h, i) => (
           <div key={i} className="space-y-2 border-l border-rule pl-3">
+            <span id={`ch-header-name-${i}`} className="block text-sm font-medium">
+              Name
+            </span>
             <div className="flex gap-2">
               <Input
-                aria-label={`Header ${i + 1}, name`}
+                aria-labelledby={`ch-header-name-${i}`}
                 className="font-mono"
                 autoComplete="off"
                 spellCheck={false}
@@ -243,7 +246,8 @@ export function WebhookFields({
             </div>
             <SecretField
               id={`ch-header-${i}`}
-              label={`Value of ${h.name || `header ${i + 1}`}`}
+              label="Value"
+              removable={false}
               value={h.value}
               onChange={(value) =>
                 edit({ headers: w.headers.map((x, j) => (j === i ? { ...x, value } : x)) })

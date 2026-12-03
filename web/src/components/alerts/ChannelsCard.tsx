@@ -55,6 +55,40 @@ function ErrorText({ text }: { text: string }) {
   )
 }
 
+/** An address breaks only after "@" or ".", never inside a word. */
+function Address({ text }: { text: string }) {
+  const parts = text.split(/(?<=[@.])/)
+  return (
+    <span className="inline-block max-w-full align-top [overflow-wrap:normal] [word-break:keep-all]">
+      {parts.map((p, i) => (
+        <span key={i}>
+          {p}
+          {i < parts.length - 1 && <wbr />}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** Where a channel sends: email addresses as unbreakable pieces, broken
+ * only after ", "; other addresses anywhere. */
+function WhereText({ ch }: { ch: NotificationChannel }) {
+  if (ch.type !== 'email')
+    return <p className="font-mono text-xs [overflow-wrap:anywhere]">{channelWhere(ch)}</p>
+  const to: string[] = (ch.config?.to ?? []).filter(Boolean)
+  return (
+    <p className="font-mono text-xs [word-break:keep-all]">
+      email to{' '}
+      {to.map((a, i) => (
+        <span key={a + i}>
+          <Address text={a} />
+          {i < to.length - 1 && ', '}
+        </span>
+      ))}
+    </p>
+  )
+}
+
 function Result({ ch, test }: { ch: NotificationChannel; test?: TestState }) {
   if (test?.kind === 'sending') return <span className="text-sm">Sending a test</span>
   if (test?.kind === 'sent')
@@ -195,7 +229,7 @@ export function ChannelsCard() {
             >
               <div className="min-w-0">
                 <p className="font-medium">{ch.name}</p>
-                <p className="break-all font-mono text-xs">{channelWhere(ch)}</p>
+                <WhereText ch={ch} />
                 {quiet(ch)}
               </div>
               <div className="min-w-0">

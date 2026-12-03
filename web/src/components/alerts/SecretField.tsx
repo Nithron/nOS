@@ -17,6 +17,10 @@ interface SecretFieldProps {
   /** Help under the field, before the line about root. */
   help?: string
   disabled?: boolean
+  /** Shown instead of the help while disabled: why. */
+  disabledNote?: string
+  /** A header's value can't be removed alone: its row is removed. */
+  removable?: boolean
 }
 
 function Password({
@@ -45,7 +49,7 @@ function Password({
         data-1p-ignore
         data-lpignore="true"
         spellCheck={false}
-        className="font-mono"
+        className="font-mono disabled:border-hairline disabled:bg-ink/[.05]"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
@@ -65,7 +69,16 @@ function Password({
   )
 }
 
-export function SecretField({ id, label, value, onChange, help, disabled }: SecretFieldProps) {
+export function SecretField({
+  id,
+  label,
+  value,
+  onChange,
+  help,
+  disabled,
+  disabledNote,
+  removable = true,
+}: SecretFieldProps) {
   const helpId = `${id}-help`
   return (
     <div className="space-y-2">
@@ -86,13 +99,15 @@ export function SecretField({ id, label, value, onChange, help, disabled }: Secr
               >
                 Replace
               </button>
-              <button
-                type="button"
-                className="btn btn-line"
-                onClick={() => onChange({ state: 'removed' })}
-              >
-                Remove
-              </button>
+              {removable && (
+                <button
+                  type="button"
+                  className="btn btn-line"
+                  onClick={() => onChange({ state: 'removed' })}
+                >
+                  Remove
+                </button>
+              )}
             </>
           ) : (
             <button
@@ -126,8 +141,7 @@ export function SecretField({ id, label, value, onChange, help, disabled }: Secr
         </div>
       )}
       <p id={helpId} className="text-sm text-muted-foreground">
-        {help ? `${help} ` : ''}
-        {SECRET_HELP}
+        {disabled && disabledNote ? disabledNote : `${help ? `${help} ` : ''}${SECRET_HELP}`}
       </p>
     </div>
   )

@@ -57,8 +57,8 @@ export function ChannelDialog({ editing, onClose, onSaved }: ChannelDialogProps)
   const [tried, setTried] = useState(false)
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const frame = useRef<HTMLDivElement>(null)
-  const scroller = useRef<HTMLDivElement>(null)
-  const below = useContentBelow(scroller, [form.kind, open, phase.kind])
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const below = useContentBelow(scroller)
   const zone = useQuery({
     queryKey: ['system', 'timezone'],
     queryFn: systemApi.timezone,
@@ -127,7 +127,7 @@ export function ChannelDialog({ editing, onClose, onSaved }: ChannelDialogProps)
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div
-          ref={scroller}
+          ref={setScroller}
           className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-1"
           {...inertWhen(busy)}
         >
