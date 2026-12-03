@@ -1946,6 +1946,19 @@
         ]
       }
     },
+    "/api/v1/net/https/retry": {
+      "post": {
+        "operationId": "postNetHttpsRetry",
+        "responses": {
+          "default": {
+            "description": "See docs/api/versioning-and-errors.md for the error format."
+          }
+        },
+        "tags": [
+          "net"
+        ]
+      }
+    },
     "/api/v1/net/https/test": {
       "post": {
         "operationId": "postNetHttpsTest",

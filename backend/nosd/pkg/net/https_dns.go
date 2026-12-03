@@ -137,3 +137,57 @@ func lastLines(log []string, n int) string {
 	}
 	return strings.Join(log, " / ")
 }
+
+// Refresh reads a DNS-01 certificate's end and the renewal timer's last
+// result, so the settings show a renewal that failed.
+func (hm *HTTPSManager) Refresh(ctx context.Context) {
+	hm.mu.RLock()
+	c := *hm.config
+	hm.mu.RUnlock()
+	if c.Mode != HTTPSModeDNS01 || c.Status != "active" {
+		return
+	}
+	var info struct {
+		NotAfter time.Time `json:"not_after"`
+		Renewal  *struct {
+			At    time.Time `json:"at"`
+			OK    bool      `json:"ok"`
+			Error string    `json:"error"`
+		} `json:"renewal"`
+	}
+	if hm.agent.GetJSON(ctx, "/v1/acme/certificate?domain="+c.Domain, &info) != nil {
+		return
+	}
+	hm.mu.Lock()
+	defer hm.mu.Unlock()
+	if hm.config.Job != c.Job {
+		return
+	}
+	if !info.NotAfter.IsZero() {
+		hm.config.Expiry = &info.NotAfter
+	}
+	hm.config.RenewalError = ""
+	if r := info.Renewal; r != nil {
+		at := r.At
+		hm.config.LastRenewal = &at
+		if !r.OK {
+			hm.config.RenewalError = r.Error
+			if hm.config.RenewalError == "" {
+				hm.config.RenewalError = "the renewal failed without a message"
+			}
+		}
+	}
+	_ = hm.save()
+}
+
+// Retry asks again with the saved settings; the DNS provider's
+// credentials stay as they are.
+func (hm *HTTPSManager) Retry() error {
+	hm.mu.RLock()
+	c := *hm.config
+	hm.mu.RUnlock()
+	if c.Mode == HTTPSModeSelfSigned {
+		return fmt.Errorf("there is no certificate to ask for: the self-signed one needs none")
+	}
+	return hm.Configure(ConfigureHTTPSRequest{Mode: c.Mode, Domain: c.Domain, Email: c.Email, DNSProvider: c.DNSProvider, Directory: c.Directory})
+}

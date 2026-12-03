@@ -142,6 +142,9 @@ type HTTPSConfig struct {
 	// certificate job being followed.
 	Directory string `json:"directory,omitempty"`
 	Job       string `json:"job,omitempty"`
+	// RenewalError: the renewal timer's last run failed (while the
+	// certificate is still valid); LastRenewal is when it ran.
+	RenewalError string `json:"renewal_error,omitempty"`
 }
 
 // TOTPConfig represents TOTP configuration for a user

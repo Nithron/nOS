@@ -69,6 +69,7 @@ func (h *NetHandler) Routes() chi.Router {
 	r.Get("/https/config", h.GetHTTPSConfig)
 	r.Post("/https/configure", h.ConfigureHTTPS)
 	r.Post("/https/test", h.TestHTTPS)
+	r.Post("/https/retry", h.RetryHTTPS)
 
 	// Remote Access Wizard
 	r.Post("/wizard/start", h.StartWizard)
@@ -265,6 +266,7 @@ func (h *NetHandler) RemoveWireGuardPeer(w http.ResponseWriter, r *http.Request)
 // HTTPS/ACME handlers
 
 func (h *NetHandler) GetHTTPSConfig(w http.ResponseWriter, r *http.Request) {
+	h.httpsMgr.Refresh(r.Context()) // a DNS-01 certificate's end and last renewal (F-12)
 	config, err := h.httpsMgr.GetConfig()
 	if err != nil {
 		h.writeError(w, http.StatusInternalServerError, err.Error())
@@ -596,4 +598,14 @@ func (h *NetHandler) syncWireGuardPort() {
 	if st, err := h.wgMgr.GetState(); err == nil && st.ListenPort > 0 {
 		h.firewallMgr.SetWireGuardPort(st.ListenPort)
 	}
+}
+
+// RetryHTTPS asks for the certificate again with the saved settings (F-12).
+func (h *NetHandler) RetryHTTPS(w http.ResponseWriter, r *http.Request) {
+	if err := h.httpsMgr.Retry(); err != nil {
+		h.writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	config, _ := h.httpsMgr.GetConfig()
+	h.writeJSON(w, config)
 }

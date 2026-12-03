@@ -138,6 +138,9 @@ after="$(in_box "openssl x509 -noout -fingerprint -sha256 -in /var/lib/nos/acme/
 [ "$before" != "$after" ] || fail "the renewal didn't replace the certificate"
 served="$(in_box "openssl s_client -connect 127.0.0.1:443 -servername $DNSNAME </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256")"
 [ "$served" = "$after" ] || fail "Caddy serves the old certificate after the renewal: $served"
+in_box 'grep -q "\"ok\":true" /var/lib/nos/acme/renewal.json' || fail "the renewal's result isn't recorded: $(in_box 'cat /var/lib/nos/acme/renewal.json')"
+api GET /api/v1/net/https/config | jq -e '.status == "active" and (.renewal_error // "") == "" and .last_renewal != null' >/dev/null ||
+	fail "the HTTPS settings after the renewal: $(api GET /api/v1/net/https/config | jq -c .)"
 log "ok: renewed and served"
 
 api POST /api/v1/net/https/configure '{"mode":"self_signed"}' >/dev/null || fail "back to self-signed after DNS-01"

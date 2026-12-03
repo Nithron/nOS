@@ -196,7 +196,8 @@ r=(); [ -n "$8" ] && r=(--dns.resolvers "$8")
 d=(); [ "$6" = renew ] && d=(--days "$7")
 lego --accept-tos --email "$1" --dns "$2" --domains "$3" --path "$4" --server "$5" "${r[@]}" "$6" "${d[@]}"
 chgrp caddy "$4/certificates/$3.crt" "$4/certificates/$3.key"
-chmod 0640 "$4/certificates/$3.crt" "$4/certificates/$3.key"`
+chmod 0640 "$4/certificates/$3.crt" "$4/certificates/$3.key"
+[ "$6" = run ] && rm -f "$4/renewal.json" || true`
 	args := []string{"systemd-run", "--unit=nos-acme-" + req.Job, "--description=nOS certificate " + req.Domain, "--no-block",
 		"--remain-after-exit", "--property=Type=oneshot", "--property=EnvironmentFile=" + filepath.Join(acmeEtc, "dns.env")}
 	if req.CAFile != "" {
@@ -297,6 +298,13 @@ func handleAcmeCertificate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	// The renewal timer's last result (acme-renew.sh), when there is one.
+	if b, err := os.ReadFile(filepath.Join(acmeLib, "renewal.json")); err == nil {
+		var renewal map[string]any
+		if json.Unmarshal(b, &renewal) == nil {
+			info["renewal"] = renewal
+		}
 	}
 	writeJSON(w, http.StatusOK, info)
 }

@@ -12,9 +12,10 @@ import (
 
 // acmeAgent answers the agent's ACME calls: the job runs, then ends.
 type acmeAgent struct {
-	mu     sync.Mutex
-	posts  map[string][]map[string]any
-	states []acmeUnit // returned in turn, the last one repeated
+	mu      sync.Mutex
+	posts   map[string][]map[string]any
+	states  []acmeUnit // returned in turn, the last one repeated
+	renewal map[string]any
 }
 
 func (a *acmeAgent) PostJSON(_ context.Context, path string, body any, _ any) error {
@@ -41,7 +42,11 @@ func (a *acmeAgent) GetJSON(_ context.Context, path string, out any) error {
 			a.states = a.states[1:]
 		}
 	case strings.HasPrefix(path, "/v1/acme/certificate"):
-		v = map[string]any{"not_after": "2027-03-03T22:00:00Z"}
+		m := map[string]any{"not_after": "2027-03-03T22:00:00Z"}
+		if a.renewal != nil {
+			m["renewal"] = a.renewal
+		}
+		v = m
 	}
 	b, _ := json.Marshal(v)
 	return json.Unmarshal(b, out)
@@ -146,4 +151,33 @@ func TestDNS01SupersededAndTestDirectory(t *testing.T) {
 	if c, _ := hm.GetConfig(); c.Mode != HTTPSModeSelfSigned || c.Status != "active" || len(agent.sent("/v1/caddy/public-site")) != 0 {
 		t.Fatalf("a superseded job changed the settings: %+v", c)
 	}
+}
+
+// A failed renewal shows while the certificate is still valid; a retry
+// asks again with the saved settings and no credentials.
+func TestDNS01RenewalAndRetry(t *testing.T) {
+	fastDNSPolling(t)
+	agent := &acmeAgent{states: []acmeUnit{{State: "succeeded"}}}
+	hm := NewHTTPSManager(filepath.Join(t.TempDir(), "https.json"), agent)
+	if err := hm.Configure(ConfigureHTTPSRequest{Mode: HTTPSModeDNS01, Domain: "nas.example.org", Email: "me@example.org", DNSProvider: "cloudflare",
+		DNSCredentials: map[string]string{"CLOUDFLARE_DNS_API_TOKEN": "tok"}}); err != nil {
+		t.Fatal(err)
+	}
+	waitStatus(t, hm, "active")
+	agent.mu.Lock()
+	agent.renewal = map[string]any{"at": "2027-02-01T03:12:00Z", "ok": false, "error": "cloudflare: invalid request headers"}
+	agent.mu.Unlock()
+	hm.Refresh(context.Background())
+	c, _ := hm.GetConfig()
+	if c.RenewalError != "cloudflare: invalid request headers" || c.LastRenewal == nil || c.Status != "active" {
+		t.Fatalf("after a failed renewal: %+v", c)
+	}
+	if err := hm.Retry(); err != nil {
+		t.Fatal(err)
+	}
+	asks := agent.sent("/v1/acme/dns")
+	if len(asks) != 2 || asks[1]["credentials"] != nil || asks[1]["provider"] != "cloudflare" || asks[1]["domain"] != "nas.example.org" {
+		t.Fatalf("the retry asked: %v", asks)
+	}
+	waitStatus(t, hm, "active")
 }
