@@ -34,19 +34,9 @@ func NewNotifier(logger zerolog.Logger) *Notifier {
 	}
 }
 
-// Send sends a notification through a channel
+// Send sends a notification through a channel. Quiet hours, the rate
+// limit and the channel's last result are the engine's queue's (F-11).
 func (n *Notifier) Send(channel *NotificationChannel, msg NotificationMessage) error {
-	// Check quiet hours
-	if n.isQuietHours(channel.QuietHours) {
-		n.logger.Debug().Str("channel", channel.Name).Msg("Skipping notification during quiet hours")
-		return nil
-	}
-
-	// Check rate limit
-	if !n.checkRateLimit(channel) {
-		return fmt.Errorf("rate limit exceeded")
-	}
-
 	// Send based on channel type
 	var err error
 	switch channel.Type {
@@ -58,15 +48,6 @@ func (n *Notifier) Send(channel *NotificationChannel, msg NotificationMessage) e
 		err = n.sendNtfy(channel, msg)
 	default:
 		err = fmt.Errorf("unsupported channel type: %s", channel.Type)
-	}
-
-	// Update channel metadata
-	now := time.Now()
-	channel.LastUsed = &now
-	if err != nil {
-		channel.LastError = err.Error()
-	} else {
-		channel.LastError = ""
 	}
 
 	return err
@@ -403,67 +384,6 @@ func (n *Notifier) sendNtfy(channel *NotificationChannel, msg NotificationMessag
 	}
 
 	return nil
-}
-
-// isQuietHours checks if current time is within quiet hours
-func (n *Notifier) isQuietHours(qh *QuietHours) bool {
-	if qh == nil || !qh.Enabled {
-		return false
-	}
-
-	now := time.Now()
-
-	// Check weekends
-	if qh.Weekends {
-		weekday := now.Weekday()
-		if weekday == time.Saturday || weekday == time.Sunday {
-			return false // Not quiet on weekends
-		}
-	}
-
-	// Parse quiet hours
-	startTime, err := time.Parse("15:04", qh.StartTime)
-	if err != nil {
-		return false
-	}
-
-	endTime, err := time.Parse("15:04", qh.EndTime)
-	if err != nil {
-		return false
-	}
-
-	// Adjust to today's date
-	startTime = time.Date(now.Year(), now.Month(), now.Day(),
-		startTime.Hour(), startTime.Minute(), 0, 0, now.Location())
-	endTime = time.Date(now.Year(), now.Month(), now.Day(),
-		endTime.Hour(), endTime.Minute(), 0, 0, now.Location())
-
-	// Handle overnight quiet hours
-	if endTime.Before(startTime) {
-		// Quiet hours span midnight
-		return now.After(startTime) || now.Before(endTime)
-	}
-
-	return now.After(startTime) && now.Before(endTime)
-}
-
-// checkRateLimit checks if rate limit is exceeded
-func (n *Notifier) checkRateLimit(channel *NotificationChannel) bool {
-	if channel.RateLimit <= 0 {
-		return true // No rate limit
-	}
-
-	// Simple rate limit check based on last used time
-	if channel.LastUsed != nil {
-		timeSinceLastUse := time.Since(*channel.LastUsed)
-		minInterval := time.Hour / time.Duration(channel.RateLimit)
-
-		if timeSinceLastUse < minInterval {
-			return false
-		}
-	}
-
-	return true
 }
 
 // mapConfig maps interface config to struct

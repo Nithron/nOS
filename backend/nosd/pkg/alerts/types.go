@@ -83,9 +83,12 @@ type QuietHours struct {
 
 // AlertEvent represents a fired alert
 type AlertEvent struct {
-	ID       string   `json:"id"`
-	RuleID   string   `json:"rule_id"`
-	RuleName string   `json:"rule_name"`
+	ID       string `json:"id"`
+	RuleID   string `json:"rule_id"`
+	RuleName string `json:"rule_name"`
+	// Kind and Key: an event alert's (F-11); empty for a metric rule's.
+	Kind     string   `json:"kind,omitempty"`
+	Key      string   `json:"key,omitempty"`
 	Severity Severity `json:"severity"`
 	State    string   `json:"state"` // firing, cleared
 
