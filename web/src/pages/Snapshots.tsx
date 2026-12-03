@@ -3,9 +3,10 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction } from '@/components/ui/confirm';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
-import { AddIcon, DeleteIcon, PoolIcon, RefreshIcon, WarningIcon } from '@/components/icons'
+import { AddIcon, DeleteIcon, PoolIcon, RefreshIcon } from '@/components/icons'
 import { backupApi } from '@/api/backup';
 import { SnapshotTargets } from '@/components/backup/SnapshotTargets';
+import { RestoreFromSnapshot } from '@/components/backup/restore/RestoreFromSnapshot';
 import type { Snapshot } from '@/api/backup.types';
 import { formatBytes } from '@/lib/utils';
 import { toast } from '@/components/ui/toast';
@@ -24,6 +25,8 @@ export default function Snapshots() {
   });
   
   // Fetch stats
+  // The shares' names, for the restore dialog.
+  const targets = useQuery({ queryKey: ['backup-targets'], queryFn: backupApi.targets });
   const { data: stats } = useQuery({
     queryKey: ['snapshot-stats'],
     queryFn: () => backupApi.snapshots.stats(),
@@ -213,8 +216,13 @@ export default function Snapshots() {
       
       {/* Restore Dialog */}
       {showRestoreDialog && selectedSnapshot && (
-        <RestoreDialog
+        <RestoreFromSnapshot
           snapshot={selectedSnapshot}
+          shareName={
+            targets.data?.find((t) => t.path === selectedSnapshot.subvolume)?.name ??
+            selectedSnapshot.subvolume.split('/').pop() ??
+            selectedSnapshot.subvolume
+          }
           onClose={() => {
             setShowRestoreDialog(false);
             setSelectedSnapshot(null);
@@ -318,186 +326,3 @@ function CreateSnapshotDialog({
   );
 }
 
-// Restore Dialog Component
-function RestoreDialog({ 
-  snapshot, 
-  onClose 
-}: { 
-  snapshot: Snapshot;
-  onClose: () => void;
-}) {
-  const [restoreType, setRestoreType] = useState<'full' | 'files'>('files');
-  const [targetPath, setTargetPath] = useState('');
-  const [isCreatingPlan, setIsCreatingPlan] = useState(false);
-  const [plan, setPlan] = useState<any>(null);
-  
-  const handleCreatePlan = async () => {
-    if (!targetPath) {
-      toast.error('Enter a target path');
-      return;
-    }
-    
-    setIsCreatingPlan(true);
-    try {
-      const result = await backupApi.restore.createPlan({
-        source_type: 'local',
-        source_id: snapshot.id,
-        restore_type: restoreType,
-        target_path: targetPath,
-      });
-      setPlan(result);
-    } catch {
-      toast.error('Failed to create restore plan');
-    } finally {
-      setIsCreatingPlan(false);
-    }
-  };
-  
-  const handleApplyRestore = async () => {
-    if (!plan) return;
-    
-    try {
-      await backupApi.restore.apply({
-        source_type: 'local',
-        source_id: snapshot.id,
-        restore_type: restoreType,
-        target_path: targetPath,
-      });
-      toast.success('Restore started');
-      onClose();
-    } catch {
-      toast.error('Failed to start restore');
-    }
-  };
-  
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open && !isCreatingPlan) onClose(); }}>
-      <DialogContent className="block max-w-2xl max-h-[80vh] overflow-y-auto" aria-describedby={undefined}>
-        <DialogTitle className="text-lg font-[560] mb-4">Restore from snapshot</DialogTitle>
-        
-        <div className="border border-hairline p-4 mb-4">
-          <p className="text-sm text-muted-foreground">Restoring from:</p>
-          <p className="font-medium">{snapshot.path}</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Created {formatDistanceToNow(new Date(snapshot.created_at), { addSuffix: true })}
-          </p>
-        </div>
-        
-        {!plan ? (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Restore type
-              </label>
-              <div className="space-y-2">
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    value="files"
-                    checked={restoreType === 'files'}
-                    onChange={() => setRestoreType('files')}
-                    className="mr-2"
-                  />
-                  <div>
-                    <span>File-level restore</span>
-                    <p className="text-xs text-muted-foreground">
-                      Copy specific files without affecting the system
-                    </p>
-                  </div>
-                </label>
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    value="full"
-                    checked={restoreType === 'full'}
-                    onChange={() => setRestoreType('full')}
-                    className="mr-2"
-                  />
-                  <div>
-                    <span>Full subvolume restore</span>
-                    <p className="text-xs text-muted-foreground">
-                      Replace entire subvolume (requires service restart)
-                    </p>
-                  </div>
-                </label>
-              </div>
-            </div>
-            
-            <div>
-              <label htmlFor="targetPath" className="block text-sm font-medium mb-2">
-                Target path
-              </label>
-              <input
-                id="targetPath"
-                type="text"
-                value={targetPath}
-                onChange={(e) => setTargetPath(e.target.value)}
-                placeholder={restoreType === 'full' ? '/' : '/home/user/restored-files'}
-                className="field"
-              />
-            </div>
-            
-            <div className="flex justify-end space-x-2">
-              <button onClick={onClose} className="btn">
-                Cancel
-              </button>
-              <button
-                onClick={handleCreatePlan}
-                className="btn btn-primary"
-                disabled={isCreatingPlan}
-              >
-                {isCreatingPlan ? 'Creating the plan…' : 'Create restore plan'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="border border-status-warning p-4">
-              <div className="flex items-start space-x-3">
-                <WarningIcon className="w-5 h-5 text-status-warning-text mt-0.5" />
-                <div>
-                  <p className="font-medium text-status-warning-text">Restore plan</p>
-                  <p className="text-sm mt-1">
-                    Estimated time: {Math.round(plan.estimated_time_seconds / 60)} minutes
-                  </p>
-                  {plan.requires_stop && plan.requires_stop.length > 0 && (
-                    <p className="text-sm mt-1">
-                      Services to stop: {plan.requires_stop.join(', ')}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-            
-            <div>
-              <p className="text-sm font-medium mb-2">Actions to perform:</p>
-              <div className="space-y-1">
-                {plan.actions.map((action: any, index: number) => (
-                  <div key={index} className="text-sm flex items-center space-x-2">
-                    <span className="text-muted-foreground">{index + 1}.</span>
-                    <span>{action.description}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            
-            <div className="flex justify-end space-x-2">
-              <button
-                onClick={() => setPlan(null)}
-                className="btn"
-              >
-                Back
-              </button>
-              <button
-                onClick={handleApplyRestore}
-                className="btn btn-primary"
-              >
-                Apply restore
-              </button>
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}

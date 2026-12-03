@@ -69,7 +69,7 @@ func TestRestoreFromSnapshotIntoANewFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if folder != "Restored from snapshot 2026-12-03 18-00-00" {
+	if folder != "Restored from snapshot 2026-12-03 18-00-00 UTC" {
 		t.Fatalf("folder %q", folder)
 	}
 	dest := filepath.Join(share, folder)

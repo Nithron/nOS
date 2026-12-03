@@ -120,13 +120,13 @@ func listSnapshotDir(snap, rel string) ([]snapshotEntry, error) {
 	return out, nil
 }
 
-// restoreFolderName: "Restored from snapshot 2026-12-03 18-00-00" for
-// <...>/.snapshots/20261203-180000-manual.
+// restoreFolderName: "Restored from snapshot 2026-12-03 18-00-00 UTC" for
+// <...>/.snapshots/20261203-180000-manual (snapshot names are in UTC).
 func restoreFolderName(snap string) string {
 	base := filepath.Base(snap)
 	if len(base) >= 15 {
 		d, t := base[:8], base[9:15]
-		return fmt.Sprintf("Restored from snapshot %s-%s-%s %s-%s-%s", d[:4], d[4:6], d[6:8], t[:2], t[2:4], t[4:6])
+		return fmt.Sprintf("Restored from snapshot %s-%s-%s %s-%s-%s UTC", d[:4], d[4:6], d[6:8], t[:2], t[2:4], t[4:6])
 	}
 	return "Restored from snapshot " + base
 }
