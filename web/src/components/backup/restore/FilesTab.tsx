@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronRightIcon, FailedIcon, FileIcon, FolderIcon, WarningIcon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
 import { backupApi } from '@/api/backup'
 import type { Snapshot } from '@/api/backup.types'
 import { formatBytes } from '@/lib/format'
@@ -186,9 +187,10 @@ export function FilesTab({ snapshot, shareName, picks, setPicks, busy }: FilesTa
           <p className="p-4 text-sm text-muted-foreground">This folder is empty.</p>
         ) : (
           <ul ref={listRef} className={`divide-y divide-hairline ${stale ? 'opacity-50' : ''}`}>
-            <li className="hidden grid-cols-[2rem_1fr_7rem_11rem] items-center gap-3 px-2 py-2 text-xs text-muted-foreground sm:grid">
+            <li className="flex items-center gap-3 px-2 py-1.5 text-xs text-muted-foreground sm:grid sm:grid-cols-[2rem_1fr_6.5rem_13.5rem] sm:py-2">
               <input
                 ref={allRef}
+                id="pick-all"
                 type="checkbox"
                 aria-label="Pick all listed"
                 disabled={!!covering || selectable.length === 0}
@@ -196,9 +198,12 @@ export function FilesTab({ snapshot, shareName, picks, setPicks, busy }: FilesTa
                 onChange={(e) => pickAll(e.target.checked)}
                 className="h-4 w-4"
               />
-              <span>Name</span>
-              <span className="text-right">Size</span>
-              <span>Modified</span>
+              <label htmlFor="pick-all" className="sm:hidden">
+                Pick all
+              </label>
+              <span className="hidden sm:block">Name</span>
+              <span className="hidden text-right sm:block">Size</span>
+              <span className="hidden sm:block">Modified</span>
             </li>
             {rows.map((e) => {
               const p = joinPath(folder, e.name)
@@ -208,10 +213,14 @@ export function FilesTab({ snapshot, shareName, picks, setPicks, busy }: FilesTa
                 setPicks(on ? addPick(picks, p) : removePick(picks, p))
               const meta = (
                 <>
-                  <span className="font-mono text-sm tabular-nums sm:text-right">
+                  <span
+                    className={`font-mono text-sm tabular-nums sm:text-right ${e.dir ? 'hidden sm:block' : ''}`}
+                  >
                     {e.dir ? '' : formatBytes(e.size)}
                   </span>
-                  <span className="whitespace-nowrap font-mono text-sm tabular-nums">{formatDateTime(e.mtime)}</span>
+                  <span className="whitespace-nowrap font-mono text-sm tabular-nums">
+                    {formatDateTime(e.mtime)}
+                  </span>
                 </>
               )
               return (
@@ -237,7 +246,7 @@ export function FilesTab({ snapshot, shareName, picks, setPicks, busy }: FilesTa
                       >
                         <FolderIcon className="h-4 w-4 shrink-0 text-ink" />
                         <span className="truncate">{e.name}</span>
-                        <ChevronRightIcon className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+                        <ChevronRightIcon className="ml-auto h-4 w-4 shrink-0 text-muted-foreground sm:ml-0" />
                       </button>
                     ) : (
                       <label
@@ -289,11 +298,11 @@ export function FilesTab({ snapshot, shareName, picks, setPicks, busy }: FilesTa
 
       <PickedLine picks={picks} setPicks={setPicks} />
 
-      <p className="text-sm">
-        They go into a new folder at the top of the share,{' '}
-        <span className="font-mono">{restoreFolderName(snapshot.path)}</span>. Nothing in the share
-        is overwritten.
-      </p>
+      <div className="space-y-1 text-sm">
+        <p>They go into a new folder at the top of the share:</p>
+        <FolderName name={restoreFolderName(snapshot.path)} />
+        <p>Nothing in the share is overwritten.</p>
+      </div>
     </div>
   )
 }
@@ -328,27 +337,51 @@ function PickedLine({
       {list.length === 0 ? (
         <p className="text-muted-foreground">Nothing picked yet.</p>
       ) : (
-        <details>
-          <summary className="cursor-pointer">{list.length} picked</summary>
-          <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto">
-            {list.map((p) => (
-              <li key={p} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate font-mono">{p}</span>
-                <button
-                  type="button"
-                  className="btn btn-line shrink-0"
-                  onClick={() => setPicks(removePick(picks, p))}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="btn btn-line mt-2" onClick={() => setPicks(new Set())}>
+        <div className="flex items-start justify-between gap-3">
+          <details className="min-w-0 flex-1">
+            <summary className="flex h-8 cursor-pointer items-center">{list.length} picked</summary>
+            {/* Five rows of about 32 px before it scrolls. */}
+            <ul className="mt-1 max-h-40 overflow-y-auto">
+              {list.map((p) => (
+                <li key={p} className="flex h-8 items-center justify-between gap-2">
+                  <span className="min-w-0 truncate font-mono">{p}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 shrink-0"
+                    onClick={() => setPicks(removePick(picks, p))}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 shrink-0"
+            onClick={() => setPicks(new Set())}
+          >
             Clear
-          </button>
-        </details>
+          </Button>
+        </div>
       )}
     </div>
+  )
+}
+
+/** A folder name that breaks only at its spaces ("...2026-12-03" / "18-00-00 UTC"); a copy gives the true name. */
+export function FolderName({ name }: { name: string }) {
+  const parts = name.split(' ')
+  return (
+    <p className="font-mono">
+      {parts.map((part, i) => (
+        <span key={i}>
+          <span className="whitespace-nowrap">{part}</span>
+          {i < parts.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </p>
   )
 }

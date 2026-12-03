@@ -20,7 +20,7 @@ import { backupApi } from '@/api/backup'
 import type { Snapshot } from '@/api/backup.types'
 import { formatDateTime } from '@/lib/datetime'
 import { getErrorMessage } from '@/lib/nos-client'
-import { FilesTab } from './FilesTab'
+import { FilesTab, FolderName } from './FilesTab'
 import {
   UnderstandBox,
   WholeShareTab,
@@ -100,7 +100,7 @@ export function RestoreFromSnapshot({ snapshot, shareName, onClose }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent
-        className="max-w-[720px]"
+        className="max-w-[720px] [&>*]:min-w-0"
         tabIndex={-1}
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -113,12 +113,19 @@ export function RestoreFromSnapshot({ snapshot, shareName, onClose }: Props) {
         <DialogHeader>
           <DialogTitle>Restore from snapshot</DialogTitle>
           <DialogDescription>
-            {shareName}, <span className="font-mono">{when}</span>
+            {shareName}, snapshot of <span className="font-mono">{when}</span>
           </DialogDescription>
         </DialogHeader>
 
         {filesDone && files.kind === 'done' ? (
           <FilesResult folder={files.folder} count={files.count} />
+        ) : rollbackDone ? (
+          <WholeShareTab
+            snapshot={snapshot}
+            shareName={shareName}
+            state={rollback}
+            onFilesInstead={() => setTab('files')}
+          />
         ) : (
           <Tabs
             value={tab}
@@ -246,8 +253,8 @@ function FilesResult({ folder, count }: { folder: string; count: number }) {
         </span>
       </p>
       <p>They are in a new folder at the top of the share:</p>
-      <p className="flex flex-wrap items-center gap-2">
-        <span className="font-mono">{folder}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <FolderName name={folder} />
         <button
           type="button"
           className="btn btn-line"
@@ -261,7 +268,7 @@ function FilesResult({ folder, count }: { folder: string; count: number }) {
           <CopyIcon className="mr-1 h-4 w-4" />
           {copied ? 'Copied' : 'Copy'}
         </button>
-      </p>
+      </div>
       <p className="text-muted-foreground">
         Nothing in the share was changed. The folder stays until you delete it.
       </p>
