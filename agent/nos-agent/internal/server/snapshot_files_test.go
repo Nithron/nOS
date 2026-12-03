@@ -102,7 +102,7 @@ func TestRestoreFromSnapshotIntoANewFolder(t *testing.T) {
 		if err := os.Chmod(unreadable, 0); err != nil {
 			t.Fatal(err)
 		}
-		defer os.Chmod(unreadable, 0o644)
+		defer func() { _ = os.Chmod(unreadable, 0o644) }()
 		if _, err := restoreFromSnapshot(snap, []string{"docs/a.txt", "photos"}); err == nil {
 			t.Fatal("an unreadable file: restored")
 		}
