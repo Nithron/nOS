@@ -14,7 +14,8 @@ USER_PASS="${4:?password}"
 SRC=/srv/pool/bk
 DST=/srv/replica
 
-log() { echo "[backup-e2e] $*"; }
+# To stderr: a helper's failure inside $(...) still shows.
+log() { echo "[backup-e2e] $*" >&2; }
 in_box() { docker exec "$NAME" sh -c "$1"; }
 fail() {
 	log "FAIL: $*"
@@ -170,7 +171,7 @@ send_to() { # destination, snapshot; prints whether it went as an increment
 	local j
 	j="$(api POST /api/v1/backup/replicate "$(jq -nc --arg d "$1" --arg s "$2" '{destination_id:$d, snapshot_id:$s}')" | jq -r .id)" || fail "send to $1"
 	[ "$(wait_job "$j")" = succeeded ] || fail "the send: $(api GET "/api/v1/backup/jobs/$j" | jq -c '{error, log: [.log_entries[].message]}')"
-	api GET "/api/v1/backup/jobs/$j" | jq -r .incremental
+	api GET "/api/v1/backup/jobs/$j" | jq -r '.incremental // false' # omitted when false
 }
 in_box "echo 'cloud one' > $SRC/data/cloud1.txt" || fail "a file for the cloud"
 c1="$(snapshot_now cloud1)"
