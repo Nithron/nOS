@@ -3755,6 +3755,44 @@ a local ACME server (pebble) and its challenge test server.
   - the live sync test chooses one folder of a share and checks that the
     others stay on the server and don't come down.
 
+**Built (2026-12-04, PR_NUM):**
+- Before: `SyncShares` existed in the config with no control anywhere; the
+  troubleshooting page told users to turn shares off in the desktop app,
+  which had no such switch; the overview listed selective sync as not
+  available.
+- sync-core:
+  - the `selection` package (`Normalize`, `InScope`, `Added`), with tests;
+  - config `off_shares`, the shares turned off (`sync_shares` lists the
+    only shares that sync, so a share made later wouldn't; a list of those
+    turned off lets new shares sync, and `sync_shares` still works),
+    `selections`
+    per share, and `resync` (folders still to bring down, kept until
+    done, so a restart midway carries on);
+  - one scope check, `inScope`, asked by the watcher (`Skip`), the scan
+    (through the watcher), remote changes and every queued operation;
+  - at a share's start `forgetOutOfScope` drops left-out entries from the
+    database; a share turned off is forgotten whole (`ForgetShare`);
+  - `bringDown` lists a chosen folder on nOS (PROPFIND) and treats each
+    file as a change from the server, so the first-sync rules decide.
+- Desktop app (drawn and approved by the site session):
+  - Settings > Shares: each share's state and switch (saved with
+    Settings), "Choose folders";
+  - the folder view in place of Settings, read one level at a time, with
+    tri-state tick boxes; nOS's ink tick box style copied into the app.
+- Tests:
+  - engine: a folder left out (nothing sent or deleted, queued operations
+    dropped), a folder chosen again (comes down, with and without files
+    here), a file moved out, a share turned off;
+  - desktop app: choosing folders, turning a share off and on;
+  - the live sync test chooses one folder: it comes down, the others stay
+    on both sides, a change in one left out isn't sent.
+- After: docs (`client-setup.md`, `overview.md`, `troubleshooting.md`,
+  `security.md`, the desktop README and `ADVANCED_FEATURES.md`) describe it
+  as it is.
+- Still open: the daemon has no command for it (its config holds the
+  fields, documented in `client-setup.md`); the Android app keeps files on
+  the phone its own way.
+
 ### F-14. Desktop: bandwidth limit, metered connections, sync toggle
 **Plan:** a token-bucket limiter around transfers, metered detection per OS
 (Windows API, NetworkManager on Linux, macOS `NWPathMonitor`), the toggle
