@@ -3635,6 +3635,80 @@ routes, not the UI.
   - c: the UI's types generated and the hand-written ones replaced, area
     by area; the old contract scripts removed.
 
+**Paused 2026-12-04 01:35 (on branch `revision/f15-openapi`, no PR yet):**
+- Done on the branch:
+  - the reflector (`apischema.go`) and its tests: every value
+    encoding/json writes passes its type's schema; a wrong one fails;
+    two types of one name get two names;
+  - the table (`apitypes.go`, `apitypes_<area>.go`): every one of the 276
+    operations (recovery mode's included) names its bodies; handlers that
+    used anonymous structs or fixed-key maps now use named types writing
+    the same JSON (checked byte for byte where maps were replaced);
+  - the document is OpenAPI 3.1 with `components.schemas`; requests get
+    their own schemas (a type on both sides is `<Name>Request`) with no
+    required fields, since a missing field decodes to its zero value;
+  - part b's checker (`apicheck.go`): with `NOS_API_CHECK=1` nosd checks
+    every accepted request, every success status and body, and every JSON
+    error body; the server package's `TestMain` turns it on and fails on
+    any mismatch; a unit test proves it reports each kind.
+- Next, in this order:
+  1. run `go test ./internal/server` (last run, before group b's table
+     was added, found two error bodies of the wrong shape; see found 144);
+     fix what it reports;
+  2. regenerate `docs/api/openapi.json` (`go run ./cmd/route-dump -format
+     openapi -version "$(cat ../../VERSION)"`) and check CI's diff step;
+     consider including recovery mode's four operations (the document
+     leaves them out today);
+  3. a way to say a request body is optional (scrub and balance
+     start/cancel, SMART test, prune, plan-device, plan-destroy, options,
+     updates apply and rollback accept an empty body; the document says
+     `required: true`);
+  4. the live passes: set `NOS_API_CHECK=1` in the live container's nosd
+     and fail a pass on any `api.shape_mismatch` line in nosd's log;
+  5. the `docs/dev/api.md` and `docs/api/versioning-and-errors.md` text,
+     then a PR for parts a and b;
+  6. part c (the UI's types) after that.
+
+**Found while typing the API (2026-12-04, to fix in their own PRs after
+F-15; numbered here, not yet started):**
+- found 144: error bodies of the wrong shape: `respondError`
+  (backup_handler.go, used by backup, monitor and system config),
+  `NetHandler.writeError` and the network interface handlers write
+  `{"error": "<words>"}`, not `{"error": {code, message}}`; the pool
+  apply and destroy handlers put JSON text inside `httpx.WriteError`'s
+  message (destroy pastes `err.Error()` into it unescaped); GetPool's 404
+  is plain text.
+- found 145 (security): `GET /api/v1/sync/shared-folders/{folder_id}`
+  doesn't check membership: any signed-in user or device reads any shared
+  folder, with its owner and members; `PUT .../members/{user_id}` stores
+  any permission string.
+- found 146 (security): `POST /api/v1/auth/2fa/disable` asks for neither
+  the password nor a code (turning it on asks for the password).
+- found 147 (security): `POST /api/v1/apps/install` answers with the
+  installed app without `WithoutSecrets`, so its secret parameters come
+  back in the 201.
+- found 148: `POST /api/v1/apps/{id}/health` ignores `GetApp`'s error and
+  panics on a removed app; the net wizard's state is changed outside its
+  lock; `JobsStore` and the system health counters race.
+- found 149: `GET /api/v1/jobs/recent` makes up three example jobs when
+  there are none; `GET /api/v1/remote/status` always says "lan-only,
+  https"; `ListTimezones` falls back to a made-up list of 11 zones.
+- found 150: bodies ignored when malformed (treated as empty): updates
+  apply ("upgrade everything"), channel, rollback; login, session revoke,
+  the TOTP and 2FA routes, setup's OTP and first admin, the recovery
+  routes, invite accept.
+- found 151: smaller ones: 201s from app install and app snapshot go out
+  as text/plain (the header is written before the content type);
+  recovery's reset-password and disable-2FA ignore save errors and leave
+  sessions and the SMB password as they were; plan-device's steps have
+  capitalised keys (`btrfsplan.PlanStep` has no tags); the tx stream runs
+  five minutes after its client left; the SMART summary skips NVMe disks
+  and counts unreadable disks as healthy; storage/pools takes a failure
+  to list for no pools; `time.Time` fields with omitempty write the zero
+  time; telemetry consent runs `systemctl` from nosd; alert events have
+  no limit cap; the overview counts active alerts from the last 100
+  events only; some sync answers can be `null` after a failed read-back.
+
 ### F-16. Monitoring export
 **Plan:** metrics export (CSV/JSON) for a time range, and the Prometheus
 endpoint documented and protected (37).
