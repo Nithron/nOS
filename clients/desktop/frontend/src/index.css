@@ -9,6 +9,52 @@
  * colour value. The interface has no hue; colour is only status.
  */
 @layer base {
+  /* Tick boxes and radios in ink, never the browser's hue (as nOS's web
+     interface draws them). A tick box partly chosen (F-13's folder tree)
+     has a bar across, its state aria-checked="mixed". */
+  :where(input[type='checkbox'], input[type='radio']) {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--edge);
+    background: var(--page);
+    cursor: pointer;
+  }
+
+  :where(input[type='checkbox'], input[type='radio'])::before {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    background: var(--ink);
+    transform: scale(0);
+  }
+
+  :where(input[type='checkbox']:checked, input[type='radio']:checked, input[type='checkbox']:indeterminate) {
+    border-color: var(--ink);
+  }
+
+  :where(input[type='checkbox']:checked, input[type='radio']:checked)::before {
+    transform: scale(1);
+  }
+
+  :where(input[type='checkbox']:indeterminate)::before {
+    height: 2px;
+    transform: scale(1);
+  }
+
+  :where(input[type='checkbox']:focus-visible, input[type='radio']:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  :where(input[type='checkbox']:disabled, input[type='radio']:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
   @font-face {
     font-family: 'Nithron Pixel';
     src: url('/fonts/nithron-pixel.woff2') format('woff2');

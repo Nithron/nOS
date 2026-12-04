@@ -3730,9 +3730,11 @@ a local ACME server (pebble) and its challenge test server.
   - the database forgets its entries, so nothing is deleted later on
     either side;
   - queued operations for it are dropped.
-- **Moving a file out of scope:** a local move into a left-out folder is
-  done on the server too (WebDAV MOVE), then forgotten. The server never
-  loses a file the user only moved.
+- **Moving a file out of scope:** a local move into a left-out folder leaves
+  the synced folders on the server, as a deletion there would (the watcher
+  reports a rename on the old name only, so a move out can't be told from
+  a deletion). The file stays on this computer, in the left-out folder;
+  nothing is lost. The desktop app says so when folders are left out.
 - **Selecting a folder again:**
   - its server tree is listed (WebDAV PROPFIND);
   - files missing here are downloaded;
