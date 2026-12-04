@@ -63,23 +63,27 @@ const typedLines = (t, lines, x, y, s, fill, delay) => {
   return { body, css };
 };
 
-/** The banner: a terminal window with the name, typed lines and two facts on
- * the left, the still of the nOS page's film on the right, a status bar. */
-const hero = (t, o, theme) => {
-  const still = readPalettePNG(join(here, o.still[theme]));
-  const sx = WIDTH - 26 - still.w; const sy = 40; const h = sy + still.h + 12 + 30;
+/** The banner: a terminal window with the name, typed lines and the facts
+ * on the left, the still of the nOS page's film on the right, a status bar.
+ * The narrow one (phones) leaves the still out, so nothing is scaled by a
+ * fraction that would smear the pixel face. */
+const hero = (t, o, theme, narrow) => {
+  const still = narrow ? null : readPalettePNG(join(here, o.still[theme]));
+  const W = narrow ? o.narrowWidth : WIDTH;
+  const sy = 40;
   const typed = typedLines(t, o.typed, 26, 152, 2, t.ink, 0.6);
   const factsY = 152 + o.typed.length * 22 + 18;
-  const body = windowChrome(t, WIDTH, h, o.title)
+  const h = still ? sy + still.h + 12 + 30 : factsY + o.lines.length * 22 + 14 + 30;
+  const body = windowChrome(t, W, h, o.title)
     + text('$', 26, 46, 2, t.dim) + text(o.command, 50, 46, 2, t.ink2)
     + text(o.name, 26, 78, o.nameScale, t.ink)
     + typed.body
     + o.lines.map(([k, v], i) => text(k, 26, factsY + i * 22, 2, t.dim) + text(v, 26 + o.keyWidth * ADVANCE * 2, factsY + i * 22, 2, t.ink2)).join('')
-    + picture(still, sx, sy)
-    + rect(2, h - 28, WIDTH - 4, 26, t.bar) + rect(0, h - 30, WIDTH, 2, t.hair)
-    + icon(o.icon, 14, h - 23, 1, t.ink2) + text(o.status[0], 38, h - 22, 2, t.ink2)
-    + text(o.status[1], WIDTH - 26 - textWidth(o.status[1], 2), h - 22, 2, t.ink2);
-  return svg(WIDTH, h, body, o.label, typed.css);
+    + (still ? picture(still, W - 26 - still.w, sy) : '')
+    + rect(2, h - 28, W - 4, 26, t.bar) + rect(0, h - 30, W, 2, t.hair)
+    + icon(o.icon, 14, h - 23, 1, t.ink2) + (narrow ? '' : text(o.status[0], 38, h - 22, 2, t.ink2)) // no room beside the address
+    + text(o.status[1], W - 26 - textWidth(o.status[1], 2), h - 22, 2, t.ink2);
+  return svg(W, h, body, narrow ? o.narrowLabel : o.label, typed.css);
 };
 
 /** A section header: a prompt, the words, a rule to the edge. */
@@ -167,7 +171,8 @@ const slug = (s) => s.replace(/[^a-z0-9]+/gi, '-').toLowerCase().replace(/^-|-$/
 const made = [];
 const write = (name, content) => { writeFileSync(join(here, name), content); made.push(name); };
 for (const [theme, t] of Object.entries(THEMES)) {
-  write(`hero-${theme}.svg`, hero(t, DATA.hero, theme));
+  write(`hero-${theme}.svg`, hero(t, DATA.hero, theme, false));
+  write(`hero-narrow-${theme}.svg`, hero(t, DATA.hero, theme, true));
   for (const words of DATA.headers) write(`h-${slug(words)}-${theme}.svg`, header(t, words));
   for (const p of DATA.plates) write(`plate-${p.id}-${theme}.svg`, plate(t, p));
 }

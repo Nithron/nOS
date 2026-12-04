@@ -1,9 +1,9 @@
 <!-- The pictures are built by assets/readme/build.mjs from assets/readme/readme-data.json: edit those, run `node assets/readme/build.mjs`, and look at both themes. -->
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg"><img src="assets/readme/hero-light.svg" alt="A terminal window. nOS. A NAS operating system you can read. Base: Debian 13, Btrfs. State: pre-alpha, toward 1.0. Beside it, an example from the nOS page: an update installing, with a snapshot kept first." width="100%"></picture></p>
+<p><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/readme/hero-narrow-dark.svg"><source media="(max-width: 600px)" srcset="assets/readme/hero-narrow-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg"><img src="assets/readme/hero-light.svg" alt="A terminal window. nOS. A NAS operating system you can read. Base: Debian 13, Btrfs. Beside it, an example from the nOS page: an update installing, with a snapshot kept first." width="100%"></picture></p>
 
 <p align="center"><a href="https://nithron.com/labs/nithronos/">nithron.com/labs/nithronos</a> · <a href="docs/">Docs</a> · <a href="https://github.com/Nithron/nOS/releases">Releases</a></p>
 
-nOS (short for NithronOS) is a Linux-based operating system for NAS and homelab machines, built on Debian 13 and Btrfs. Pools, snapshots, shares, file sync, backups and apps are run from a web interface served on your local network.
+nOS is a Linux-based operating system for NAS and homelab machines, built on Debian 13 and Btrfs. Pools, snapshots, shares, file sync, backups and apps are run from a web interface served on your local network.
 
 **Pre-alpha.** It is working toward 1.0 and is not ready for data you can't lose.
 
@@ -23,7 +23,7 @@ What is left before 1.0 is in [docs/dev/pre-v1-plan.md](docs/dev/pre-v1-plan.md)
 | Backups | Snapshots on a schedule, sent to another machine over SSH, or encrypted to S3, Backblaze B2, SFTP or WebDAV. Single files or a whole share come back from them. |
 | Apps | Apps from a catalog, run with Docker and Compose. |
 | Health and alerts | SMART self-tests, scrubs and pool space, with alerts by mail, webhook or ntfy. |
-| Your network first | The admin interface is served on your local network by default. Remote access is opt-in: WireGuard, or HTTPS with a Let's Encrypt certificate. |
+| Local network | The admin interface is served on your local network by default. Remote access is opt-in: WireGuard, or HTTPS with a Let's Encrypt certificate. |
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-quickstart-dark.svg"><img src="assets/readme/h-quickstart-light.svg" alt="quickstart" width="100%"></picture></p>
 

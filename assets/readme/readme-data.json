@@ -13,10 +13,6 @@
       [
         "base",
         "Debian 13, Btrfs"
-      ],
-      [
-        "state",
-        "pre-alpha, toward 1.0"
       ]
     ],
     "still": {
@@ -28,7 +24,9 @@
       "main",
       "nithron.com/labs/nithronos"
     ],
-    "label": "A terminal window. nOS. A NAS operating system you can read. Base: Debian 13, Btrfs. State: pre-alpha, toward 1.0. Beside it, an example from the nOS page: an update installing, with a snapshot kept first."
+    "label": "A terminal window. nOS. A NAS operating system you can read. Base: Debian 13, Btrfs. Beside it, an example from the nOS page: an update installing, with a snapshot kept first.",
+    "narrowWidth": 430,
+    "narrowLabel": "A terminal window. nOS. A NAS operating system you can read. Base: Debian 13, Btrfs."
   },
   "headers": [
     "status",
