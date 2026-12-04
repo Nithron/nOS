@@ -58,3 +58,10 @@ func (e *Engine) forgetOutOfScope(shareID string) {
 		}
 	}
 }
+
+// ForgetShare drops a share's entries from the database: turned off, its
+// files stay on both sides and nothing about them is sent or deleted later
+// (F-13). Turned on again, it comes down as on the first sync.
+func (e *Engine) ForgetShare(shareID string) error {
+	return e.database.DeleteFilesByShare(shareID)
+}
