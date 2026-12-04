@@ -60,7 +60,8 @@ func redacted(ch *NotificationChannel) *NotificationChannel {
 }
 
 // keepSecrets gives update the existing secrets it sent back as Masked or
-// left out, and the existing value of each webhook header sent as Masked.
+// left out; an empty one removes it. A webhook header sent as Masked keeps
+// its value; one left out is gone.
 func keepSecrets(existing, update *NotificationChannel) {
 	if update.Config == nil {
 		update.Config = map[string]interface{}{}
@@ -69,12 +70,17 @@ func keepSecrets(existing, update *NotificationChannel) {
 		return
 	}
 	for _, k := range secretKeys[update.Type] {
-		if v, _ := update.Config[k].(string); v == "" || v == Masked {
+		raw, sent := update.Config[k]
+		v, _ := raw.(string)
+		switch {
+		case !sent || v == Masked: // left out or untouched: kept
 			if old, ok := existing.Config[k]; ok {
 				update.Config[k] = old
 			} else {
 				delete(update.Config, k)
 			}
+		case v == "": // removed (F-11's form)
+			delete(update.Config, k)
 		}
 	}
 	nh, ok1 := update.Config["headers"].(map[string]interface{})
@@ -90,4 +96,30 @@ func keepSecrets(existing, update *NotificationChannel) {
 			}
 		}
 	}
+}
+
+// TestChannelConfig sends a test through a channel as the form has it, not
+// yet saved. Editing a saved channel (ch.ID set), a secret sent back as
+// Masked or left out is the saved one. Nothing is recorded.
+func (e *Engine) TestChannelConfig(ch *NotificationChannel) error {
+	if _, ok := secretKeys[ch.Type]; !ok {
+		return errorf("unsupported channel type: %s", ch.Type)
+	}
+	test := copyChannel(ch)
+	if ch.ID != "" {
+		e.mu.RLock()
+		existing, ok := e.channels[ch.ID]
+		if ok {
+			existing = copyChannel(existing)
+		}
+		e.mu.RUnlock()
+		if !ok {
+			return errorf("channel not found: %s", ch.ID)
+		}
+		keepSecrets(existing, test)
+	}
+	return e.send(test, NotificationMessage{
+		Title: "Test alert", Body: "A test from nOS: this channel works.", Severity: SeverityInfo,
+		Timestamp: e.now(), Hostname: e.hostname, State: "test",
+	})
 }

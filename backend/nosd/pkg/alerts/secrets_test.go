@@ -85,3 +85,46 @@ func TestWebhookHeadersAreWriteOnly(t *testing.T) {
 		t.Fatalf("kept: %v", live.Config)
 	}
 }
+
+// A test with the form's values: a masked secret is the saved one.
+func TestTestChannelConfig(t *testing.T) {
+	e := NewEngine(zerolog.Nop(), t.TempDir(), nil, nil)
+	var got *NotificationChannel
+	e.send = func(ch *NotificationChannel, _ NotificationMessage) error { got = ch; return nil }
+	ch := &NotificationChannel{Name: "hook", Type: "webhook", Enabled: true, Config: map[string]interface{}{"url": "https://a.example/x", "secret": "s1"}}
+	if err := e.CreateChannel(ch); err != nil {
+		t.Fatal(err)
+	}
+	form := &NotificationChannel{ID: ch.ID, Type: "webhook", Config: map[string]interface{}{"url": "https://b.example/y", "secret": "***"}}
+	if err := e.TestChannelConfig(form); err != nil || got.Config["secret"] != "s1" || got.Config["url"] != "https://b.example/y" {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if e.TestChannelConfig(&NotificationChannel{Type: "sms"}) == nil {
+		t.Fatal("an unknown type")
+	}
+	if c, _ := e.GetChannel(ch.ID); c.Config["url"] != "https://a.example/x" {
+		t.Fatal("a test changed the saved channel")
+	}
+}
+
+func TestChannelSecretRemoved(t *testing.T) {
+	e := NewEngine(zerolog.Nop(), t.TempDir(), nil, nil)
+	ch := &NotificationChannel{Name: "n", Type: "ntfy", Enabled: true, Config: map[string]interface{}{"server_url": "https://ntfy.example.com", "topic": "t", "token": "tk"}}
+	if err := e.CreateChannel(ch); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.UpdateChannel(ch.ID, &NotificationChannel{Name: "n", Type: "ntfy", Enabled: true, Config: map[string]interface{}{"server_url": "https://ntfy.example.com", "topic": "t"}})
+	e.mu.RLock()
+	kept := e.channels[ch.ID].Config["token"]
+	e.mu.RUnlock()
+	if kept != "tk" {
+		t.Fatalf("left out: %v", kept)
+	}
+	_ = e.UpdateChannel(ch.ID, &NotificationChannel{Name: "n", Type: "ntfy", Enabled: true, Config: map[string]interface{}{"server_url": "https://ntfy.example.com", "topic": "t", "token": ""}})
+	e.mu.RLock()
+	_, still := e.channels[ch.ID].Config["token"]
+	e.mu.RUnlock()
+	if still {
+		t.Fatal("an empty token didn't remove it")
+	}
+}

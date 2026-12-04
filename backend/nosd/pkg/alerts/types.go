@@ -83,9 +83,12 @@ type QuietHours struct {
 
 // AlertEvent represents a fired alert
 type AlertEvent struct {
-	ID       string   `json:"id"`
-	RuleID   string   `json:"rule_id"`
-	RuleName string   `json:"rule_name"`
+	ID       string `json:"id"`
+	RuleID   string `json:"rule_id"`
+	RuleName string `json:"rule_name"`
+	// Kind and Key: an event alert's (F-11); empty for a metric rule's.
+	Kind     string   `json:"kind,omitempty"`
+	Key      string   `json:"key,omitempty"`
 	Severity Severity `json:"severity"`
 	State    string   `json:"state"` // firing, cleared
 
@@ -107,15 +110,18 @@ type AlertEvent struct {
 
 // EmailConfig holds email channel configuration
 type EmailConfig struct {
-	SMTPHost     string   `json:"smtp_host"`
-	SMTPPort     int      `json:"smtp_port"`
-	SMTPUser     string   `json:"smtp_user,omitempty"`
-	SMTPPassword string   `json:"smtp_password,omitempty"`
-	UseTLS       bool     `json:"use_tls"`
-	UseSTARTTLS  bool     `json:"use_starttls"`
-	From         string   `json:"from"`
-	To           []string `json:"to"`
-	Subject      string   `json:"subject,omitempty"`
+	SMTPHost     string `json:"smtp_host"`
+	SMTPPort     int    `json:"smtp_port"`
+	SMTPUser     string `json:"smtp_user,omitempty"`
+	SMTPPassword string `json:"smtp_password,omitempty"`
+	UseTLS       bool   `json:"use_tls"`
+	UseSTARTTLS  bool   `json:"use_starttls"`
+	// Security: "tls" (on connect), "starttls" (required) or "none"; older
+	// channels have only the flags above (F-11).
+	Security string   `json:"security,omitempty"`
+	From     string   `json:"from"`
+	To       []string `json:"to"`
+	Subject  string   `json:"subject,omitempty"`
 }
 
 // WebhookConfig holds webhook channel configuration
@@ -158,7 +164,9 @@ type NotificationMessage struct {
 	URL      string            `json:"url,omitempty"`
 }
 
-// PredefinedRules returns common alert rules
+// PredefinedRules are the metric rules a new system has. Disk space,
+// SMART, Btrfs errors and failed backups are event alerts now (F-11);
+// their old rules read metrics that were never there.
 func PredefinedRules() []AlertRule {
 	return []AlertRule{
 		{
@@ -182,17 +190,6 @@ func PredefinedRules() []AlertRule {
 			Cooldown:    15 * time.Minute,
 		},
 		{
-			Name:        "Disk Space Critical",
-			Description: "Root filesystem usage exceeds 85%",
-			Metric:      "disk_space",
-			Operator:    ">",
-			Threshold:   85,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityCritical,
-			Cooldown:    30 * time.Minute,
-			Filters:     map[string]string{"mountpoint": "/"},
-		},
-		{
 			Name:        "Service Down",
 			Description: "Critical service is not running",
 			Metric:      "service_health",
@@ -203,16 +200,6 @@ func PredefinedRules() []AlertRule {
 			Cooldown:    5 * time.Minute,
 		},
 		{
-			Name:        "SMART Failure",
-			Description: "Disk SMART health check failed",
-			Metric:      "disk_smart",
-			Operator:    "==",
-			Threshold:   0,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityCritical,
-			Cooldown:    60 * time.Minute,
-		},
-		{
 			Name:        "High Disk Temperature",
 			Description: "Disk temperature exceeds 60°C",
 			Metric:      "disk_temp",
@@ -221,27 +208,6 @@ func PredefinedRules() []AlertRule {
 			Duration:    5 * time.Minute,
 			Severity:    SeverityWarning,
 			Cooldown:    30 * time.Minute,
-		},
-		{
-			Name:        "Backup Job Failed",
-			Description: "Backup job has failed",
-			Metric:      "backup_jobs",
-			Operator:    "==",
-			Threshold:   0,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityWarning,
-			Cooldown:    60 * time.Minute,
-			Filters:     map[string]string{"state": "failed"},
-		},
-		{
-			Name:        "Btrfs Errors",
-			Description: "Btrfs filesystem has errors",
-			Metric:      "btrfs_errors",
-			Operator:    ">",
-			Threshold:   0,
-			Duration:    1 * time.Minute,
-			Severity:    SeverityCritical,
-			Cooldown:    60 * time.Minute,
 		},
 	}
 }

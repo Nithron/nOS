@@ -92,6 +92,7 @@ func buildMux() http.Handler {
 	mux.HandleFunc("/v1/apps/logs", handleAppLogsFollow)
 	mux.HandleFunc("/v1/btrfs/scrub/start", handleBtrfsScrubStart)
 	mux.HandleFunc("/v1/btrfs/scrub/status", handleBtrfsScrubStatus)
+	mux.HandleFunc("/v1/btrfs/health", handleBtrfsHealth)
 	mux.HandleFunc("/v1/btrfs/scrub/cancel", handleBtrfsScrubCancel)
 	mux.HandleFunc("/v1/btrfs/balance/start", handleBtrfsBalanceStart)
 	mux.HandleFunc("/v1/btrfs/balance/cancel", handleBtrfsBalanceCancel)

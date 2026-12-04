@@ -12,7 +12,18 @@ type JobManager struct {
 	logger zerolog.Logger
 	jobs   map[string]*BackupJob
 	mu     sync.RWMutex
+	// onDone hears each job once, when it succeeds or fails (F-11).
+	onDone func(BackupJob)
 }
+
+// OnDone sets what hears each job when it succeeds or fails.
+func (jm *JobManager) OnDone(f func(BackupJob)) {
+	jm.mu.Lock()
+	jm.onDone = f
+	jm.mu.Unlock()
+}
+
+func finished(s JobState) bool { return s == JobStateSucceeded || s == JobStateFailed }
 
 // NewJobManager creates a new job manager
 func NewJobManager(logger zerolog.Logger) *JobManager {
@@ -41,16 +52,23 @@ func (jm *JobManager) AddJob(job *BackupJob) {
 // canceled.
 func (jm *JobManager) UpdateJob(job *BackupJob) {
 	jm.mu.Lock()
-	defer jm.mu.Unlock()
-
 	next := job.clone()
+	wasDone := false
 	if cur, ok := jm.jobs[job.ID]; ok {
 		next.LogEntries = cur.LogEntries
+		wasDone = finished(cur.State)
 		if cur.State == JobStateCanceled {
 			next.State, next.FinishedAt = cur.State, cur.FinishedAt
 		}
 	}
 	jm.jobs[job.ID] = next
+	onDone, done := jm.onDone, *next.clone()
+	jm.mu.Unlock()
+
+	// Heard outside the lock, once per job.
+	if onDone != nil && !wasDone && finished(done.State) {
+		onDone(done)
+	}
 }
 
 // clone copies a job so the copy shares no slices with it.

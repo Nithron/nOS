@@ -81,7 +81,9 @@ type Service struct {
 	mu      sync.Mutex
 	st      persisted
 	running bool
-	subs    map[chan Progress]struct{}
+	// onResult hears each update's end: installed, or failed and why (F-11).
+	onResult func(ok bool, msg string)
+	subs     map[chan Progress]struct{}
 }
 
 // New loads the state from dir (normally /var/lib/nos/updates) and the
@@ -386,7 +388,25 @@ func (s *Service) addAgentLog(lines []string) {
 	s.publishLocked()
 }
 
+// OnResult sets what hears each update's end.
+func (s *Service) OnResult(f func(ok bool, msg string)) {
+	s.mu.Lock()
+	s.onResult = f
+	s.mu.Unlock()
+}
+
+// told calls onResult outside the lock; deferred first, it runs last.
+func (s *Service) told(ok bool, msg string) {
+	s.mu.Lock()
+	f := s.onResult
+	s.mu.Unlock()
+	if f != nil {
+		f(ok, msg)
+	}
+}
+
 func (s *Service) finish(reboot bool) {
+	defer s.told(true, "")
 	// The record first: once the state says success, it is complete.
 	s.mu.Lock()
 	recID := s.st.RecordID
@@ -408,6 +428,7 @@ func (s *Service) finish(reboot bool) {
 }
 
 func (s *Service) fail(msg string) {
+	defer s.told(false, msg)
 	s.mu.Lock()
 	recID := s.st.RecordID
 	s.mu.Unlock()

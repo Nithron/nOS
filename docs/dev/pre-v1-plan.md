@@ -3439,6 +3439,121 @@ backup failures, failed sign-ins; delivery by email (SMTP), webhook and the UI;
 tested against a local SMTP sink and webhook receiver. (The unused
 `pkg/webhooks` is reused or removed, 16.)
 
+**What is there (mapped 2026-12-03):** `pkg/alerts` evaluates metric
+threshold rules every interval and sends to email, webhook and ntfy
+channels; `scripts/live-ui/alerts-e2e.sh` proves a mail and a signed
+webhook arrive at the sink. But none of the plan's rules can be written
+with it:
+- free space only for `/` (the default rule's filter never matches);
+- SMART mixes health with counters;
+- no pool health, scrub result, update, backup or sign-in source
+  (`backup_jobs` is never collected);
+- btrfs metrics run `btrfs` as the `nos` user, so they are likely empty.
+Besides found 143:
+- fired and cleared state is not saved;
+- SMTP has no timeout and runs under the engine's lock;
+- STARTTLS is not enforced;
+- quiet hours mark an alert as sent;
+- the bell shows any event that once fired;
+- the legacy `/api/v1/alerts` and `/health/scan` are used by nothing.
+`pkg/webhooks` was removed (16).
+
+**Design:**
+- **Alerts are events, beside the metric rules.** `alerts.Raise(kind, key,
+  severity, title, detail)` opens or updates one active alert per kind and
+  key; `alerts.Resolve(kind, key)` closes it. Both notify every enabled
+  channel once (no repeat while it stays open). Active alerts and the
+  last 200 events are saved on every change (`alerts/active.json`,
+  `events.json`).
+- **Kinds and their sources:**
+  - `disk.smart`: SMART says failing, or the last self-test failed (F-2's
+    data), checked by a watch loop through nos-agent every 10 minutes.
+    Resolves when the disk passes or is gone.
+  - `pool.degraded`: a pool with a missing or failed device (pool
+    listing), same loop.
+  - `pool.scrub`: the last scrub found errors (through nos-agent, as root).
+  - `pool.space`: a pool's used space at or above the warning threshold
+    (default 85 %) or critical (95 %). Resolves 5 points below.
+  - `update.failed`: the update service's failure path. Resolves on the
+    next successful update.
+  - `backup.failed`: a backup, replication or restore job that fails
+    (the job manager's one update path), keyed by schedule or
+    destination. Resolves on that key's next success.
+  - `signin.failed`: 10 failed sign-ins within 15 minutes from one
+    address (the audit hook). Resolves after 15 quiet minutes.
+- **Settings** (`alerts/settings.json`): each kind on or off (all on by
+  default), the space thresholds, the sign-in count. Every enabled
+  channel gets every alert; per-channel routing is left out of v1.
+- **Delivery:**
+  - Sends happen outside the engine's lock, in a queue with up to 3
+    tries (1 s, 10 s, 60 s); each channel records its last error.
+  - Email: dial and I/O timeouts (15 s). Security is chosen: TLS on
+    connect, STARTTLS required, or none (shown as unsafe). Auth is PLAIN
+    or LOGIN. There is a plain-text part beside the HTML.
+  - Webhook: JSON (kind, key, state, severity, title, detail, host,
+    time), HMAC-SHA256 signed when a secret is set, 10 s timeout, no
+    redirects followed.
+  - ntfy stays as is.
+  - Quiet hours hold an alert and send it when they end, instead of
+    marking it sent.
+- **Metric rules stay** for CPU, memory and temperature. The defaults that
+  cannot work go: the backup and SMART metric rules (now events), and the
+  `/` space rule (now `pool.space`). The legacy `/api/v1/alerts` and
+  `/health/scan` go too.
+- **btrfs device stats and the scrub result** are read through nos-agent,
+  which runs as root.
+- **UI** (drawn by the site session):
+  - the bell lists active alerts, not the event log;
+  - Settings gets a Notifications page: channels with a test send, the
+    kinds on or off, the thresholds, the recent events.
+- **Tests:**
+  - Unit tests for each source, the queue and its retries, the masking
+    (143) and quiet hours.
+  - The live alerts test adds a failed backup (an unreachable
+    destination), a burst of failed sign-ins, and a pool filled past the
+    threshold then freed. Each must reach the SMTP sink and the webhook
+    receiver once when raised and once when resolved.
+
+**Built (2026-12-03/04, #143; secrets fixed first as found 143, #142):**
+- `pkg/alerts`:
+  - `Raise`/`Resolve` with one open alert per kind and key;
+  - `active.json`, `settings.json` and `events.json` written on every
+    change (through a temporary file);
+  - a send queue with tries after 1 s, 10 s and 60 s, a channel's last
+    result recorded under the lock;
+  - quiet hours hold a notice until they end;
+  - the rate limit counts the last hour and drops past it;
+  - mail through `sendSMTP` (15 s dial, 60 s in all, TLS on connect or
+    STARTTLS that must happen, PLAIN or LOGIN, multipart with a Date);
+  - webhooks with 10 s and no redirect.
+- Sources:
+  - the job manager's `OnDone` (backups, copies, restores);
+  - the update service's `OnResult`;
+  - the audit hook on `auth.login` 401s (`signinWatch`, swept every
+    minute);
+  - `alertWatch` every 10 minutes over SMART (failing, or the last
+    self-test failed, F-2), `/v1/btrfs/health` (new in nos-agent: a
+    missing device, device error counters), the last scrub and each
+    pool's space.
+- API:
+  - `GET /monitor/alerts/active`;
+  - `GET/PUT /monitor/alerts/settings`;
+  - `POST /monitor/alerts/check`;
+  - `POST /monitor/alerts/channels/test` (the form's values; a secret
+    sent as `***` is the saved one);
+  - a secret sent empty is removed.
+- Removed:
+  - the default metric rules that could never fire;
+  - `/api/v1/alerts` and `/health/scan`.
+  The four metric rules left start off, so they get no UI in v1.
+- Web, drawn and approved by the site session:
+  - the bell's panel of open alerts;
+  - Settings > Notifications: channels, what nOS watches, recent alerts.
+- Still open:
+  - the collector's own btrfs metrics (charts) run `btrfs` as `nos` and
+    stay empty; the alerts no longer depend on them;
+  - per-channel routing and snoozing are later.
+
 ### F-12. ACME DNS-01 (Cloudflare, Route53)
 **Now:** returns "unsupported"; docs describe it. **Plan:** DNS-01 through
 Caddy's DNS provider modules or lego, credentials stored root-only; tested with

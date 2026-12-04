@@ -32,11 +32,24 @@ type Engine struct {
 	mu         sync.RWMutex
 	cancel     context.CancelFunc
 	evalTicker *time.Ticker
+
+	// Alerts as events (F-11): the open ones, the settings, the queue.
+	active   map[string]*Active
+	settings Settings
+	hostname string
+	queue    chan delivery
+	sendsMu  sync.Mutex
+	sends    map[string][]time.Time
+	// send and now are the notifier and the clock; tests replace them.
+	send        func(*NotificationChannel, NotificationMessage) error
+	now         func() time.Time
+	retryDelays []time.Duration
 }
 
 // NewEngine creates a new alerts engine
 func NewEngine(logger zerolog.Logger, configPath string, collector *monitor.Collector, storage *monitor.TimeSeriesStorage) *Engine {
-	return &Engine{
+	hostname, _ := os.Hostname()
+	e := &Engine{
 		logger:     logger.With().Str("component", "alerts-engine").Logger(),
 		configPath: configPath,
 		collector:  collector,
@@ -45,7 +58,17 @@ func NewEngine(logger zerolog.Logger, configPath string, collector *monitor.Coll
 		rules:      make(map[string]*AlertRule),
 		channels:   make(map[string]*NotificationChannel),
 		events:     []AlertEvent{},
+		active:     make(map[string]*Active),
+		settings:   DefaultSettings(),
+		hostname:   hostname,
+		queue:      make(chan delivery, 512),
+		sends:      make(map[string][]time.Time),
+		now:        time.Now,
 	}
+	e.retryDelays = defaultRetryDelays
+	e.send = e.notifier.Send
+	go e.deliverLoop()
+	return e
 }
 
 // Start begins alert evaluation
@@ -61,6 +84,9 @@ func (e *Engine) Start(ctx context.Context) error {
 	if err := e.loadConfig(); err != nil {
 		e.logger.Warn().Err(err).Msg("Failed to load alerts config")
 	}
+	e.mu.Lock()
+	e.loadStateLocked()
+	e.mu.Unlock()
 
 	// If no rules exist, create defaults
 	if len(e.rules) == 0 {
@@ -285,30 +311,15 @@ func (e *Engine) fireAlert(rule *AlertRule, value float64) {
 		Message:   e.formatMessage(rule, value, "firing"),
 	}
 
-	// Send notifications
-	if len(rule.Channels) > 0 {
-		msg := e.createNotificationMessage(rule, value, "firing")
-		for _, channelID := range rule.Channels {
-			if channel, ok := e.channels[channelID]; ok && channel.Enabled {
-				if err := e.notifier.Send(channel, msg); err != nil {
-					e.logger.Error().Err(err).Str("channel", channelID).Msg("Failed to send notification")
-					event.NotifyError = err.Error()
-				} else {
-					event.Notified = true
-					event.Channels = append(event.Channels, channelID)
-				}
-			}
-		}
-	}
+	// Queue the notices; they are sent outside the lock (F-11).
+	e.queueRuleLocked(rule, &event, e.createNotificationMessage(rule, value, "firing"))
 
 	// Update rule
 	rule.LastFired = &now
 
 	// Store event
-	e.events = append(e.events, event)
-	if len(e.events) > 1000 {
-		e.events = e.events[len(e.events)-1000:]
-	}
+	e.appendEventLocked(event)
+	e.saveStateLocked()
 
 	e.logger.Warn().
 		Str("rule", rule.Name).
@@ -335,31 +346,31 @@ func (e *Engine) clearAlert(rule *AlertRule, value float64) {
 		Message:   e.formatMessage(rule, value, "cleared"),
 	}
 
-	// Send recovery notifications
-	if len(rule.Channels) > 0 {
-		msg := e.createNotificationMessage(rule, value, "cleared")
-		for _, channelID := range rule.Channels {
-			if channel, ok := e.channels[channelID]; ok && channel.Enabled {
-				if err := e.notifier.Send(channel, msg); err != nil {
-					e.logger.Error().Err(err).Str("channel", channelID).Msg("Failed to send recovery notification")
-				} else {
-					event.Notified = true
-					event.Channels = append(event.Channels, channelID)
-				}
-			}
-		}
-	}
+	// Queue the recovery notices.
+	e.queueRuleLocked(rule, &event, e.createNotificationMessage(rule, value, "cleared"))
 
 	// Update rule
 	rule.LastCleared = &now
 
 	// Store event
-	e.events = append(e.events, event)
+	e.appendEventLocked(event)
+	e.saveStateLocked()
 
 	e.logger.Info().
 		Str("rule", rule.Name).
 		Float64("value", value).
 		Msg("Alert cleared")
+}
+
+// queueRuleLocked queues a metric rule's notice for its enabled channels.
+func (e *Engine) queueRuleLocked(rule *AlertRule, event *AlertEvent, msg NotificationMessage) {
+	for _, channelID := range rule.Channels {
+		if channel, ok := e.channels[channelID]; ok && channel.Enabled {
+			event.Notified = true
+			event.Channels = append(event.Channels, channelID)
+			e.enqueue(channelID, msg)
+		}
+	}
 }
 
 // formatMessage formats an alert message
@@ -583,16 +594,23 @@ func (e *Engine) TestChannel(id string) error {
 		return fmt.Errorf("channel not found: %s", id)
 	}
 
-	hostname, _ := os.Hostname()
 	msg := NotificationMessage{
 		Title:     "Test Alert",
 		Body:      "This is a test notification from nOS monitoring.",
 		Severity:  SeverityInfo,
 		Timestamp: time.Now(),
-		Hostname:  hostname,
+		Hostname:  e.hostname,
+		State:     "test",
 	}
 
-	return e.notifier.Send(channel, msg)
+	// Sent now, not queued: the admin waits for the answer. Quiet hours and
+	// the rate limit don't apply to a test.
+	e.mu.RLock()
+	ch := copyChannel(channel)
+	e.mu.RUnlock()
+	err := e.send(ch, msg)
+	e.recordResult(id, e.now(), err)
+	return err
 }
 
 // Events

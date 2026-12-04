@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -18,6 +19,8 @@ type MonitorHandler struct {
 	collector   *monitor.Collector
 	storage     *monitor.TimeSeriesStorage
 	alertEngine *alerts.Engine
+	// checkNow runs the disk and pool checks at once (F-11; set in deps).
+	checkNow func(context.Context)
 }
 
 // NewMonitorHandler creates a new monitor handler
@@ -55,6 +58,7 @@ func (h *MonitorHandler) Routes(adminRequired func(http.Handler) http.Handler) c
 		// Channels
 		r.Get("/channels", h.ListChannels)
 		r.Post("/channels", h.CreateChannel)
+		r.Post("/channels/test", h.TestChannelForm)
 		r.Get("/channels/{id}", h.GetChannel)
 		r.Patch("/channels/{id}", h.UpdateChannel)
 		r.Delete("/channels/{id}", h.DeleteChannel)
@@ -62,6 +66,11 @@ func (h *MonitorHandler) Routes(adminRequired func(http.Handler) http.Handler) c
 
 		// Events
 		r.Get("/events", h.ListAlertEvents)
+		// Alerts as events (F-11): the open ones, and the settings.
+		r.Get("/active", h.ListActiveAlerts)
+		r.Get("/settings", h.GetAlertSettings)
+		r.Put("/settings", h.PutAlertSettings)
+		r.Post("/check", h.CheckAlertsNow)
 	})
 
 	return r
@@ -330,4 +339,55 @@ func (h *MonitorHandler) ListAlertEvents(w http.ResponseWriter, r *http.Request)
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"events": events,
 	})
+}
+
+// ListActiveAlerts answers the open alerts, the most severe first (F-11).
+func (h *MonitorHandler) ListActiveAlerts(w http.ResponseWriter, r *http.Request) {
+	respondJSON(w, http.StatusOK, map[string]interface{}{"alerts": h.alertEngine.ActiveAlerts()})
+}
+
+// GetAlertSettings answers which kinds are on and the thresholds, with
+// the kinds there are.
+func (h *MonitorHandler) GetAlertSettings(w http.ResponseWriter, r *http.Request) {
+	respondJSON(w, http.StatusOK, map[string]interface{}{"settings": h.alertEngine.GetSettings(), "kinds": alerts.Kinds})
+}
+
+// PutAlertSettings replaces them; a kind turned off drops its open alerts.
+func (h *MonitorHandler) PutAlertSettings(w http.ResponseWriter, r *http.Request) {
+	var s alerts.Settings
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&s); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if err := h.alertEngine.SetSettings(s); err != nil {
+		respondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{"settings": h.alertEngine.GetSettings(), "kinds": alerts.Kinds})
+}
+
+// CheckAlertsNow runs the disk and pool checks now instead of at the next
+// 10 minutes, and answers the open alerts.
+func (h *MonitorHandler) CheckAlertsNow(w http.ResponseWriter, r *http.Request) {
+	if h.checkNow == nil {
+		respondError(w, http.StatusServiceUnavailable, "The alert checks are not running")
+		return
+	}
+	h.checkNow(r.Context())
+	h.ListActiveAlerts(w, r)
+}
+
+// TestChannelForm sends a test with a channel's settings as the form has
+// them, before they are saved (F-11).
+func (h *MonitorHandler) TestChannelForm(w http.ResponseWriter, r *http.Request) {
+	var ch alerts.NotificationChannel
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&ch); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if err := h.alertEngine.TestChannelConfig(&ch); err != nil {
+		respondJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{"success": true})
 }

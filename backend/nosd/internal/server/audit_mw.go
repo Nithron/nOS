@@ -118,6 +118,9 @@ func (d *routeDeps) withAudit(mux *chi.Mux) func(http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
+			if action == "auth.login" && status == http.StatusUnauthorized && d.signins != nil {
+				d.signins.failed(actor.IP, actor.Username)
+			}
 			if err := d.audit.Write(audit.Entry{
 				Actor: actor, Action: action, Target: target, Status: status,
 				Detail: note.Detail, RequestID: middleware.GetReqID(r.Context()),
