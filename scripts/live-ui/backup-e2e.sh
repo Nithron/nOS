@@ -196,6 +196,9 @@ back2="$(api GET "/api/v1/backup/jobs/$fc" | jq -r .snapshot_id)"
 api GET "/api/v1/backup/snapshots/$back2/files?path=" | jq -e '.entries[] | select(.name == "cloud2.txt")' >/dev/null || fail "the snapshot from S3 has no cloud2.txt"
 api GET "/api/v1/backup/snapshots/$c1/files?path=" | jq -e '.entries[] | select(.name == "cloud1.txt")' >/dev/null || fail "the first snapshot here changed"
 in_box "! ls -a $SRC/data/.snapshots | grep -q receiving" || fail "the fetch left its folder behind"
+# The destination goes before its server, so no page lists one it can't
+# reach (the page walk counts the 502 as a broken page).
+api DELETE "/api/v1/backup/destinations/$cid" >/dev/null || fail "remove the S3 destination"
 in_box "docker rm -f e2e-s3 >/dev/null" || true
 log "ok: a snapshot came back from S3 through its streams"
 
@@ -212,6 +215,7 @@ api POST "/api/v1/backup/destinations/$sid/recovery-saved" '{}' >/dev/null || fa
 send_to "$sid" "$c1" >/dev/null
 n="$(api GET "/api/v1/backup/destinations/$sid/snapshots" | jq '.snapshots | length')"
 [ "$n" = 1 ] || fail "the SFTP destination lists $n snapshots"
+api DELETE "/api/v1/backup/destinations/$sid" >/dev/null || fail "remove the SFTP destination"
 in_box "docker rm -f e2e-sftp >/dev/null" || true
 log "ok: sent over SFTP"
 log "passed"
