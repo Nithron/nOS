@@ -240,6 +240,7 @@ func newBackup(cfg config.Config, etcDir string, agent AgentClient) (*BackupHand
 	// A schedule's new snapshots go to its destination; a send that worked
 	// is recorded, for the next incremental one (F-10).
 	replicator.SetMarker(scheduler.MarkReplicated)
+	replicator.SetStreamMarker(scheduler.MarkStream)
 	scheduler.SetReplicate(func(destID, snapID string) {
 		if _, err := replicator.Replicate(destID, snapID, ""); err != nil {
 			logger.Error().Err(err).Str("destination", destID).Msg("scheduled replication")

@@ -36,6 +36,8 @@ type Replicator struct {
 	snapshots func() []*Snapshot
 	// marked records that a destination holds a snapshot (the scheduler).
 	marked func(snapID, destID string)
+	// markedStream records an rclone stream's parent (the scheduler).
+	markedStream func(snapID, destID, parent string)
 }
 
 // Connect gives the replicator the agent and the scheduler's snapshots.
@@ -115,8 +117,37 @@ func (r *Replicator) CreateDestination(dest *Destination) error {
 		dest.Concurrency = 1
 	}
 
+	// rclone: nos-agent keeps the backend's settings and makes the crypt
+	// keys; their recovery text is answered once and not stored (F-10).
+	stored := dest
+	if dest.Type == "rclone" {
+		if r.agent == nil {
+			return fmt.Errorf("rclone destinations need nos-agent")
+		}
+		dest.RemoteName = rcloneRemoteName(dest.ID)
+		dest.Host, dest.Provider = rcloneDisplay(dest.Backend, dest.Params)
+		dest.RecoveryConfirmed = false
+		recovery, err := r.agent.RcloneSetup(dest)
+		if err != nil {
+			// A server that gave no host key is one that did not answer.
+			return &RcloneFailure{Kind: rcloneFailureKind(err.Error()), Err: err}
+		}
+		// Checked at once: a bad key or endpoint is said now, and the remote
+		// goes again. An empty or missing folder is fine (made on the first send).
+		if _, err := r.agent.RcloneList(dest.RemoteName); err != nil && !strings.Contains(err.Error(), "directory not found") {
+			_ = r.agent.RcloneDelete(dest.RemoteName)
+			return &RcloneFailure{Kind: rcloneFailureKind(err.Error()), Err: err}
+		}
+		dest.Recovery = recovery
+		given := time.Now().UTC()
+		dest.RecoveryGivenAt = &given
+		copy := *dest
+		copy.Params, copy.Recovery = nil, ""
+		stored = &copy
+	}
+
 	// Store destination
-	r.destinations[dest.ID] = dest
+	r.destinations[dest.ID] = stored
 
 	// Save state
 	if err := r.saveStateLocked(); err != nil {
@@ -135,6 +166,18 @@ func (r *Replicator) UpdateDestination(id string, update *Destination) error {
 	existing, ok := r.destinations[id]
 	if !ok {
 		return fmt.Errorf("destination not found: %s", id)
+	}
+
+	// A cloud destination's backend lives in nos-agent: what names it here
+	// can't change, and no type changes to or from it.
+	if existing.Type == "rclone" || update.Type == "rclone" {
+		if update.Type != existing.Type {
+			return fmt.Errorf("a destination's kind can't change; add a new one")
+		}
+		update.RemoteName, update.Backend, update.RemotePath = existing.RemoteName, existing.Backend, existing.RemotePath
+		update.Host, update.Provider = existing.Host, existing.Provider
+		update.RecoveryGivenAt, update.RecoveryConfirmed = existing.RecoveryGivenAt, existing.RecoveryConfirmed
+		update.Params, update.Recovery = nil, ""
 	}
 
 	// Preserve immutable fields
@@ -167,6 +210,13 @@ func (r *Replicator) DeleteDestination(id string) error {
 	dest, ok := r.destinations[id]
 	if !ok {
 		return fmt.Errorf("destination not found: %s", id)
+	}
+
+	// A cloud destination's settings and keys go from nos-agent too.
+	if dest.Type == "rclone" && r.agent != nil {
+		if err := r.agent.RcloneDelete(dest.RemoteName); err != nil {
+			r.logger.Warn().Err(err).Str("remote", dest.RemoteName).Msg("Failed to delete the rclone remote")
+		}
 	}
 
 	// Delete associated SSH key if exists
@@ -231,6 +281,8 @@ func (r *Replicator) TestDestination(id string) error {
 		err = r.testSSHDestination(dest)
 	case "local":
 		err = r.testLocalDestination(dest)
+	case "rclone":
+		err = r.testRcloneDestination(dest)
 	default:
 		err = fmt.Errorf("unsupported destination type: %s", dest.Type)
 	}
@@ -263,6 +315,9 @@ func (r *Replicator) Replicate(destID string, snapshotID string, baseSnapshotID 
 
 	if !dest.Enabled {
 		return nil, fmt.Errorf("destination is disabled")
+	}
+	if dest.Type == "rclone" && !dest.RecoveryConfirmed {
+		return nil, ErrRecoveryNotConfirmed
 	}
 
 	// Create job
@@ -323,7 +378,12 @@ func (r *Replicator) validateDestination(dest *Destination) error {
 			return fmt.Errorf("local path: an absolute path of letters, digits, '.', '_', '-' and '/'")
 		}
 	case "rclone":
-		return fmt.Errorf("rclone destinations are not supported; use ssh or local")
+		if !reRcloneBackend.MatchString(dest.Backend) {
+			return fmt.Errorf("rclone: the backend is s3, b2, sftp or webdav")
+		}
+		if !reDestPath.MatchString("/"+strings.TrimPrefix(dest.RemotePath, "/")) || strings.Contains(dest.RemotePath, "..") || dest.RemotePath == "" {
+			return fmt.Errorf("rclone: a bucket and folder of letters, digits, '.', '_', '-' and '/'")
+		}
 	default:
 		return fmt.Errorf("invalid destination type: %s", dest.Type)
 	}
@@ -461,6 +521,8 @@ func (r *Replicator) send(job *BackupJob, dest *Destination, snapshotID, baseSna
 		req.Target, req.Host, req.Port, req.User, req.Key = "ssh", dest.Host, dest.Port, dest.User, dest.KeyRef
 	case "local":
 		req.Target = "local"
+	case "rclone":
+		return r.sendRclone(job, dest, snap, req.Parent)
 	default:
 		return fmt.Errorf("%s destinations are not supported; use ssh or local", dest.Type)
 	}
@@ -468,6 +530,11 @@ func (r *Replicator) send(job *BackupJob, dest *Destination, snapshotID, baseSna
 		return err
 	}
 	r.jobManager.AddLogEntry(job.ID, "info", "Sending "+snap.Path)
+	return r.follow(job)
+}
+
+// follow reads the send unit's status and log until it ends.
+func (r *Replicator) follow(job *BackupJob) error {
 	seen := 0
 	start := time.Now()
 	for {

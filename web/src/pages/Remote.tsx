@@ -1,22 +1,18 @@
 import { useState } from 'react'
-import { formatDateTime } from '@/lib/datetime'
+import { formatDate, formatDateTime } from '@/lib/datetime'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AddIcon,
   CloseIcon,
   ConnectionIcon,
   DeleteIcon,
-  DiskIcon,
   KeyIcon,
   SendTestIcon,
-  ServerIcon,
 } from '@/components/icons'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card } from '@/components/ui/card-enhanced'
 import { Button } from '@/components/ui/button'
-import { Meter, StatusMark, type MarkState } from '@/components/ui/pixel'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Mark, Meter, StatusMark, type MarkState } from '@/components/ui/pixel'
 import {
   Dialog,
   DialogContent,
@@ -37,12 +33,9 @@ import { toast } from '@/components/ui/toast'
 import { getErrorMessage } from '@/lib/nos-client'
 import { backupApi } from '@/api/backup'
 import { DestinationSnapshots } from '@/components/backup/DestinationSnapshots'
-import type { BackupJob, CreateDestinationRequest, Destination, JobState } from '@/api/backup.types'
-
-// The backend's rules (pkg/backup/replication.go).
-const HOST_PATTERN = /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/
-const USER_PATTERN = /^[a-z_][a-z0-9_-]{0,31}$/
-const PATH_PATTERN = /^\/[A-Za-z0-9._/-]{0,254}$/
+import { AddDestinationDialog } from '@/components/backup/destinations/AddDestinationDialog'
+import { cloudWhere, recoveryUnconfirmed } from '@/components/backup/destinations/cloudModel'
+import type { BackupJob, Destination, JobState } from '@/api/backup.types'
 
 const keys = {
   destinations: ['backup', 'destinations'] as const,
@@ -51,6 +44,7 @@ const keys = {
 }
 
 function target(d: Destination): string {
+  if (d.type === 'rclone') return cloudWhere(d).where
   if (d.type === 'ssh')
     return `${d.user}@${d.host}${d.port && d.port !== 22 ? `:${d.port}` : ''}:${d.path}`
   return d.path ?? ''
@@ -64,179 +58,6 @@ const stateMark: Record<JobState, MarkState> = {
   succeeded: 'ok',
   failed: 'failed',
   canceled: 'off',
-}
-
-function AddDestinationDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-}) {
-  const qc = useQueryClient()
-  const [type, setType] = useState<'ssh' | 'local'>('ssh')
-  const [name, setName] = useState('')
-  const [host, setHost] = useState('')
-  const [port, setPort] = useState('22')
-  const [user, setUser] = useState('')
-  const [path, setPath] = useState('')
-  const [key, setKey] = useState('')
-  const create = useMutation({
-    mutationFn: async (req: CreateDestinationRequest) => {
-      const dest = await backupApi.destinations.create(req)
-      if (req.type === 'ssh' && key.trim())
-        await backupApi.destinations.storeSSHKey(dest.id, { key: key.trim() + '\n' })
-      return dest
-    },
-    onSuccess: (d) => {
-      qc.invalidateQueries({ queryKey: keys.destinations })
-      toast.success(`Destination ${d.name} added`)
-      close()
-    },
-    onError: (e) => toast.error(getErrorMessage(e)),
-  })
-
-  const close = () => {
-    setName('')
-    setHost('')
-    setPort('22')
-    setUser('')
-    setPath('')
-    setKey('')
-    onOpenChange(false)
-  }
-  const portNum = Number(port)
-  const valid =
-    name.trim() !== '' &&
-    PATH_PATTERN.test(path) &&
-    (type === 'local' ||
-      (HOST_PATTERN.test(host) &&
-        USER_PATTERN.test(user) &&
-        portNum >= 1 &&
-        portNum <= 65535 &&
-        key.trim() !== ''))
-  const submit = () =>
-    create.mutate(
-      type === 'ssh'
-        ? { name: name.trim(), type, enabled: true, host, port: portNum, user, path }
-        : { name: name.trim(), type, enabled: true, path },
-    )
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add a backup destination</DialogTitle>
-          <DialogDescription>
-            Snapshots are copied there with Btrfs send, so the target must be on Btrfs.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Destination type">
-            {(['ssh', 'local'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={type === t}
-                onClick={() => setType(t)}
-                className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm ${type === t ? 'border-primary bg-primary/5' : 'border-input'}`}
-              >
-                {t === 'ssh' ? (
-                  <ServerIcon className="h-4 w-4" aria-hidden />
-                ) : (
-                  <DiskIcon className="h-4 w-4" aria-hidden />
-                )}
-                <span>
-                  <span className="block font-medium">
-                    {t === 'ssh' ? 'Another machine (SSH)' : 'A disk on this system'}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="dest-name">Name</Label>
-            <Input
-              id="dest-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Office NAS"
-            />
-          </div>
-          {type === 'ssh' && (
-            <div className="grid grid-cols-[1fr_6rem] gap-2">
-              <div className="space-y-2">
-                <Label htmlFor="dest-host">Host</Label>
-                <Input
-                  id="dest-host"
-                  value={host}
-                  onChange={(e) => setHost(e.target.value.trim())}
-                  placeholder="backup.example.com"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="dest-port">Port</Label>
-                <Input
-                  id="dest-port"
-                  inputMode="numeric"
-                  value={port}
-                  onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))}
-                />
-              </div>
-            </div>
-          )}
-          {type === 'ssh' && (
-            <div className="space-y-2">
-              <Label htmlFor="dest-user">User on that machine</Label>
-              <Input id="dest-user" value={user} onChange={(e) => setUser(e.target.value.trim())} />
-            </div>
-          )}
-          <div className="space-y-2">
-            <Label htmlFor="dest-path">
-              {type === 'ssh' ? 'Folder on that machine' : 'Folder'}
-            </Label>
-            <Input
-              id="dest-path"
-              value={path}
-              onChange={(e) => setPath(e.target.value.trim())}
-              placeholder={type === 'ssh' ? '/backups/nos' : '/mnt/backup-disk/nos'}
-            />
-            {path && !PATH_PATTERN.test(path) && (
-              <p className="text-sm text-destructive">
-                An absolute path of letters, digits, '.', '_', '-' and '/'
-              </p>
-            )}
-          </div>
-          {type === 'ssh' && (
-            <div className="space-y-2">
-              <Label htmlFor="dest-key">Private key</Label>
-              <textarea
-                id="dest-key"
-                className="h-28 w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                spellCheck={false}
-              />
-              <p className="text-sm text-muted-foreground">
-                The key nOS signs in with; its public half must be in that user's authorized_keys.
-                The host's key is remembered on the first connection.
-              </p>
-            </div>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={close}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={!valid || create.isPending}>
-            {create.isPending ? 'Adding…' : 'Add destination'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
 }
 
 function SSHKeyDialog({ dest, onClose }: { dest: Destination | null; onClose: () => void }) {
@@ -347,6 +168,33 @@ function CopyNowDialog({ dest, onClose }: { dest: Destination | null; onClose: (
   )
 }
 
+/** Where copies go, without any secret; for a cloud one, what they are. */
+function Where({ d }: { d: Destination }) {
+  if (d.type !== 'rclone') return <p className="break-all font-mono text-xs">{target(d)}</p>
+  const { where, provider } = cloudWhere(d)
+  return (
+    <div className="space-y-1">
+      <p className="text-xs">
+        <span className="break-all font-mono">{where}</span>
+        {provider && <span className="text-muted-foreground"> {provider}</span>}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Encrypted files.
+        {d.recovery_given_at && <> Recovery text given on {formatDate(d.recovery_given_at)}.</>}
+      </p>
+      {recoveryUnconfirmed(d) && (
+        <p className="flex items-start gap-2 text-xs">
+          <Mark state="warning" className="mt-px shrink-0" />
+          <span>
+            Recovery text not confirmed as saved. Remove this destination and add it again to get a
+            new one.
+          </span>
+        </p>
+      )}
+    </div>
+  )
+}
+
 function DestinationsCard() {
   const qc = useQueryClient()
   const { data, isLoading, error, refetch } = useQuery({
@@ -377,10 +225,12 @@ function DestinationsCard() {
   const list = data?.destinations ?? []
   const actions = (d: Destination) => (
     <div className="flex flex-wrap justify-end gap-1">
-      <Button variant="outline" size="sm" onClick={() => setCopyTo(d)}>
-        <SendTestIcon className="mr-1 h-4 w-4" aria-hidden />
-        Copy now
-      </Button>
+      {!recoveryUnconfirmed(d) && (
+        <Button variant="outline" size="sm" onClick={() => setCopyTo(d)}>
+          <SendTestIcon className="mr-1 h-4 w-4" aria-hidden />
+          Copy now
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="sm"
@@ -426,8 +276,8 @@ function DestinationsCard() {
     >
       {list.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No destinations yet. Add another machine over SSH, or a second disk, to keep copies of
-          your snapshots off this one.
+          No destinations yet. Add another machine over SSH, a second disk, or cloud storage, to
+          keep copies of your snapshots off this one.
         </p>
       ) : (
         <>
@@ -436,7 +286,7 @@ function DestinationsCard() {
             {list.map((d) => (
               <li key={d.id} className="space-y-1 py-3">
                 <p className="font-medium">{d.name}</p>
-                <p className="break-all font-mono text-xs">{target(d)}</p>
+                <Where d={d} />
                 <p className="text-sm text-muted-foreground">
                   Last check {d.last_test ? formatDateTime(d.last_test) : 'never'}
                 </p>
@@ -457,7 +307,9 @@ function DestinationsCard() {
               {list.map((d) => (
                 <TableRow key={d.id}>
                   <TableCell className="font-medium">{d.name}</TableCell>
-                  <TableCell className="font-mono text-xs">{target(d)}</TableCell>
+                  <TableCell>
+                    <Where d={d} />
+                  </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {d.last_test ? formatDateTime(d.last_test) : 'Never'}
                   </TableCell>
@@ -565,7 +417,7 @@ function CopiesCard() {
 }
 
 /**
- * Off-site copies: snapshots sent to another machine or disk. (This page used
+ * Off-site copies: snapshots sent to another machine, a disk or cloud storage. (This page used
  * to call a remote-backup API that never existed, /remote/destinations and
  * /remote/jobs; it now uses the backup service's destinations and
  * replication.)
@@ -605,7 +457,7 @@ export function Remote() {
     <div className="space-y-6">
       <PageHeader
         title="Off-site copies"
-        description="Copies of your snapshots on another machine or disk"
+        description="Copies of your snapshots on another machine, a disk or cloud storage"
       />
       {/* One ruled group: the two panels share their border. */}
       <div className="[&>*+*]:-mt-px">

@@ -10,13 +10,18 @@ import (
 )
 
 type fakeAgent struct {
-	mu       sync.Mutex
-	sent     []SendRequest
-	deleted  []string
-	statuses []SendStatus
-	nested   []string
-	remote   []RemoteSnapshot
-	received []ReceiveRequest
+	mu             sync.Mutex
+	sent           []SendRequest
+	deleted        []string
+	statuses       []SendStatus
+	nested         []string
+	remote         []RemoteSnapshot
+	received       []ReceiveRequest
+	rsent          []RcloneSendRequest
+	streams        []RcloneStream
+	rreceived      []RcloneReceiveRequest
+	listErr        error
+	deletedRemotes []string
 }
 
 func (f *fakeAgent) CreateSnapshot(subvolume, tag string) (SnapshotInfo, error) {
@@ -33,6 +38,26 @@ func (f *fakeAgent) RollbackSnapshot(*Snapshot, []string) (string, error) {
 }
 func (f *fakeAgent) NestedSubvolumes(string) ([]string, error)          { return f.nested, nil }
 func (f *fakeAgent) ListRemote(RemoteRequest) ([]RemoteSnapshot, error) { return f.remote, nil }
+func (f *fakeAgent) RcloneSetup(*Destination) (string, error)           { return "# recovery", nil }
+func (f *fakeAgent) RcloneSend(req RcloneSendRequest) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rsent = append(f.rsent, req)
+	return nil
+}
+func (f *fakeAgent) RcloneList(string) ([]RcloneStream, error) { return f.streams, f.listErr }
+func (f *fakeAgent) RcloneDelete(name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deletedRemotes = append(f.deletedRemotes, name)
+	return nil
+}
+func (f *fakeAgent) RcloneReceive(req RcloneReceiveRequest) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rreceived = append(f.rreceived, req)
+	return nil
+}
 func (f *fakeAgent) Receive(req ReceiveRequest) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

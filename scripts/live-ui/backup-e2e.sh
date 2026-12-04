@@ -14,7 +14,8 @@ USER_PASS="${4:?password}"
 SRC=/srv/pool/bk
 DST=/srv/replica
 
-log() { echo "[backup-e2e] $*"; }
+# To stderr: a helper's failure inside $(...) still shows.
+log() { echo "[backup-e2e] $*" >&2; }
 in_box() { docker exec "$NAME" sh -c "$1"; }
 fail() {
 	log "FAIL: $*"
@@ -133,4 +134,84 @@ in_box "test ! -e $SRC/data/note.txt" || fail "the restore wrote into the share'
 code="$(api_status GET "/api/v1/backup/snapshots/$snap/files?path=../..")"
 [ "$code" = 400 ] || fail "a path out of the snapshot answered $code"
 log "ok: the deleted file is back, in '$folder'"
+# F-10 part c: an rclone destination on S3 (VersityGW, an S3 gateway over a
+# folder, in this container's Docker; MinIO no longer publishes images). The
+# streams there are encrypted, nosd keeps no secret, the second snapshot goes
+# as an increment, and one comes back through its chain.
+log "an rclone destination on S3 (VersityGW)"
+in_box "docker run -d --name e2e-s3 -p 127.0.0.1:9100:7070 versity/versitygw:latest --access e2eaccess --secret e2e-s3-secret --port :7070 posix /tmp >/dev/null" ||
+	fail "start the S3 server"
+for _ in $(seq 1 30); do [ "$(in_box "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/")" != 000 ] && break; sleep 2; done
+cloud_req() {
+	jq -nc --arg secret "$1" '{name:"e2e cloud", type:"rclone", backend:"s3", remote_path:"nos-e2e/office", enabled:true,
+		params:{provider:"Other", access_key_id:"e2eaccess", secret_access_key:$secret, endpoint:"http://127.0.0.1:9100"}}'
+}
+# A wrong secret is refused when the destination is added, and said so.
+code="$(api_status POST /api/v1/backup/destinations "$(cloud_req wrong-secret)")"
+[ "$code" = 502 ] && jq -e '.error.code == "destination.credentials"' "$API_BODY_FILE" >/dev/null ||
+	fail "a wrong S3 secret: $code $(cat "$API_BODY_FILE")"
+code="$(api_status POST /api/v1/backup/destinations "$(cloud_req e2e-s3-secret)")"
+[ "$code" = 201 ] || fail "create the rclone destination: $code $(cat "$API_BODY_FILE")"
+cloud="$(cat "$API_BODY_FILE")"
+cid="$(jq -r .id <<<"$cloud")"
+jq -e '.recovery | test("Crypt password")' <<<"$cloud" >/dev/null || fail "no recovery text for the new destination"
+in_box "! grep -rq e2e-s3-secret /var/lib/nos/backup/" || fail "nosd keeps the S3 secret"
+code="$(api_status POST /api/v1/backup/replicate "$(jq -nc --arg d "$cid" --arg s "$snap2" '{destination_id:$d, snapshot_id:$s}')")"
+[ "$code" = 409 ] && jq -e '.error.code == "destination.recovery_unconfirmed"' "$API_BODY_FILE" >/dev/null ||
+	fail "a send before the recovery text was confirmed as saved: $code $(cat "$API_BODY_FILE")"
+api POST "/api/v1/backup/destinations/$cid/recovery-saved" '{}' | jq -e .recovery_confirmed >/dev/null || fail "confirm the recovery text"
+# A snapshot to send whole, then one that goes as an increment from it.
+snapshot_now() { # tag; prints the new snapshot's id
+	local j
+	j="$(api POST /api/v1/backup/snapshots/create "$(jq -nc --arg s "$SRC/data" --arg t "$1" '{subvolumes:[$s], tag:$t}')" | jq -r .id)" || fail "snapshot $1"
+	[ "$(wait_job "$j")" = succeeded ] || fail "snapshot $1"
+	api GET "/api/v1/backup/snapshots?subvolume=$SRC/data" | jq -r '.snapshots | max_by(.created_at) | .id'
+}
+send_to() { # destination, snapshot; prints whether it went as an increment
+	local j
+	j="$(api POST /api/v1/backup/replicate "$(jq -nc --arg d "$1" --arg s "$2" '{destination_id:$d, snapshot_id:$s}')" | jq -r .id)" || fail "send to $1"
+	[ "$(wait_job "$j")" = succeeded ] || fail "the send: $(api GET "/api/v1/backup/jobs/$j" | jq -c '{error, log: [.log_entries[].message]}')"
+	api GET "/api/v1/backup/jobs/$j" | jq -r '.incremental // false' # omitted when false
+}
+in_box "echo 'cloud one' > $SRC/data/cloud1.txt" || fail "a file for the cloud"
+c1="$(snapshot_now cloud1)"
+[ "$(send_to "$cid" "$c1")" = false ] || fail "the first send to S3 wasn't whole"
+in_box "echo 'cloud two' > $SRC/data/cloud2.txt" || fail "a second file for the cloud"
+sleep 1
+c2="$(snapshot_now cloud2)"
+[ "$(send_to "$cid" "$c2")" = true ] || fail "the second send to S3 wasn't an increment"
+n="$(api GET "/api/v1/backup/destinations/$cid/snapshots" | jq '.snapshots | length')"
+[ "$n" = 2 ] || fail "the S3 destination lists $n snapshots"
+in_box "rclone --config /etc/nos/backup/rclone.conf lsf -R $(jq -r .remote_name <<<"$cloud")-base: | grep -q 'data/'" &&
+	fail "the share's name is readable on S3: the streams aren't encrypted"
+log "ok: sent to S3 whole, then as an increment, encrypted, no secret kept by nosd"
+# The second comes back through its chain while the first is still here.
+last="$(api GET "/api/v1/backup/destinations/$cid/snapshots" | jq -c '[.snapshots[]] | max_by(.time)')"
+api DELETE "/api/v1/backup/snapshots/$c2" >/dev/null || fail "delete the second snapshot here"
+code="$(api_status POST /api/v1/backup/restore/fetch "$(jq -nc --arg d "$cid" --argjson p "$last" --arg s "$SRC/data" '{destination_id:$d, share:$p.share, name:$p.name, subvolume:$s}')")"
+[ "$code" = 202 ] || fail "fetch from S3: $code $(cat "$API_BODY_FILE")"
+fc="$(jq -r .id "$API_BODY_FILE")"
+[ "$(wait_job "$fc")" = succeeded ] || fail "the fetch from S3: $(api GET "/api/v1/backup/jobs/$fc" | jq -c '{error, log: [.log_entries[].message]}')"
+back2="$(api GET "/api/v1/backup/jobs/$fc" | jq -r .snapshot_id)"
+api GET "/api/v1/backup/snapshots/$back2/files?path=" | jq -e '.entries[] | select(.name == "cloud2.txt")' >/dev/null || fail "the snapshot from S3 has no cloud2.txt"
+api GET "/api/v1/backup/snapshots/$c1/files?path=" | jq -e '.entries[] | select(.name == "cloud1.txt")' >/dev/null || fail "the first snapshot here changed"
+in_box "! ls -a $SRC/data/.snapshots | grep -q receiving" || fail "the fetch left its folder behind"
+in_box "docker rm -f e2e-s3 >/dev/null" || true
+log "ok: a snapshot came back from S3 through its streams"
+
+# The same over SFTP, to any server, files only.
+log "an rclone destination over SFTP"
+in_box "docker run -d --name e2e-sftp -p 127.0.0.1:2222:22 atmoz/sftp e2e:e2e-sftp-pass:::upload >/dev/null" || fail "start the SFTP server"
+# Docker's proxy takes the port at once; wait for sshd's own host key.
+for _ in $(seq 1 30); do in_box "ssh-keyscan -T 3 -p 2222 127.0.0.1 2>/dev/null | grep -q ssh-" && break; sleep 2; done
+code="$(api_status POST /api/v1/backup/destinations "$(jq -nc '{name:"e2e sftp", type:"rclone", backend:"sftp", remote_path:"upload/nos", enabled:true,
+	params:{host:"127.0.0.1", port:"2222", user:"e2e", pass:"e2e-sftp-pass"}}')")"
+[ "$code" = 201 ] || fail "create the SFTP destination: $code $(cat "$API_BODY_FILE")"
+sid="$(jq -r .id "$API_BODY_FILE")"
+api POST "/api/v1/backup/destinations/$sid/recovery-saved" '{}' >/dev/null || fail "confirm the SFTP recovery text"
+send_to "$sid" "$c1" >/dev/null
+n="$(api GET "/api/v1/backup/destinations/$sid/snapshots" | jq '.snapshots | length')"
+[ "$n" = 1 ] || fail "the SFTP destination lists $n snapshots"
+in_box "docker rm -f e2e-sftp >/dev/null" || true
+log "ok: sent over SFTP"
 log "passed"

@@ -48,6 +48,12 @@ type AgentClient interface {
 	// back (followed with SendStatus, like a send).
 	ListRemote(dest RemoteRequest) ([]RemoteSnapshot, error)
 	Receive(req ReceiveRequest) error
+	// rclone destinations (F-10 part c).
+	RcloneSetup(dest *Destination) (string, error)
+	RcloneDelete(remote string) error
+	RcloneSend(req RcloneSendRequest) error
+	RcloneList(remote string) ([]RcloneStream, error)
+	RcloneReceive(req RcloneReceiveRequest) error
 	Send(req SendRequest) error
 	SendStatus(job string) (SendStatus, error)
 }
@@ -333,6 +339,23 @@ func (s *Scheduler) MarkReplicated(snapID, destID string) {
 		for _, snap := range snaps {
 			if snap.ID == snapID && !hasDest(snap, destID) {
 				snap.ReplicatedTo = append(snap.ReplicatedTo, destID)
+			}
+		}
+	}
+	s.mu.Unlock()
+	_ = s.saveState()
+}
+
+// MarkStream records the stream of a snapshot on an rclone destination.
+func (s *Scheduler) MarkStream(snapID, destID, parent string) {
+	s.mu.Lock()
+	for _, snaps := range s.snapshots {
+		for _, snap := range snaps {
+			if snap.ID == snapID {
+				if snap.StreamParents == nil {
+					snap.StreamParents = map[string]string{}
+				}
+				snap.StreamParents[destID] = parent
 			}
 		}
 	}

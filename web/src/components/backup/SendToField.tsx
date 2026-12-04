@@ -5,9 +5,10 @@
 import { Link } from 'react-router-dom'
 import { WarningIcon } from '@/components/icons'
 import type { Destination } from '@/api/backup.types'
+import { recoveryUnconfirmed } from './destinations/cloudModel'
 
 const kind = (d: Destination) =>
-  d.type === 'ssh' ? 'SSH' : d.type === 'local' ? 'local disk' : d.type
+  d.type === 'ssh' ? 'SSH' : d.type === 'local' ? 'local disk' : 'cloud'
 
 /** "office-nas (SSH)". */
 export const destinationLabel = (d: Destination) => `${d.name} (${kind(d)})`
@@ -40,11 +41,14 @@ export function SendToField({ value, onChange, destinations, removed }: SendToFi
         aria-describedby="send-to-help"
       >
         <option value="">Nowhere</option>
-        {destinations.map((d) => (
-          <option key={d.id} value={d.id}>
-            {destinationLabel(d)}
-          </option>
-        ))}
+        {/* Nothing goes to a cloud destination whose recovery text is unsaved. */}
+        {destinations
+          .filter((d) => !recoveryUnconfirmed(d))
+          .map((d) => (
+            <option key={d.id} value={d.id}>
+              {destinationLabel(d)}
+            </option>
+          ))}
       </select>
       <p id="send-to-help" className="mt-1 text-sm text-ink-2">
         {destinations.length === 0 ? (

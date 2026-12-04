@@ -3471,7 +3471,7 @@ live test.
   - Left for later, by the site's note: the schedule form is still a
     hand-made modal. It moves to the shared Dialog the next time it is
     worked on.
-**Part c (design, next):** rclone destinations (S3, B2, SFTP, WebDAV).
+**Part c (built, #140; the design first, then what was built):** rclone destinations (S3, B2, SFTP, WebDAV).
 - **Package:** rclone is Debian's (`rclone` 1.60.1 in trixie): the ISO's
   list and the nos package depend on it.
 - **Keys:**
@@ -3499,6 +3499,48 @@ live test.
 - Overwriting in place is left out. It would write through a tree the
   share's users can change, and needs directory-fd operations; restoring
   into a new folder is safe now.
+- **Built (2026-12-03, #140):**
+  - nos-agent: `/v1/backup/rclone/{remote,list,send,receive}`. A remote is
+    `<name>-base` (the service) wrapped by `<name>` (crypt), both in
+    `/etc/nos/backup/rclone.conf` (0600), made from
+    `rclone-remotes.json` (0600). Secrets are stored obscured, as rclone wants.
+  - The keys are made once; a change keeps them. The recovery text is
+    answered only when the remote is new: what it is in plain words, the
+    keys in the clear, and an rclone config without the service's secret.
+    The steps are in `docs/backup/cloud-recovery.md`.
+  - nosd keeps the service, path, provider and the remote's name, never the
+    parameters. Adding a destination tests it at once: a refused credential
+    (`destination.credentials`) and an endpoint that does not answer
+    (`destination.unreachable`) are told apart, and nothing is kept.
+  - Nothing is sent to a cloud destination until the admin confirms the
+    recovery text is saved (`POST .../recovery-saved`; a send before
+    answers 409 `destination.recovery_unconfirmed`). The web holds the text
+    in the dialog only, until "Done".
+  - An SFTP server's host key is read with `ssh-keyscan` when the remote is
+    set up or its host changes, kept root-only per remote, and given to
+    rclone as `known_hosts_file`. Without it rclone checks no key, and a
+    machine posing as the server would get the password. The host and port
+    are validated before they reach `ssh-keyscan`.
+  - A chain is received straight into `.snapshots`. A snapshot of it that
+    is already here is not received again: btrfs finds it by its UUID as
+    the next increment's parent. Those received only on the way are
+    deleted, and a failure leaves none. A target already here is refused.
+    (A first try received into a folder of its own and moved the target;
+    a received snapshot is read-only and can't be renamed. Found by the
+    live test, reproduced on Btrfs.)
+  - Web, drawn and approved by the site session: the kind choice, each
+    service's fields, checking and failed states, the one-time recovery
+    step, and the destination's row (where, "Encrypted files. Recovery text
+    given on ...", and the unconfirmed state).
+  - The live test adds an S3 server (VersityGW; MinIO no longer publishes
+    images) and an SFTP server to the container's Docker:
+    - a wrong S3 secret is refused as a credential;
+    - a send before the confirmation is held;
+    - a whole stream, then an increment;
+    - the names are encrypted on S3;
+    - the increment's snapshot is deleted here and comes back through its
+      chain while the first is still here;
+    - one copy goes over SFTP.
 **Plan:** rclone as a backup destination (encrypted with rclone crypt, keys in
 nOS), with S3, B2, SFTP and WebDAV tested against local servers (MinIO, an
 SFTP container); file-level restore by mounting a read-only snapshot and

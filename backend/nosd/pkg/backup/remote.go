@@ -131,11 +131,7 @@ func (r *Restorer) ListRemotePoints() ([]RestorePoint, []error) {
 		if !dest.Enabled {
 			continue
 		}
-		req, err := remoteRequest(dest)
-		if err != nil {
-			continue
-		}
-		list, err := r.agentClient.ListRemote(req)
+		list, err := r.listDestination(dest)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", dest.Name, err))
 			continue
@@ -159,10 +155,6 @@ func (r *Restorer) Fetch(destID, share, name, subvolume string) (*BackupJob, err
 	if err != nil {
 		return nil, err
 	}
-	req, err := remoteRequest(dest)
-	if err != nil {
-		return nil, err
-	}
 	if ShareFolder(subvolume) != share {
 		return nil, fmt.Errorf("the snapshot is of the share folder %q, not of %s", share, subvolume)
 	}
@@ -172,7 +164,7 @@ func (r *Restorer) Fetch(destID, share, name, subvolume string) (*BackupJob, err
 	go func() {
 		job.State = JobStateRunning
 		r.jobManager.UpdateJob(job)
-		err := r.receive(job, ReceiveRequest{RemoteRequest: req, Job: job.ID, Share: share, Name: name, Into: subvolume})
+		err := r.fetchFrom(job, dest, share, name, subvolume)
 		now := time.Now()
 		job.FinishedAt = &now
 		if err != nil {
@@ -192,6 +184,11 @@ func (r *Restorer) receive(job *BackupJob, req ReceiveRequest) error {
 	if err := r.agentClient.Receive(req); err != nil {
 		return err
 	}
+	return r.followReceive(job)
+}
+
+// followReceive follows a receive unit until it ends.
+func (r *Restorer) followReceive(job *BackupJob) error {
 	seen := 0
 	start := time.Now()
 	for {
@@ -223,13 +220,47 @@ func (r *Restorer) DestinationSnapshots(destID string) (*Destination, []RemoteSn
 	if err != nil {
 		return nil, nil, err
 	}
+	list, err := r.listDestination(dest)
+	return dest, list, err
+}
+
+// listDestination: SSH and local disks are listed by name, rclone by stream.
+func (r *Restorer) listDestination(dest *Destination) ([]RemoteSnapshot, error) {
+	if dest.Type == "rclone" {
+		list, _, err := r.rcloneSnapshots(dest)
+		return list, err
+	}
 	req, err := remoteRequest(dest)
 	if err != nil {
-		return dest, nil, err
+		return nil, err
 	}
-	list, err := r.agentClient.ListRemote(req)
-	return dest, list, err
+	return r.agentClient.ListRemote(req)
 }
 
 // SnapshotTime reads the time in a snapshot's name (UTC).
 func SnapshotTime(name string) time.Time { return snapshotTime(name) }
+
+// fetchFrom receives a destination's snapshot: by name over SSH or from a
+// local disk, through its chain of streams from rclone.
+func (r *Restorer) fetchFrom(job *BackupJob, dest *Destination, share, name, subvolume string) error {
+	if dest.Type == "rclone" {
+		_, streams, err := r.rcloneSnapshots(dest)
+		if err != nil {
+			return err
+		}
+		files, err := streamChain(streams, share, name)
+		if err != nil {
+			return err
+		}
+		r.jobManager.AddLogEntry(job.ID, "info", fmt.Sprintf("Receiving %d stream(s)", len(files)))
+		if err := r.agentClient.RcloneReceive(RcloneReceiveRequest{Job: job.ID, Remote: dest.RemoteName, Share: share, Files: files, Into: subvolume}); err != nil {
+			return err
+		}
+		return r.followReceive(job)
+	}
+	req, err := remoteRequest(dest)
+	if err != nil {
+		return err
+	}
+	return r.receive(job, ReceiveRequest{RemoteRequest: req, Job: job.ID, Share: share, Name: name, Into: subvolume})
+}
