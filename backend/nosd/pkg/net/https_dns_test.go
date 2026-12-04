@@ -201,4 +201,5 @@ func TestDNS01KeepsSettings(t *testing.T) {
 	if asked["RFC2136_NAMESERVER"] != "192.168.1.2:53" || asked["RFC2136_TSIG_SECRET"] != nil {
 		t.Fatalf("the retry asked: %v", asked)
 	}
+	waitStatus(t, hm, "active") // the retry's job ends before the folder goes
 }
