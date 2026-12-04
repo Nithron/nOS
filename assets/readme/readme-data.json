@@ -1,0 +1,75 @@
+{
+  "hero": {
+    "title": "nos: ~",
+    "command": "cat about.txt",
+    "name": "nOS",
+    "nameScale": 8,
+    "typed": [
+      "A NAS operating system",
+      "you can read."
+    ],
+    "keyWidth": 7,
+    "lines": [
+      [
+        "base",
+        "Debian 13, Btrfs"
+      ],
+      [
+        "state",
+        "pre-alpha, toward 1.0"
+      ]
+    ],
+    "still": {
+      "dark": "still/nos-update-dark-397x254.png",
+      "light": "still/nos-update-light-397x254.png"
+    },
+    "icon": "server",
+    "status": [
+      "main",
+      "nithron.com/labs/nithronos"
+    ],
+    "label": "A terminal window. nOS. A NAS operating system you can read. Base: Debian 13, Btrfs. State: pre-alpha, toward 1.0. Beside it, an example from the nOS page: an update installing, with a snapshot kept first."
+  },
+  "headers": [
+    "status",
+    "what it does",
+    "quickstart",
+    "first boot",
+    "updates and rollback",
+    "how it fits together",
+    "iso build",
+    "firewall",
+    "repository",
+    "docs",
+    "contributing",
+    "licence",
+    "contact"
+  ],
+  "plates": [
+    {
+      "id": "status",
+      "title": "status.txt",
+      "command": "cat status.txt",
+      "keyWidth": 9,
+      "label": "Version: v0.9.5-pre-alpha, tagged on 2 Sep 2025. State: pre-alpha, working toward 1.0. Licence: Nithron Community License v1.0, source-available.",
+      "rows": [
+        [
+          "version",
+          "v0.9.5-pre-alpha"
+        ],
+        [
+          "tagged",
+          "2 Sep 2025"
+        ],
+        [
+          "state",
+          "pre-alpha, working toward 1.0"
+        ],
+        [
+          "licence",
+          "NCL v1.0, source-available"
+        ]
+      ]
+    }
+  ]
+}

@@ -1,303 +1,157 @@
-# nOS
-![nOS](./assets/brand/nos-readme-banner.svg)
-
-[![CI](https://github.com/Nithron/nOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nithron/nOS/actions/workflows/ci.yml)
-[![Snapshots On Update](https://img.shields.io/badge/Snapshots%20On%20Update-Enabled%20by%20default-2D7FF9)](docs/updates.md)
-[![Release](https://img.shields.io/badge/nOS-v0.9.5--pre--alpha-yellow)](https://github.com/Nithron/nOS/releases/tag/v0.9.5-pre-alpha)
-
-**nOS** (short for NithronOS) is a source-available (Nithron Community License), Linux-based OS for NAS and homelabs.  
-Local-first storage management on Btrfs, snapshots, shares, backups, and a modern web dashboard with an optional app catalog — all without cloud lock-in.
-
-> **Status:** pre-alpha, working toward 1.0. What is still missing before 1.0 is listed in [docs/dev/pre-v1-plan.md](docs/dev/pre-v1-plan.md).
-
----
-
-## Table of Contents
-- [Why nOS?](#why-nos)
-- [Architecture](#architecture)
-- [Quickstart (Dev)](#quickstart-dev)
-- [First Boot & Auth](#first-boot--auth)
-- [Updates & Rollback](#updates--rollback)
-- [ISO Build](#iso-build)
-- [Firewall (LAN-only by default)](#firewall-lan-only-by-default)
-- [Repository Structure](#repository-structure)
-- [Roadmap](#roadmap)
-- [Docs](#docs)
-- [Contributing](#contributing)
-- [Licensing & Commercial Use](#licensing--commercial-use)
-- [Branding](#branding)
-- [Contact](#contact)
-
----
-
-## Why nOS?
-- **Local-first, privacy-first** — admin UI served on your LAN by default; remote access is opt-in.
-- **Btrfs** — pools, snapshots, send/receive. (ZFS is planned after 1.0.)
-- **NithronSync** — file sync with your computers (a sync daemon, a desktop app, and an early Android app), and WebDAV for file managers.
-- **One-click apps** — Docker and Compose, from a catalog (Nextcloud, Jellyfin, code-server, n8n, Nithron Intelligence, whoami).
-- **Real safety features** — dry-run plans, pre-update snapshots, automatic rollback of a failed update.
-- **Clean UX** — React dashboard with real-time updates, clear health/status, sensible defaults.
-- **Live monitoring** — 1Hz refresh rates, system health, disk monitoring, and live activity feeds.
+<!-- The pictures are built by assets/readme/build.mjs from assets/readme/readme-data.json: edit those, run `node assets/readme/build.mjs`, and look at both themes. -->
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg"><img src="assets/readme/hero-light.svg" alt="A terminal window. nOS. A NAS operating system you can read. Base: Debian 13, Btrfs. State: pre-alpha, toward 1.0. Beside it, an example from the nOS page: an update installing, with a snapshot kept first." width="100%"></picture></p>
 
----
+<p align="center"><a href="https://nithron.com/labs/nithronos/">nithron.com/labs/nithronos</a> · <a href="docs/">Docs</a> · <a href="https://github.com/Nithron/nOS/releases">Releases</a></p>
 
-## Architecture
-- **`nosd`** (Go): REST API for disks, pools, snapshots, shares, sync, jobs, and real-time health metrics.
-- **`nos-agent`** (Go, root): allow-listed helper for privileged actions.
-- **Web UI** (React + TypeScript): talks to `nosd` over its REST API with React Query for live updates.
-- **NithronSync**: Cross-platform file sync with device token authentication, delta sync, and WebDAV access.
-- **Reverse proxy** (Caddy): serves UI, proxies API, and provides WebDAV endpoints for sync clients.
-- **Jobs**: systemd timers for scheduled maintenance (SMART scans, scrubs, TRIM).
-- **Real-time monitoring**: gopsutil integration for live system metrics, health endpoints, and dashboard aggregation.
+nOS (short for NithronOS) is a Linux-based operating system for NAS and homelab machines, built on Debian 13 and Btrfs. Pools, snapshots, shares, file sync, backups and apps are run from a web interface served on your local network.
 
-**Related docs:**  
-API/versioning & typed errors → [docs/api/versioning-and-errors.md](docs/api/versioning-and-errors.md)  
-Config & safe hot reload → [docs/dev/config-and-reload.md](docs/dev/config-and-reload.md)  
-Recovery mode (admin access) → [docs/dev/recovery-mode.md](docs/dev/recovery-mode.md)  
-Pre-Alpha Recovery Checklist → [RECOVERY-CHECKLIST.md](RECOVERY-CHECKLIST.md)  
-Storage pools (create/import/encrypt & device ops) → [docs/storage/pools.md](docs/storage/pools.md)  
-Storage health (SMART, scrub, schedules) → [docs/storage/health.md](docs/storage/health.md)  
-Health monitoring → [docs/monitoring.md](docs/monitoring.md) (real-time system and disk metrics)  
-Observability → [docs/dev/observability.md](docs/dev/observability.md) (scrape combined metrics via `/metrics/all`)  
-**NithronSync** → [docs/sync/overview.md](docs/sync/overview.md) (cross-platform file synchronization)
+**Pre-alpha.** It is working toward 1.0 and is not ready for data you can't lose.
 
----
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-status-dark.svg"><img src="assets/readme/h-status-light.svg" alt="status" width="100%"></picture></p>
 
-## Quickstart (Dev)
-**Requires:** Go 1.23+, Node 20+, npm, make (optional), Docker (for app catalog dev)
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/plate-status-dark.svg"><img src="assets/readme/plate-status-light.svg" alt="Version: v0.9.5-pre-alpha, tagged on 2 Sep 2025. State: pre-alpha, working toward 1.0. Licence: Nithron Community License v1.0, source-available." width="100%"></picture></p>
 
-    # clone
-    git clone https://github.com/Nithron/nOS.git
-    cd nOS
+What is left before 1.0 is in [docs/dev/pre-v1-plan.md](docs/dev/pre-v1-plan.md), and ideas for after it in [docs/dev/v2-notes.md](docs/dev/v2-notes.md). Every change runs the [CI checks](https://github.com/Nithron/nOS/actions/workflows/ci.yml): the tests, and the live passes against a real nosd and nos-agent; a change to the packaging also installs the ISO in QEMU.
 
-    # web deps
-    cd web && npm install && cd ..
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-what-it-does-dark.svg"><img src="assets/readme/h-what-it-does-light.svg" alt="what it does" width="100%"></picture></p>
 
-    # backend (terminal 1)
-    make api-dev
+| Area | What nOS does |
+|:--|:--|
+| Pools and snapshots | Btrfs pools, snapshots, send and receive. ZFS is planned after 1.0. |
+| Shares | Folders shared over SMB and NFS, and to Time Machine, with quotas. |
+| File sync | NithronSync: a sync daemon, a desktop app for Linux, Windows and macOS, and apps for Android and iOS, plus WebDAV for file managers. None is signed or in a store yet. |
+| Backups | Snapshots on a schedule, sent to another machine over SSH, or encrypted to S3, Backblaze B2, SFTP or WebDAV. Single files or a whole share come back from them. |
+| Apps | Apps from a catalog, run with Docker and Compose. |
+| Health and alerts | SMART self-tests, scrubs and pool space, with alerts by mail, webhook or ntfy. |
+| Your network first | The admin interface is served on your local network by default. Remote access is opt-in: WireGuard, or HTTPS with a Let's Encrypt certificate. |
 
-    # agent (terminal 2, optional)
-    make agent-dev
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-quickstart-dark.svg"><img src="assets/readme/h-quickstart-light.svg" alt="quickstart" width="100%"></picture></p>
 
-    # web (terminal 3)
-    make web-dev
+For working on nOS. It needs Go 1.24 or later, Node.js 20 or later and npm; Docker for the app catalog.
 
-- Backend: http://127.0.0.1:9000  
-- Web dev (Vite): http://127.0.0.1:5173
+```sh
+git clone https://github.com/Nithron/nOS.git
+cd nOS
+cd web && npm install && cd ..
 
-> Security: keep `nosd` bound to loopback in dev. If you expose remotely, enforce 2FA + rate limits and use the LAN-only firewall by default.
+make api-dev     # nosd, on 127.0.0.1:9000
+make agent-dev   # nos-agent, in a second terminal (optional)
+make web-dev     # the web interface, on http://127.0.0.1:5173
+```
 
----
+Keep nosd on 127.0.0.1 while developing.
 
-## First Boot & Auth
-On first boot, `nosd` generates a **one-time OTP**, logs it, and prints it to the console (`StandardOutput=journal+console`). The UI calls `/api/setup/state` and routes to `/setup` if required.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-first-boot-dark.svg"><img src="assets/readme/h-first-boot-light.svg" alt="first boot" width="100%"></picture></p>
 
-1. **OTP** — enter the 6-digit code (15-minute TTL).  
-2. **Admin** — create the first admin (strong password with real-time strength indicator).  
-3. **2FA (optional)** — TOTP QR + recovery codes.  
-4. **Telemetry** — opt-in/opt-out for system improvement data collection.
-5. **Done** — sign in at `/login`.
+On first boot nOS prints its address and a one-time setup code on the console. The code is valid for 15 minutes; when it expires, or after 5 wrong tries, a new one replaces it. The web interface then walks through setup:
 
-After the first admin is created, `/api/setup/*` returns **410 Gone** and normal login applies.
+1. The setup code.
+2. The first administrator.
+3. The system: host name, time zone, time sync.
+4. The network.
+5. Telemetry. nOS sends none yet, whatever this step is set to.
+6. Two-factor sign-in, if chosen in step 2.
+7. Done: sign in.
 
-> **Improved Setup Experience**: The welcome screen is now properly centered with step-by-step navigation and visual progress indicators.
+Once the first administrator exists, the setup endpoints answer 410 Gone. Details, and what to do when the code is lost, are in [docs/first-boot.md](docs/first-boot.md).
 
-**Frontend Features**
-- **Smart error handling** — Specific messages for rate limiting, invalid credentials, TOTP required
-- **Session management** — Automatic token refresh on 401, no manual re-login needed
-- **Global error banner** — Backend unreachable detection with help link
-- **Password strength meter** — Real-time feedback during account creation
-- **Remember me** — Optional persistent sessions using localStorage
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-updates-and-rollback-dark.svg"><img src="assets/readme/h-updates-and-rollback-light.svg" alt="updates and rollback" width="100%"></picture></p>
 
-**Where things live**
-- Users DB: `/etc/nos/users.json` (remove to rerun setup).  
-- Secret key: `/etc/nos/secret.key` (`0600`).  
-- First-boot state: `/var/lib/nos/state/firstboot.json`.
+Before an update nOS saves its configuration and keeps the installed package versions. If the update fails, or nOS does not work afterwards, it is rolled back automatically. Any update can be rolled back by hand later. The snapshots of the last updates are kept, 3 by default. Data pools are never touched.
 
-**Security defaults**
-- Passwords: **Argon2id** (PHC).  
-- Sessions: server-side sessions checked on every request, with httpOnly cookies (`nos_session` 15m, `nos_refresh` 7d) + CSRF double-submit (`X-CSRF-Token`).  
-- 2FA: TOTP (XChaCha20-Poly1305-encrypted secrets), recovery codes hashed.  
-- Guardrails: rate limits per IP/username, generic auth errors, temporary lockout.
+Updates come from nOS's signed APT repository; the update channel, stable or beta, picks its suite. See [docs/updates.md](docs/updates.md).
 
-📚 For detailed implementation: [Authentication Guide](docs/frontend/authentication.md) | [Migration Guide](docs/frontend/auth-migration-guide.md)
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-how-it-fits-together-dark.svg"><img src="assets/readme/h-how-it-fits-together-light.svg" alt="how it fits together" width="100%"></picture></p>
 
----
+Caddy serves the web interface and passes the API to nosd. nosd works with nos-agent. One package, `nos`, brings in nOS's own packages and the system tools they use.
 
-## Updates & Rollback
-Before every update nOS saves its configuration (`/etc/nos`) and keeps the installed version of each package it replaces; after the update it checks that nOS works, and rolls back by itself if it doesn't. The last 3 snapshots are kept (configurable on the Updates page). Updates come from nOS's signed APT repository; the update channel (stable or beta) picks its suite.
+| Part | What it is |
+|:--|:--|
+| `nosd` | The API server, in Go. Its description, generated from its router, is [docs/api/openapi.json](docs/api/openapi.json). |
+| `nos-agent` | The service, in Go, that makes the system changes nosd asks for: disks, pools, shares, the firewall, updates. |
+| Web interface | React and TypeScript, served by Caddy. |
+| NithronSync | The sync engine (`clients/sync-core`), the desktop app and the phone apps. |
 
-See [docs/updates.md](docs/updates.md) for workflow and CLI.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-iso-build-dark.svg"><img src="assets/readme/h-iso-build-light.svg" alt="iso build" width="100%"></picture></p>
 
----
+A bootable Debian live ISO with nOS installed:
 
-## ISO Build
-Build a bootable ISO (Debian live) with nOS preinstalled.
+```sh
+bash packaging/build-all.sh                                # the .deb packages, into dist/deb
+sudo bash packaging/iso/build.sh packaging/iso/local-debs  # the ISO, into dist/iso
+```
 
-    # 1) Build local .debs (to dist/deb)
-    bash packaging/build-all.sh
+CI installs it in QEMU with BIOS, UEFI, and UEFI with Secure Boot. Its boot menu offers nOS Live, the Debian installer in text mode, the installer with safe graphics or on a serial console, and a memory test. See [docs/installer.md](docs/installer.md).
 
-    # 2) Build ISO (stages local debs automatically)
-    sudo bash packaging/iso/build.sh packaging/iso/local-debs
-
-    # Output -> dist/iso/ (the file name carries the release tag)
-
-> **UEFI / Secure Boot:** the ISO boots through Debian's signed shim, GRUB and kernel, so it is expected to boot with Secure Boot on; that isn't tested in CI yet (see [docs/installer.md](docs/installer.md)).
-
-At first boot the system prints the UI URL + one-time OTP to the console.
-
-Boot menu provides:
-- **nOS Live** (default)
-- **Install nOS (Debian Installer - Text)** — text frontend, `fb=false nomodeset` to avoid KMS blank screens
-- **Install nOS (Safe graphics)** — text frontend, `nomodeset` fallback
-- **Install nOS (Serial console @ttyS0)** — text frontend on serial
-The Debian Installer is fully functional with preseed automation and service auto-enablement.
-
-> **Hyper-V:** Use “nOS Live”. The “Kernel fallback (no ACPI)” entry is **not** for Hyper-V; use “safe graphics” instead if you only need to disable GPU modesetting.
-
----
-
-## Firewall (LAN-only by default)
-nOS keeps its own nftables table, `inet nos` (input policy drop), loaded at boot by `nos-firewall.service` (package `nos-agent`) before the network comes up. It never flushes the whole ruleset, so Docker's tables are left alone.
-
-By default it allows, **from the LAN only** (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`, `fe80::/10`): SSH (22), the web interface (80, 443), SMB (139, 445; NetBIOS 137-138/udp), NFS (111, 2049) and mDNS (5353/udp); plus loopback, replies and ICMP. The remote-access settings add WireGuard's port or public HTTPS, after you confirm the change within its time limit; confirmed rules are kept in `/etc/nftables.d/nos.nft`.
-
-Back to the defaults:
-
-    sudo rm /etc/nftables.d/nos.nft
-    sudo systemctl restart nos-firewall
-
----
-
-## Repository Structure
-
-    /backend/nosd          # Go API server
-    /agent/nos-agent       # Privileged helper (Unix socket)
-    /web                   # React + TypeScript dashboard
-    /clients/desktop       # Cross-platform desktop client (Wails + Go)
-    /clients/mobile        # Cross-platform mobile app (React Native)
-    /clients/sync-core     # Shared sync engine library (Go)
-    /packaging/deb         # Debian packaging for nosd/agent/web
-    /packaging/iso/debian  # Debian live-build profile (installer ISO)
-    /scripts               # CI/build/release tools, helpers
-    /docs                  # Architecture notes, guides
-
----
-
-## Roadmap
-
-### v0.9.5-pre-alpha ✅ (Current Release)
-- **Real-time Dashboard**: Live 1Hz updates, system health, storage monitoring, disk health, recent activity
-- **Health Monitoring System**: Dedicated health pages with real-time metrics and SMART monitoring
-- **Debian Installer**: Full working installation flow with preseed automation
-- **UI/UX Improvements**: Fixed all major crashes, improved button styles, better navigation
-- **Remote & Monitoring**: Working remote backup system and monitoring dashboard
-
-### Pre-v1 / NithronSync (in progress)
-- [x] **Server**: sync API with device tokens, WebDAV (file managers sign in with a device token), delta uploads and downloads, a change feed that scales with the share, per-share sync switch
-- [x] **Web UI**: device management and one pairing link per device (also the mobile QR code), with the server's key for its self-signed certificate
-- [x] **Sync daemon** (`clients/sync-core`): tested end to end in CI against a real nOS (up, down, folders, deltas)
-- [ ] **Desktop app** (Wails): builds in CI for Linux, Windows and macOS (unsigned); installers to come
-- [ ] **Mobile apps**: Android builds in CI as a debug APK that pairs by QR code or link (pinning the server's key) and browses shares; it doesn't sync files yet, no store release; iOS later
-
-### Post-v1 / Alpha
-- [ ] **A1 — Reliability & Telemetry (opt-in)**: Crash reports (symbolized), perf traces, health pings; redaction; one-click diagnostics.
-- [ ] **A2 — App Catalog v2 (Safety & Lifecycle)**: Per-app permissions, resource limits, atomic upgrades/rollbacks, health retries, hooks.
-- [ ] **A3 — Backup & Replication v2 (Cloud + Immutability)**: S3/Backblaze providers; seed/restore; snapshot locking/retention; verification; key mgmt.
-- [ ] **A4 — Directory Services & SSO**: LDAP/AD join; SMB ACL mapping; OIDC login for web UI; group-based share permissions.
-- [ ] **A5 — iSCSI & Advanced NFS/SMB**: iSCSI targets (CHAP); NFS v4.1 + Kerberos; SMB Time Machine polish; per-share recycle bin.
-- [ ] **A6 — Remote Access Plus**: WireGuard profiles + QR; optional reverse tunnel; dynamic DNS; device tokens; 2FA gating.
-- [ ] **A7 — Hardware, Power & UPS**: NUT integration; scheduled shutdown/wake; sensors/temps/fan; CPU governor controls.
-- [ ] **A8 — Observability & Alerts v2**: Prometheus exporter, ready-made Grafana dashboards; audit log shipping; more alert channels.
-- [ ] **A9 — Extensibility & SDK v2**: Signed app bundles; nosctl improvements; app lifecycle webhooks; review tools.
-- [ ] **A10 — NithronSync v2**: Real-time collaboration, end-to-end encryption, files on demand (in the desktop client).
-
-> Each milestone ships release notes, migration notes, E2E suite green (HTTP/UI/backup/upgrade), and no data-loss regressions.
-
----
-
-## Docs
-
-### User Guides
-- NithronSync overview → [docs/sync/overview.md](docs/sync/overview.md)
-- NithronSync client setup → [docs/sync/client-setup.md](docs/sync/client-setup.md)
-- NithronSync troubleshooting → [docs/sync/troubleshooting.md](docs/sync/troubleshooting.md)
-- Shares & Permissions → [docs/user/shares-permissions.md](docs/user/shares-permissions.md)
-
-### Administration
-- API versioning & typed errors → [docs/api/versioning-and-errors.md](docs/api/versioning-and-errors.md)  
-- App Catalog user guide → [docs/apps/catalog.md](docs/apps/catalog.md)  
-- App implementation guide → [docs/apps/implementation.md](docs/apps/implementation.md)
-- App runtime architecture → [docs/apps/runtime.md](docs/apps/runtime.md)  
-- Backup system → [docs/backup.md](docs/backup.md)
-- NithronSync API reference → [docs/sync/api.md](docs/sync/api.md)
-- NithronSync security → [docs/sync/security.md](docs/sync/security.md)
-- Certificates & HTTPS configuration → [docs/admin/certificates.md](docs/admin/certificates.md)  
-- Configuration management → [docs/admin/config.md](docs/admin/config.md)
-- First boot experience → [docs/admin/first-boot.md](docs/admin/first-boot.md) / [docs/first-boot.md](docs/first-boot.md)
-- HTTPS setup → [docs/admin/https.md](docs/admin/https.md)
-- Login and sessions → [docs/admin/login-and-sessions.md](docs/admin/login-and-sessions.md)
-- Monitoring system → [docs/monitoring.md](docs/monitoring.md)
-- Network shares (SMB/NFS/Time Machine) → [docs/admin/shares.md](docs/admin/shares.md)  
-- Networking & Remote Access → [docs/networking.md](docs/networking.md)
-- Recovery procedures → [docs/admin/recovery.md](docs/admin/recovery.md)
-- System installer → [docs/installer.md](docs/installer.md)
-- System Updates & Releases → [docs/updates.md](docs/updates.md)  
-- Storage pools (device add/remove/replace, destroy, mount options) → [docs/storage/pools.md](docs/storage/pools.md)  
-- Storage health (SMART alerts & thresholds, schedules, fstrim) → [docs/storage/health.md](docs/storage/health.md)  
-- Security model → [docs/security-model.md](docs/security-model.md)
-- System requirements → [docs/requirements.md](docs/requirements.md)
-
-### Development
-- API development → [docs/dev/api.md](docs/dev/api.md)
-- Branching & releases → [docs/dev/branching-release.md](docs/dev/branching-release.md)
-- Build & packaging → [docs/dev/build-and-packaging.md](docs/dev/build-and-packaging.md)
-- CI/CD pipeline → [docs/dev/ci.md](docs/dev/ci.md)
-- Config & hot reload → [docs/dev/config-and-reload.md](docs/dev/config-and-reload.md)
-- FS atomic operations → [docs/dev/fsatomic-verification.md](docs/dev/fsatomic-verification.md)
-- Observability → [docs/dev/observability.md](docs/dev/observability.md)
-- Rate limiting → [docs/dev/ratelimit-verification.md](docs/dev/ratelimit-verification.md)
-- Real data wiring → [docs/dev/real-data-wiring.md](docs/dev/real-data-wiring.md)
-- Recovery mode → [docs/dev/recovery-mode.md](docs/dev/recovery-mode.md)
-
-### Frontend
-- Authentication guide → [docs/frontend/authentication.md](docs/frontend/authentication.md)
-- Auth migration guide → [docs/frontend/auth-migration-guide.md](docs/frontend/auth-migration-guide.md)
-
-### QA & Testing
-- M1 milestone checklist → [docs/qa/m1-checklist.md](docs/qa/m1-checklist.md)
-- Pre-Alpha Recovery Checklist → [RECOVERY-CHECKLIST.md](RECOVERY-CHECKLIST.md)
-
----
-
-## Contributing
-We welcome issues and PRs! Please read:
-- [CONTRIBUTING.md](CONTRIBUTING.md)
-- [SECURITY.md](SECURITY.md)
-
-All contributions are made under the **Nithron Community License (NCL)**; see [LICENSE](LICENSE).
-
----
-
-## Licensing & Commercial Use
-- **Source code:** [LICENSE](LICENSE) (Nithron Community License — non-commercial, source-available)  
-- **Commercial & MSP terms:** [COMMERCIAL.md](COMMERCIAL.md)  
-- **Official builds (ISOs/packages/updates):** [BINARIES-EULA.md](BINARIES-EULA.md)  
-- **Trademarks:** [TRADEMARK_POLICY.md](TRADEMARK_POLICY.md)
-
-> TL;DR — read/modify/contribute freely; selling/hosting/redistributing binaries requires a commercial agreement.
-
----
-
-## Branding
-Colors align with Nithron’s palette (dark UI, electric blue `#2D7FF9`, lime `#A4F932`).  
-“Nithron”, “NithronOS” and “nOS” are trademarks of Nithron — see [TRADEMARK_POLICY.md](TRADEMARK_POLICY.md).
-
----
-
-## Contact
-General: hello@nithron.com  
-Commercial: licensing@nithron.com  
-Security: security@nithron.com  
-Community (Discord): https://discord.gg/qzB37WS5AT  
-Patreon: https://patreon.com/Nithron  
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-firewall-dark.svg"><img src="assets/readme/h-firewall-light.svg" alt="firewall" width="100%"></picture></p>
+
+nOS starts with a firewall that drops what comes in. It accepts these, from the local network only (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7, fe80::/10):
+
+| Service | Ports |
+|:--|:--|
+| SSH | 22 |
+| Web interface | 80, 443 |
+| SMB | 139, 445; NetBIOS 137 and 138 over UDP |
+| NFS | 111, 2049 |
+| mDNS | 5353 over UDP |
+
+Loopback, replies and ICMP are accepted too. Turning on remote access adds WireGuard's port or public HTTPS, once you confirm the change in time. The rules are nOS's own nftables table, `inet nos`, loaded before the network comes up; Docker's tables are left alone. Back to the defaults:
+
+```sh
+sudo rm /etc/nftables.d/nos.nft
+sudo systemctl restart nos-firewall
+```
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-repository-dark.svg"><img src="assets/readme/h-repository-light.svg" alt="repository" width="100%"></picture></p>
+
+| Folder | What is in it |
+|:--|:--|
+| `backend/nosd` | The API server |
+| `agent/nos-agent` | The service that makes system changes |
+| `web` | The web interface |
+| `clients/sync-core` | The sync engine and the sync daemon |
+| `clients/desktop` | The desktop app (Wails) |
+| `clients/mobile` | The Android and iOS apps (React Native) |
+| `packaging` | The Debian packages and the ISO |
+| `deploy` | Caddy, the firewall and other system files |
+| `tests` | ISO install, upgrade and end-to-end tests |
+| `scripts` | Build, release and live-test tools |
+| `docs` | The documentation |
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-docs-dark.svg"><img src="assets/readme/h-docs-light.svg" alt="docs" width="100%"></picture></p>
+
+| Using nOS | Running it | Working on it |
+|:--|:--|:--|
+| [First boot](docs/first-boot.md) | [Updates and rollback](docs/updates.md) | [API development](docs/dev/api.md) |
+| [Shares and permissions](docs/user/shares-permissions.md) | [Storage pools](docs/storage/pools.md) | [Build and packaging](docs/dev/build-and-packaging.md) |
+| [NithronSync](docs/sync/overview.md) | [Storage health](docs/storage/health.md) | [CI](docs/dev/ci.md) |
+| [Sync clients](docs/sync/client-setup.md) | [Backups](docs/backup.md) | [Branching and releases](docs/dev/branching-release.md) |
+| [Sync troubleshooting](docs/sync/troubleshooting.md) | [Networking and remote access](docs/networking.md) | [Recovery mode](docs/dev/recovery-mode.md) |
+| [App catalog](docs/apps/catalog.md) | [Monitoring and alerts](docs/monitoring.md) | [The pre-1.0 plan](docs/dev/pre-v1-plan.md) |
+| [System requirements](docs/requirements.md) | [Installer](docs/installer.md) | [Security model](docs/security-model.md) |
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-contributing-dark.svg"><img src="assets/readme/h-contributing-light.svg" alt="contributing" width="100%"></picture></p>
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and [SECURITY.md](SECURITY.md) to report a security issue. Contributions are made under the Nithron Community License v1.0.
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-licence-dark.svg"><img src="assets/readme/h-licence-light.svg" alt="licence" width="100%"></picture></p>
+
+nOS is source-available under the Nithron Community License (NCL) v1.0, for non-commercial use: you can read, modify and contribute to the code. It is not open source. Commercial use, and selling, hosting or redistributing binaries, needs a commercial agreement.
+
+| For | Read |
+|:--|:--|
+| The code | [LICENSE](LICENSE), [NOTICE](NOTICE) |
+| Commercial use | [COMMERCIAL.md](COMMERCIAL.md) |
+| Official builds | [BINARIES-EULA.md](BINARIES-EULA.md) |
+| Names and marks | [TRADEMARK_POLICY.md](TRADEMARK_POLICY.md): "Nithron", "NithronOS" and "nOS" are trademarks of Nithron |
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-contact-dark.svg"><img src="assets/readme/h-contact-light.svg" alt="contact" width="100%"></picture></p>
+
+| For | Write to |
+|:--|:--|
+| General | hello@nithron.com |
+| Commercial use | licensing@nithron.com |
+| Security | security@nithron.com, see [SECURITY.md](SECURITY.md) |
+| Community | [Discord](https://discord.gg/qzB37WS5AT) |
+
+<sub>nOS is made by <a href="https://nithron.com">Nithron</a>, founded by Thiago Benkendorf. Veurne, Belgium.</sub>
