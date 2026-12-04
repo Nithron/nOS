@@ -202,7 +202,8 @@ log "ok: a snapshot came back from S3 through its streams"
 # The same over SFTP, to any server, files only.
 log "an rclone destination over SFTP"
 in_box "docker run -d --name e2e-sftp -p 127.0.0.1:2222:22 atmoz/sftp e2e:e2e-sftp-pass:::upload >/dev/null" || fail "start the SFTP server"
-for _ in $(seq 1 30); do in_box "bash -c '</dev/tcp/127.0.0.1/2222'" 2>/dev/null && break; sleep 2; done
+# Docker's proxy takes the port at once; wait for sshd's own host key.
+for _ in $(seq 1 30); do in_box "ssh-keyscan -T 3 -p 2222 127.0.0.1 2>/dev/null | grep -q ssh-" && break; sleep 2; done
 code="$(api_status POST /api/v1/backup/destinations "$(jq -nc '{name:"e2e sftp", type:"rclone", backend:"sftp", remote_path:"upload/nos", enabled:true,
 	params:{host:"127.0.0.1", port:"2222", user:"e2e", pass:"e2e-sftp-pass"}}')")"
 [ "$code" = 201 ] || fail "create the SFTP destination: $code $(cat "$API_BODY_FILE")"
