@@ -110,7 +110,7 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	}
 
 	r.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"ok": true, "version": version.Version})
+		writeJSON(w, healthStatus{OK: true, Version: version.Version})
 	})
 	d.registerObservability(r)
 	d.registerRecovery(r)
@@ -133,6 +133,12 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 		}
 	}()
 	return r, start
+}
+
+// healthStatus is the public GET /api/v1/health: nosd is up, and its version.
+type healthStatus struct {
+	OK      bool   `json:"ok"`
+	Version string `json:"version"`
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

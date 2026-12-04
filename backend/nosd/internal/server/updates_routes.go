@@ -13,6 +13,42 @@ import (
 	"nos/backend/nosd/pkg/httpx"
 )
 
+// updateChannel is the update channel, read or set.
+type updateChannel struct {
+	Channel updates.Channel `json:"channel"`
+}
+
+// updateChannelSet answers a channel changed.
+type updateChannelSet struct {
+	Status  string          `json:"status"`
+	Channel updates.Channel `json:"channel"`
+}
+
+// updateStarted answers an update or a rollback begun; its progress is
+// GET /api/v1/updates/progress.
+type updateStarted struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+// updateRollbackRequest names the snapshot to roll back to, by either name.
+type updateRollbackRequest struct {
+	SnapshotID string `json:"snapshot_id,omitempty"`
+	TxID       string `json:"tx_id,omitempty"` // older name
+}
+
+// updateSnapshotList is the update snapshots and how many.
+type updateSnapshotList struct {
+	Snapshots []updates.Snapshot `json:"snapshots"`
+	Total     int                `json:"total"`
+}
+
+// updateSnapshotDeleted answers an update snapshot deleted.
+type updateSnapshotDeleted struct {
+	Status     string `json:"status"`
+	SnapshotID string `json:"snapshot_id"`
+}
+
 // registerUpdates serves /api/v1/updates/* (the Updates page) and the older
 // /api/v1/snapshots/* list of update snapshots, from one updates.Service.
 // (There used to be an inline implementation, an UpdatesHandler that asked a
@@ -28,12 +64,10 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 
 	pr.Get("/api/v1/updates/version", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, svc.Version()) })
 	pr.Get("/api/v1/updates/channel", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"channel": svc.Channel()})
+		writeJSON(w, updateChannel{Channel: svc.Channel()})
 	})
 	pr.With(admin).Post("/api/v1/updates/channel", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Channel updates.Channel `json:"channel"`
-		}
+		var body updateChannel
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
 		if err := svc.SetChannel(r.Context(), body.Channel); err != nil {
 			if errors.Is(err, updates.ErrInvalidChannel) {
@@ -43,7 +77,7 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 			httpx.WriteTypedError(w, http.StatusBadGateway, "updates.channel_failed", "Could not change the channel: "+err.Error(), 0)
 			return
 		}
-		writeJSON(w, map[string]any{"status": "ok", "channel": body.Channel})
+		writeJSON(w, updateChannelSet{Status: "ok", Channel: body.Channel})
 	})
 
 	pr.Get("/api/v1/updates/config", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, svc.Config()) })
@@ -83,17 +117,14 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
-		_ = json.NewEncoder(w).Encode(map[string]any{"status": "started", "message": "Update started; follow /api/v1/updates/progress"})
+		_ = json.NewEncoder(w).Encode(updateStarted{Status: "started", Message: "Update started; follow /api/v1/updates/progress"})
 	})
 
 	pr.Get("/api/v1/updates/progress", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, svc.Progress()) })
 	pr.Get("/api/v1/updates/progress/stream", func(w http.ResponseWriter, r *http.Request) { streamUpdateProgress(w, r, svc) })
 
 	pr.With(admin).Post("/api/v1/updates/rollback", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			SnapshotID string `json:"snapshot_id"`
-			TxID       string `json:"tx_id"` // older name
-		}
+		var body updateRollbackRequest
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
 		id := body.SnapshotID
 		if id == "" {
@@ -109,7 +140,7 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 		default:
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusAccepted)
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "rolling_back", "message": "Configuration restored; the previous package versions are being reinstalled, then nosd restarts. Follow /api/v1/updates/progress"})
+			_ = json.NewEncoder(w).Encode(updateStarted{Status: "rolling_back", Message: "Configuration restored; the previous package versions are being reinstalled, then nosd restarts. Follow /api/v1/updates/progress"})
 		}
 	})
 
@@ -119,7 +150,7 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 			httpx.WriteTypedError(w, http.StatusInternalServerError, "updates.records_unreadable", err.Error(), 0)
 			return
 		}
-		writeJSON(w, map[string]any{"snapshots": list, "total": len(list)})
+		writeJSON(w, updateSnapshotList{Snapshots: list, Total: len(list)})
 	})
 	pr.With(admin).Delete("/api/v1/updates/snapshots/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
@@ -130,7 +161,7 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 			httpx.WriteTypedError(w, http.StatusBadGateway, "updates.delete_failed", err.Error(), 0)
 			return
 		}
-		writeJSON(w, map[string]any{"status": "deleted", "snapshot_id": id})
+		writeJSON(w, updateSnapshotDeleted{Status: "deleted", SnapshotID: id})
 	})
 
 	// The update records (snapshots and rollbacks), as nos-client lists them.

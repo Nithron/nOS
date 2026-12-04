@@ -36,6 +36,16 @@ func NewSystemConfigHandler(logger zerolog.Logger, agentClient AgentClient) *Sys
 	}
 }
 
+// systemConfigOK answers a hostname, time zone, NTP or telemetry change.
+type systemConfigOK struct {
+	Status string `json:"status"`
+}
+
+// timezoneList is the time zones the system knows.
+type timezoneList struct {
+	Timezones []string `json:"timezones"`
+}
+
 // Hostname management
 
 type HostnameConfig struct {
@@ -100,7 +110,7 @@ func (h *SystemConfigHandler) SetHostname(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	respondJSON(w, http.StatusOK, systemConfigOK{Status: "ok"})
 }
 
 // Timezone management
@@ -170,7 +180,7 @@ func (h *SystemConfigHandler) SetTimezone(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	respondJSON(w, http.StatusOK, systemConfigOK{Status: "ok"})
 }
 
 func (h *SystemConfigHandler) ListTimezones(w http.ResponseWriter, r *http.Request) {
@@ -205,9 +215,7 @@ func (h *SystemConfigHandler) ListTimezones(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"timezones": timezones,
-	})
+	respondJSON(w, http.StatusOK, timezoneList{Timezones: timezones})
 }
 
 // NTP management
@@ -278,7 +286,7 @@ func (h *SystemConfigHandler) SetNTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	respondJSON(w, http.StatusOK, systemConfigOK{Status: "ok"})
 }
 
 // Network interface management
@@ -467,7 +475,7 @@ func (h *SystemConfigHandler) SetTelemetryConsent(w http.ResponseWriter, r *http
 		_ = exec.Command("systemctl", action, "nos-telemetry").Run()
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	respondJSON(w, http.StatusOK, systemConfigOK{Status: "ok"})
 }
 
 // Helper functions

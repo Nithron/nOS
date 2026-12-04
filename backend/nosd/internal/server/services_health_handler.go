@@ -43,6 +43,19 @@ type ServiceHealthSummary struct {
 	LastCheck       time.Time       `json:"last_check"`
 }
 
+// serviceLogs is a service's recent journal lines; Lines counts them.
+type serviceLogs struct {
+	Service string   `json:"service"`
+	Lines   int      `json:"lines"`
+	Logs    []string `json:"logs"`
+}
+
+// serviceRestartResult answers a restart with the service's health after it.
+type serviceRestartResult struct {
+	Message string        `json:"message"`
+	Status  ServiceHealth `json:"status"`
+}
+
 // Critical nOS services to monitor
 var criticalServices = []string{
 	"nosd",
@@ -130,7 +143,7 @@ func handleServiceLogs(cfg config.Config) http.HandlerFunc {
 			writeAgentServiceError(w, err, "service.logs_failed", "Couldn't read the service's log")
 			return
 		}
-		writeJSON(w, map[string]any{"service": service, "lines": len(out.Lines), "logs": out.Lines})
+		writeJSON(w, serviceLogs{Service: service, Lines: len(out.Lines), Logs: out.Lines})
 	}
 }
 
@@ -156,9 +169,9 @@ func handleServiceRestart(cfg config.Config) http.HandlerFunc {
 			writeAgentServiceError(w, err, "service.restart_failed", "Couldn't restart the service")
 			return
 		}
-		writeJSON(w, map[string]any{
-			"message": fmt.Sprintf("Service %s restarted", service),
-			"status":  getServiceHealth(service),
+		writeJSON(w, serviceRestartResult{
+			Message: fmt.Sprintf("Service %s restarted", service),
+			Status:  getServiceHealth(service),
 		})
 	}
 }

@@ -209,6 +209,19 @@ func auditQuery(r *http.Request, defLimit int) audit.Query {
 	return q
 }
 
+// auditEntryList is the matching audit entries, newest first.
+type auditEntryList struct {
+	Entries []audit.Entry `json:"entries"`
+}
+
+// auditVerifyResult says whether the audit log's hash chain holds, over how
+// many entries, and where it breaks (null when it holds).
+type auditVerifyResult struct {
+	OK      bool          `json:"ok"`
+	Entries int           `json:"entries"`
+	Broken  *audit.Broken `json:"broken"`
+}
+
 func (d *routeDeps) handleAuditList(w http.ResponseWriter, r *http.Request) {
 	entries, err := d.audit.Find(auditQuery(r, 100))
 	if err != nil {
@@ -218,7 +231,7 @@ func (d *routeDeps) handleAuditList(w http.ResponseWriter, r *http.Request) {
 	if entries == nil {
 		entries = []audit.Entry{}
 	}
-	writeJSON(w, map[string]any{"entries": entries})
+	writeJSON(w, auditEntryList{Entries: entries})
 }
 
 // handleAuditExport sends the matching entries, oldest first, as JSON lines
@@ -269,7 +282,7 @@ func (d *routeDeps) handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteTypedError(w, http.StatusInternalServerError, "audit.read_failed", "Could not read the audit log", 0)
 		return
 	}
-	writeJSON(w, map[string]any{"ok": broken == nil, "entries": n, "broken": broken})
+	writeJSON(w, auditVerifyResult{OK: broken == nil, Entries: n, Broken: broken})
 }
 
 func (d *routeDeps) handleAuditSettingsGet(w http.ResponseWriter, r *http.Request) {

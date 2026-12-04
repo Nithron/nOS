@@ -76,6 +76,60 @@ func (h *MonitorHandler) Routes(adminRequired func(http.Handler) http.Handler) c
 	return r
 }
 
+// The monitor's bodies (F-15).
+
+// monitorDevices is GET /monitor/devices: the disks of the overview.
+type monitorDevices struct {
+	Disks []monitor.DiskMetrics `json:"disks"`
+}
+
+// monitorServices is GET /monitor/services: the services of the overview.
+type monitorServices struct {
+	Services []monitor.ServiceMetrics `json:"services"`
+}
+
+// monitorBtrfs is GET /monitor/btrfs: the btrfs metrics of the overview.
+type monitorBtrfs struct {
+	Btrfs []monitor.BtrfsMetrics `json:"btrfs"`
+}
+
+// alertRuleList is the alert rules.
+type alertRuleList struct {
+	Rules []*alerts.AlertRule `json:"rules"`
+}
+
+// alertChannelList is the notification channels, their secrets masked.
+type alertChannelList struct {
+	Channels []*alerts.NotificationChannel `json:"channels"`
+}
+
+// alertDeleted answers a rule or channel deleted.
+type alertDeleted struct {
+	Status string `json:"status"`
+}
+
+// alertTestResult is a test notification's outcome; Error is set when it failed.
+type alertTestResult struct {
+	Success bool   `json:"success"`
+	Error   string `json:"error,omitempty"`
+}
+
+// alertEventList is the alert history, newest first.
+type alertEventList struct {
+	Events []alerts.AlertEvent `json:"events"`
+}
+
+// activeAlertList is the open alerts, the most severe first.
+type activeAlertList struct {
+	Alerts []alerts.Active `json:"alerts"`
+}
+
+// alertSettingsView is the alert settings with every kind there is.
+type alertSettingsView struct {
+	Settings alerts.Settings `json:"settings"`
+	Kinds    []string        `json:"kinds"`
+}
+
 // Metrics handlers
 
 func (h *MonitorHandler) GetOverview(w http.ResponseWriter, r *http.Request) {
@@ -145,9 +199,7 @@ func (h *MonitorHandler) GetDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"disks": overview.Disks,
-	})
+	respondJSON(w, http.StatusOK, monitorDevices{Disks: overview.Disks})
 }
 
 func (h *MonitorHandler) GetServices(w http.ResponseWriter, r *http.Request) {
@@ -158,9 +210,7 @@ func (h *MonitorHandler) GetServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"services": overview.Services,
-	})
+	respondJSON(w, http.StatusOK, monitorServices{Services: overview.Services})
 }
 
 func (h *MonitorHandler) GetBtrfsMetrics(w http.ResponseWriter, r *http.Request) {
@@ -171,18 +221,14 @@ func (h *MonitorHandler) GetBtrfsMetrics(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"btrfs": overview.Btrfs,
-	})
+	respondJSON(w, http.StatusOK, monitorBtrfs{Btrfs: overview.Btrfs})
 }
 
 // Alert handlers
 
 func (h *MonitorHandler) ListAlertRules(w http.ResponseWriter, r *http.Request) {
 	rules := h.alertEngine.ListRules()
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"rules": rules,
-	})
+	respondJSON(w, http.StatusOK, alertRuleList{Rules: rules})
 }
 
 func (h *MonitorHandler) CreateAlertRule(w http.ResponseWriter, r *http.Request) {
@@ -240,14 +286,12 @@ func (h *MonitorHandler) DeleteAlertRule(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	respondJSON(w, http.StatusOK, alertDeleted{Status: "deleted"})
 }
 
 func (h *MonitorHandler) ListChannels(w http.ResponseWriter, r *http.Request) {
 	channels := h.alertEngine.ListChannels()
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"channels": channels,
-	})
+	respondJSON(w, http.StatusOK, alertChannelList{Channels: channels})
 }
 
 func (h *MonitorHandler) CreateChannel(w http.ResponseWriter, r *http.Request) {
@@ -307,7 +351,7 @@ func (h *MonitorHandler) DeleteChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	respondJSON(w, http.StatusOK, alertDeleted{Status: "deleted"})
 }
 
 func (h *MonitorHandler) TestChannel(w http.ResponseWriter, r *http.Request) {
@@ -315,16 +359,11 @@ func (h *MonitorHandler) TestChannel(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.alertEngine.TestChannel(id); err != nil {
 		h.logger.Error().Err(err).Msg("Test notification failed")
-		respondJSON(w, http.StatusOK, map[string]interface{}{
-			"success": false,
-			"error":   err.Error(),
-		})
+		respondJSON(w, http.StatusOK, alertTestResult{Success: false, Error: err.Error()})
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"success": true,
-	})
+	respondJSON(w, http.StatusOK, alertTestResult{Success: true})
 }
 
 func (h *MonitorHandler) ListAlertEvents(w http.ResponseWriter, r *http.Request) {
@@ -336,20 +375,18 @@ func (h *MonitorHandler) ListAlertEvents(w http.ResponseWriter, r *http.Request)
 	}
 
 	events := h.alertEngine.ListEvents(limit)
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"events": events,
-	})
+	respondJSON(w, http.StatusOK, alertEventList{Events: events})
 }
 
 // ListActiveAlerts answers the open alerts, the most severe first (F-11).
 func (h *MonitorHandler) ListActiveAlerts(w http.ResponseWriter, r *http.Request) {
-	respondJSON(w, http.StatusOK, map[string]interface{}{"alerts": h.alertEngine.ActiveAlerts()})
+	respondJSON(w, http.StatusOK, activeAlertList{Alerts: h.alertEngine.ActiveAlerts()})
 }
 
 // GetAlertSettings answers which kinds are on and the thresholds, with
 // the kinds there are.
 func (h *MonitorHandler) GetAlertSettings(w http.ResponseWriter, r *http.Request) {
-	respondJSON(w, http.StatusOK, map[string]interface{}{"settings": h.alertEngine.GetSettings(), "kinds": alerts.Kinds})
+	respondJSON(w, http.StatusOK, alertSettingsView{Settings: h.alertEngine.GetSettings(), Kinds: alerts.Kinds})
 }
 
 // PutAlertSettings replaces them; a kind turned off drops its open alerts.
@@ -363,7 +400,7 @@ func (h *MonitorHandler) PutAlertSettings(w http.ResponseWriter, r *http.Request
 		respondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	respondJSON(w, http.StatusOK, map[string]interface{}{"settings": h.alertEngine.GetSettings(), "kinds": alerts.Kinds})
+	respondJSON(w, http.StatusOK, alertSettingsView{Settings: h.alertEngine.GetSettings(), Kinds: alerts.Kinds})
 }
 
 // CheckAlertsNow runs the disk and pool checks now instead of at the next
@@ -386,8 +423,8 @@ func (h *MonitorHandler) TestChannelForm(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := h.alertEngine.TestChannelConfig(&ch); err != nil {
-		respondJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
+		respondJSON(w, http.StatusOK, alertTestResult{Success: false, Error: err.Error()})
 		return
 	}
-	respondJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+	respondJSON(w, http.StatusOK, alertTestResult{Success: true})
 }

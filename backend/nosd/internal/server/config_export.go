@@ -193,6 +193,13 @@ type importItem struct {
 	Password string `json:"password,omitempty"`
 }
 
+// importResult is what an import did (or, a dry run, would do), item by item.
+type importResult struct {
+	DryRun bool         `json:"dry_run"`
+	Items  []importItem `json:"items"`
+	Failed int          `json:"failed"`
+}
+
 func randomPassword() string {
 	b := make([]byte, 15)
 	_, _ = rand.Read(b)
@@ -344,7 +351,7 @@ func (d *routeDeps) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	// The audit entry says what the import did; each call it replayed has
 	// its own entry too.
 	auditNoteOf(r).Detail = importSummary(items, dry)
-	writeJSON(w, map[string]any{"dry_run": dry, "items": items, "failed": failed})
+	writeJSON(w, importResult{DryRun: dry, Items: items, Failed: failed})
 }
 
 // importSummary counts an import's items by result, for its audit entry:
