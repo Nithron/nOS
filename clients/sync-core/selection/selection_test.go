@@ -21,6 +21,9 @@ func TestInScope(t *testing.T) {
 		want  bool
 	}{
 		{"readme.txt", false, true},        // a file at the root
+		{".", true, true},                  // the share itself, as filepath.Rel names it
+		{"./readme.txt", false, true},      // a file at the root, written so
+		{"", true, true},                   // the share itself
 		{"Docs", true, true},               // above a chosen folder
 		{"Docs/notes.txt", false, false},   // in a folder above, not chosen
 		{"Docs/Work", true, true},          // chosen

@@ -38,7 +38,9 @@ func InScope(folders []string, rel string, isDir bool) bool {
 	if len(folders) == 0 {
 		return true
 	}
-	rel = strings.Trim(strings.ReplaceAll(rel, "\\", "/"), "/")
+	// "." is the share itself, as filepath.Rel names it (the watcher's
+	// root was skipped, so nothing here was watched).
+	rel = strings.Trim(path.Clean("/"+strings.ReplaceAll(rel, "\\", "/")), "/")
 	if rel == "" {
 		return true
 	}
