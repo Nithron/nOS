@@ -2773,6 +2773,15 @@ described above.
        dark at 1280 and light at 400, no overflow. UI review by the
        nithron-site session (D-6).
 107. **Cleared number fields send null** (BackupSchedules). Reported, low.
+     **Fixed** (branch `revision/issue-107-number-fields`).
+     - **Before:** confirmed: the schedule form read its ten number fields
+       with `parseInt`, so a cleared field became NaN; the frequency fields
+       showed it as 0 (`|| 0`) while NaN went in the request as `null`.
+     - **Fix:** a cleared field shows as empty; Save checks the numbers the
+       frequency needs and the retention counts (whole, in range) and says
+       which one is wrong instead of sending it (`backupScheduleNumbers.ts`).
+     - **After:** three tests (cleared shows empty; each wrong number is
+       named; a complete schedule passes); type-checks, lints, `check:ui`.
 108. **Setup.tsx is 1454 lines**; nine more files over 550. Split while
      fixing. Reported, low.
 109. **`any`**: 182 lint warnings (`nos-client.ts` 32, `PoolDetails` 21,
