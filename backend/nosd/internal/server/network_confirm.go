@@ -60,6 +60,43 @@ type NetworkConfig struct {
 	ConfirmToken string `json:"confirm_token,omitempty"`
 }
 
+// networkApplied is the answer to a change applied at once, with nothing to
+// confirm: the agent's stack has no confirm step, or the agent is bypassed.
+type networkApplied struct {
+	Status string `json:"status"`
+}
+
+// networkChangePending is the answer to a change waiting to be confirmed
+// (202). Its fields are in the order the map it replaced wrote them.
+type networkChangePending struct {
+	ConfirmToken string `json:"confirm_token"`
+	Interface    string `json:"interface"`
+	// IPv4Address is the interface's IPv4 addresses now, address/prefix.
+	IPv4Address []string `json:"ipv4_address"`
+	RevertAt    string   `json:"revert_at"`
+	Status      string   `json:"status"`
+}
+
+// networkConfirmRequest is the body of POST /api/v1/network-confirm.
+type networkConfirmRequest struct {
+	Token string `json:"token"`
+}
+
+// networkChangeResult is the answer to keeping or reverting the waiting
+// change.
+type networkChangeResult struct {
+	Interface string `json:"interface"`
+	Status    string `json:"status"`
+}
+
+// networkPendingState says whether a change is waiting; Interface and
+// RevertAt are there only when one is.
+type networkPendingState struct {
+	Interface string `json:"interface,omitempty"`
+	Pending   bool   `json:"pending"`
+	RevertAt  string `json:"revert_at,omitempty"`
+}
+
 func newConfirmToken() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
@@ -103,7 +140,7 @@ func (h *SystemConfigHandler) ConfigureInterface(w http.ResponseWriter, r *http.
 	}
 
 	if os.Getenv("NOS_TEST_BYPASS_AGENT") == "1" {
-		respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		respondJSON(w, http.StatusOK, networkApplied{Status: "ok"})
 		return
 	}
 	h.netConfirm.mu.Lock()
@@ -140,7 +177,7 @@ func (h *SystemConfigHandler) ConfigureInterface(w http.ResponseWriter, r *http.
 	}
 	if resp.Status != "pending" {
 		// A stack without the confirm step (NetworkManager, plain ip).
-		respondJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		respondJSON(w, http.StatusOK, networkApplied{Status: "ok"})
 		return
 	}
 	revertAt, err := time.Parse(time.RFC3339, resp.RevertAt)
@@ -160,12 +197,12 @@ func (h *SystemConfigHandler) ConfigureInterface(w http.ResponseWriter, r *http.
 			addrs = interfaceIPv4(ifaceName)
 		}
 	}
-	respondJSON(w, http.StatusAccepted, map[string]interface{}{
-		"status":        "pending",
-		"interface":     ifaceName,
-		"revert_at":     revertAt.UTC().Format(time.RFC3339),
-		"confirm_token": token,
-		"ipv4_address":  addrs,
+	respondJSON(w, http.StatusAccepted, networkChangePending{
+		Status:       "pending",
+		Interface:    ifaceName,
+		RevertAt:     revertAt.UTC().Format(time.RFC3339),
+		ConfirmToken: token,
+		IPv4Address:  addrs,
 	})
 }
 
@@ -188,9 +225,7 @@ func interfaceIPv4(name string) []string {
 // ConfirmNetwork keeps the waiting change. No session: the token is the
 // proof (see above).
 func (h *SystemConfigHandler) ConfirmNetwork(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Token string `json:"token"`
-	}
+	var body networkConfirmRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || !reConfirmToken.MatchString(body.Token) {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "network.confirm.invalid", "Invalid token.", 0)
 		return
@@ -253,7 +288,7 @@ func (h *SystemConfigHandler) keepPendingLocked(w http.ResponseWriter, r *http.R
 	}
 	h.netConfirm.pending = nil
 	h.logger.Info().Str("iface", p.iface).Msg("network change kept")
-	respondJSON(w, http.StatusOK, map[string]string{"status": "kept", "interface": p.iface})
+	respondJSON(w, http.StatusOK, networkChangeResult{Status: "kept", Interface: p.iface})
 }
 
 // RevertNetwork puts the previous settings back now.
@@ -275,7 +310,7 @@ func (h *SystemConfigHandler) RevertNetwork(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	h.netConfirm.pending = nil
-	respondJSON(w, http.StatusOK, map[string]string{"status": "reverted", "interface": p.iface})
+	respondJSON(w, http.StatusOK, networkChangeResult{Status: "reverted", Interface: p.iface})
 }
 
 // PendingNetwork says whether a change is waiting, and until when (not its
@@ -286,12 +321,12 @@ func (h *SystemConfigHandler) PendingNetwork(w http.ResponseWriter, r *http.Requ
 	p := h.netConfirm.pending
 	if p == nil || time.Now().After(p.revertAt) {
 		h.netConfirm.pending = nil
-		respondJSON(w, http.StatusOK, map[string]interface{}{"pending": false})
+		respondJSON(w, http.StatusOK, networkPendingState{Pending: false})
 		return
 	}
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"pending":   true,
-		"interface": p.iface,
-		"revert_at": p.revertAt.UTC().Format(time.RFC3339),
+	respondJSON(w, http.StatusOK, networkPendingState{
+		Pending:   true,
+		Interface: p.iface,
+		RevertAt:  p.revertAt.UTC().Format(time.RFC3339),
 	})
 }

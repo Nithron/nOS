@@ -79,6 +79,14 @@ func (h *NetHandler) Routes() chi.Router {
 	return r
 }
 
+// netActionResult is the answer of a firewall, WireGuard, HTTPS or wizard
+// action: what happened, and a sentence for the page. (Message comes first
+// so the JSON is written in the order the map it replaced was.)
+type netActionResult struct {
+	Message string `json:"message"`
+	Status  string `json:"status"`
+}
+
 // AuthRoutes returns the 2FA/auth routes to be mounted separately
 
 // GetNetworkStatus returns the overall network configuration status
@@ -154,9 +162,9 @@ func (h *NetHandler) ApplyFirewall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "applied",
-		"message": "Firewall configuration applied. Please confirm within timeout period.",
+	h.writeJSON(w, netActionResult{
+		Status:  "applied",
+		Message: "Firewall configuration applied. Please confirm within timeout period.",
 	})
 }
 
@@ -166,9 +174,9 @@ func (h *NetHandler) ConfirmFirewall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "confirmed",
-		"message": "Firewall configuration confirmed and active.",
+	h.writeJSON(w, netActionResult{
+		Status:  "confirmed",
+		Message: "Firewall configuration confirmed and active.",
 	})
 }
 
@@ -178,9 +186,9 @@ func (h *NetHandler) RollbackFirewall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "rolled_back",
-		"message": "Firewall configuration rolled back to previous state.",
+	h.writeJSON(w, netActionResult{
+		Status:  "rolled_back",
+		Message: "Firewall configuration rolled back to previous state.",
 	})
 }
 
@@ -209,9 +217,9 @@ func (h *NetHandler) EnableWireGuard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "enabled",
-		"message": "WireGuard VPN enabled successfully.",
+	h.writeJSON(w, netActionResult{
+		Status:  "enabled",
+		Message: "WireGuard VPN enabled successfully.",
 	})
 }
 
@@ -221,9 +229,9 @@ func (h *NetHandler) DisableWireGuard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "disabled",
-		"message": "WireGuard VPN disabled.",
+	h.writeJSON(w, netActionResult{
+		Status:  "disabled",
+		Message: "WireGuard VPN disabled.",
 	})
 }
 
@@ -256,9 +264,9 @@ func (h *NetHandler) RemoveWireGuardPeer(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "removed",
-		"message": "WireGuard peer removed.",
+	h.writeJSON(w, netActionResult{
+		Status:  "removed",
+		Message: "WireGuard peer removed.",
 	})
 }
 
@@ -287,9 +295,9 @@ func (h *NetHandler) ConfigureHTTPS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "configured",
-		"message": "HTTPS configuration applied successfully.",
+	h.writeJSON(w, netActionResult{
+		Status:  "configured",
+		Message: "HTTPS configuration applied successfully.",
 	})
 }
 
@@ -299,9 +307,9 @@ func (h *NetHandler) TestHTTPS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.writeJSON(w, map[string]string{
-		"status":  "success",
-		"message": "HTTPS configuration test passed.",
+	h.writeJSON(w, netActionResult{
+		Status:  "success",
+		Message: "HTTPS configuration test passed.",
 	})
 }
 
@@ -433,9 +441,9 @@ func (h *NetHandler) CompleteWizard(w http.ResponseWriter, r *http.Request) {
 	state.Completed = true
 	h.storeWizardState(sessionID, state)
 
-	h.writeJSON(w, map[string]string{
-		"status":  "completed",
-		"message": "Remote access configuration applied successfully.",
+	h.writeJSON(w, netActionResult{
+		Status:  "completed",
+		Message: "Remote access configuration applied successfully.",
 	})
 }
 

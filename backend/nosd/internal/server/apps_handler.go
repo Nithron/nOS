@@ -35,7 +35,7 @@ func handleGetInstalledApps(appManager *apps.Manager) http.HandlerFunc {
 		for _, a := range installed {
 			items = append(items, viewOfApp(appManager, a))
 		}
-		writeJSON(w, map[string]interface{}{"items": items})
+		writeJSON(w, appList{Items: items})
 	}
 }
 
@@ -56,6 +56,42 @@ func handleGetApp(appManager *apps.Manager) http.HandlerFunc {
 
 		writeJSON(w, viewOfApp(appManager, *app))
 	}
+}
+
+// appList is the answer of GET /api/v1/apps/installed.
+type appList struct {
+	Items []appView `json:"items"`
+}
+
+// appMessage is the answer of an app action with only a sentence to say.
+type appMessage struct {
+	Message string `json:"message"`
+}
+
+// appInstallResult is the answer of POST /api/v1/apps/install. App is null
+// when the app can't be read back after the install. (App comes first so
+// the JSON is written in the order the map it replaced was.)
+type appInstallResult struct {
+	App     *pkgapps.InstalledApp `json:"app"`
+	Message string                `json:"message"`
+}
+
+// appUpgradeResult is the answer of POST /api/v1/apps/{id}/upgrade.
+type appUpgradeResult struct {
+	Message string `json:"message"`
+	Version string `json:"version"`
+}
+
+// appHealthResult is the answer of POST /api/v1/apps/{id}/health. (Health
+// comes first so the JSON is written in the order the map it replaced was.)
+type appHealthResult struct {
+	Health  pkgapps.HealthStatus `json:"health"`
+	Message string               `json:"message"`
+}
+
+// appEventList is the answer of GET /api/v1/apps/{id}/events, newest first.
+type appEventList struct {
+	Events []pkgapps.Event `json:"events"`
 }
 
 // appView is an installed app as the API shows it: no secret install params
@@ -106,9 +142,9 @@ func handleInstallApp(appManager *apps.Manager) http.HandlerFunc {
 		app, _ := appManager.GetApp(req.ID)
 
 		w.WriteHeader(http.StatusCreated)
-		writeJSON(w, map[string]interface{}{
-			"message": "App installed successfully",
-			"app":     app,
+		writeJSON(w, appInstallResult{
+			Message: "App installed successfully",
+			App:     app,
 		})
 	}
 }
@@ -141,9 +177,9 @@ func handleUpgradeApp(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
-			"message": "App upgraded successfully",
-			"version": req.Version,
+		writeJSON(w, appUpgradeResult{
+			Message: "App upgraded successfully",
+			Version: req.Version,
 		})
 	}
 }
@@ -163,9 +199,7 @@ func handleStartApp(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
-			"message": "App started successfully",
-		})
+		writeJSON(w, appMessage{Message: "App started successfully"})
 	}
 }
 
@@ -184,9 +218,7 @@ func handleStopApp(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
-			"message": "App stopped successfully",
-		})
+		writeJSON(w, appMessage{Message: "App stopped successfully"})
 	}
 }
 
@@ -205,9 +237,7 @@ func handleRestartApp(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
-			"message": "App restarted successfully",
-		})
+		writeJSON(w, appMessage{Message: "App restarted successfully"})
 	}
 }
 
@@ -237,9 +267,7 @@ func handleDeleteApp(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
-			"message": fmt.Sprintf("App deleted successfully (data kept: %v)", keepData),
-		})
+		writeJSON(w, appMessage{Message: fmt.Sprintf("App deleted successfully (data kept: %v)", keepData)})
 	}
 }
 
@@ -288,9 +316,7 @@ func handleRollbackApp(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
-			"message": "App rolled back successfully",
-		})
+		writeJSON(w, appMessage{Message: "App rolled back successfully"})
 	}
 }
 
@@ -388,9 +414,7 @@ func handleGetAppEvents(appManager *apps.Manager) http.HandlerFunc {
 
 		events := appManager.GetEvents(appID, limit)
 
-		writeJSON(w, map[string]interface{}{
-			"events": events,
-		})
+		writeJSON(w, appEventList{Events: events})
 	}
 }
 
@@ -411,9 +435,9 @@ func handleForceHealthCheck(appManager *apps.Manager) http.HandlerFunc {
 		// Get updated app with health
 		app, _ := appManager.GetApp(appID)
 
-		writeJSON(w, map[string]interface{}{
-			"message": "Health check completed",
-			"health":  app.Health,
+		writeJSON(w, appHealthResult{
+			Message: "Health check completed",
+			Health:  app.Health,
 		})
 	}
 }
@@ -426,9 +450,7 @@ func handleSyncCatalogs(appManager *apps.Manager) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, map[string]interface{}{
-			"message": "Catalogs synced successfully",
-		})
+		writeJSON(w, appMessage{Message: "Catalogs synced successfully"})
 	}
 }
 

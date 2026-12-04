@@ -304,6 +304,11 @@ type NetworkInterface struct {
 	DHCP        bool     `json:"dhcp"`
 }
 
+// networkInterfaceList is the answer of GET /api/v1/network/interfaces.
+type networkInterfaceList struct {
+	Interfaces []NetworkInterface `json:"interfaces"`
+}
+
 func (h *SystemConfigHandler) ListInterfaces(w http.ResponseWriter, r *http.Request) {
 	interfaces := []NetworkInterface{}
 
@@ -365,9 +370,7 @@ func (h *SystemConfigHandler) ListInterfaces(w http.ResponseWriter, r *http.Requ
 		interfaces = append(interfaces, ni)
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"interfaces": interfaces,
-	})
+	respondJSON(w, http.StatusOK, networkInterfaceList{Interfaces: interfaces})
 }
 
 func (h *SystemConfigHandler) GetInterface(w http.ResponseWriter, r *http.Request) {

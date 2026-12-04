@@ -61,7 +61,14 @@ func (d *routeDeps) registerSettings(pr chi.Router) {
 	// error.)
 
 	pr.Get("/api/v1/remote/status", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"mode": "lan-only", "https": true})
+		writeJSON(w, remoteStatus{Mode: "lan-only", HTTPS: true})
 	})
 
+}
+
+// remoteStatus is the answer of GET /api/v1/remote/status. (HTTPS comes
+// first so the JSON is written in the order the map it replaced was.)
+type remoteStatus struct {
+	HTTPS bool   `json:"https"`
+	Mode  string `json:"mode"`
 }
