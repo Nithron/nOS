@@ -3755,7 +3755,7 @@ a local ACME server (pebble) and its challenge test server.
   - the live sync test chooses one folder of a share and checks that the
     others stay on the server and don't come down.
 
-**Built (2026-12-04, PR_NUM):**
+**Built (2026-12-04, #145):**
 - Before: `SyncShares` existed in the config with no control anywhere; the
   troubleshooting page told users to turn shares off in the desktop app,
   which had no such switch; the overview listed selective sync as not
