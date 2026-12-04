@@ -152,6 +152,5 @@ nOS is source-available under the Nithron Community License (NCL) v1.0, for non-
 | General | hello@nithron.com |
 | Commercial use | licensing@nithron.com |
 | Security | security@nithron.com, see [SECURITY.md](SECURITY.md) |
-| Community | [Discord](https://discord.gg/qzB37WS5AT) |
 
 <sub>nOS is made by <a href="https://nithron.com">Nithron</a>, founded by Thiago Benkendorf. Veurne, Belgium.</sub>
