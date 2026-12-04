@@ -427,7 +427,6 @@ func (h *SyncHandler) ListSyncShares(w http.ResponseWriter, r *http.Request) {
 		syncShares = append(syncShares, nosync.SyncShare{
 			ShareID:     share.ID,
 			ShareName:   share.Name,
-			SharePath:   share.Path,
 			SyncEnabled: true, // disabled shares aren't listed
 			TotalSize:   totalSize,
 			FileCount:   totalFiles,

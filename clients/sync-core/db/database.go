@@ -305,12 +305,6 @@ func (d *Database) DeleteFile(shareID, path string) error {
 	return err
 }
 
-// DeleteFilesByShare removes all file entries for a share.
-func (d *Database) DeleteFilesByShare(shareID string) error {
-	_, err := d.db.Exec("DELETE FROM files WHERE share_id = ?", shareID)
-	return err
-}
-
 // ListFiles lists all files for a share.
 func (d *Database) ListFiles(shareID string) ([]FileEntry, error) {
 	query := `SELECT id, share_id, path, type, size, mod_time, local_hash, remote_hash, 
@@ -347,50 +341,6 @@ func (d *Database) ListFiles(shareID string) ([]FileEntry, error) {
 		}
 		if updatedAt.Valid {
 			f.UpdatedAt = updatedAt.Time
-		}
-		f.LocalHash = localHash.String
-		f.RemoteHash = remoteHash.String
-		f.ErrorMessage = errorMsg.String
-
-		files = append(files, f)
-	}
-
-	return files, rows.Err()
-}
-
-// ListPendingFiles lists files with pending sync status.
-func (d *Database) ListPendingFiles(shareID string, limit int) ([]FileEntry, error) {
-	query := `SELECT id, share_id, path, type, size, mod_time, local_hash, remote_hash, 
-			  sync_status, last_sync_at, version, error_message, created_at, updated_at
-			  FROM files 
-			  WHERE share_id = ? AND sync_status IN ('pending_upload', 'pending_download', 'pending')
-			  ORDER BY updated_at ASC
-			  LIMIT ?`
-
-	rows, err := d.db.Query(query, shareID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var files []FileEntry
-	for rows.Next() {
-		var f FileEntry
-		var modTime, lastSyncAt, createdAt, updatedAt sql.NullTime
-		var localHash, remoteHash, errorMsg sql.NullString
-
-		err := rows.Scan(&f.ID, &f.ShareID, &f.Path, &f.Type, &f.Size, &modTime,
-			&localHash, &remoteHash, &f.SyncStatus, &lastSyncAt,
-			&f.Version, &errorMsg, &createdAt, &updatedAt)
-		if err != nil {
-			return nil, err
-		}
-
-		if modTime.Valid {
-			f.ModTime = modTime.Time
-		}
-		if lastSyncAt.Valid {
-			f.LastSyncAt = lastSyncAt.Time
 		}
 		f.LocalHash = localHash.String
 		f.RemoteHash = remoteHash.String

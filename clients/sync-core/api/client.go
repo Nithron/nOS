@@ -266,7 +266,6 @@ type TokenRefreshResponse struct {
 type SyncShare struct {
 	ID          string `json:"share_id"`
 	Name        string `json:"share_name"`
-	Path        string `json:"share_path"`
 	SyncEnabled bool   `json:"sync_enabled"`
 	TotalSize   int64  `json:"total_size"`
 	FileCount   int64  `json:"file_count"`
@@ -284,18 +283,16 @@ const (
 	ChangeCreate = "create"
 	ChangeModify = "modify"
 	ChangeDelete = "delete"
-	ChangeRename = "rename"
 )
 
 // FileChange is one change on the server.
 type FileChange struct {
-	Path    string    `json:"path"`
-	Type    string    `json:"type"` // ChangeCreate, ...
-	Size    int64     `json:"size"`
-	MTime   time.Time `json:"mtime"`
-	Hash    string    `json:"hash,omitempty"`     // SHA-256, when nosd has it
-	OldPath string    `json:"old_path,omitempty"` // for renames
-	IsDir   bool      `json:"is_dir"`
+	Path  string    `json:"path"`
+	Type  string    `json:"type"` // ChangeCreate, ...
+	Size  int64     `json:"size"`
+	MTime time.Time `json:"mtime"`
+	Hash  string    `json:"hash,omitempty"` // SHA-256, when nosd has it
+	IsDir bool      `json:"is_dir"`
 }
 
 // ChangesResponse is a page of changes after a cursor.

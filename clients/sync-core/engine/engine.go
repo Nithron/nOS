@@ -532,12 +532,8 @@ func (e *Engine) isOwnChange(shareName, rel string) bool {
 func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileChange) error {
 	// Marked before and again after: the watcher reports the change once it
 	// is done, after its debounce.
-	for _, p := range []string{change.Path, change.OldPath} {
-		if p != "" {
-			e.markOwnChange(shareName, p)
-			defer e.markOwnChange(shareName, p)
-		}
-	}
+	e.markOwnChange(shareName, change.Path)
+	defer e.markOwnChange(shareName, change.Path)
 	sharePath := filepath.Join(e.cfg.SyncFolder, shareName)
 	// Only inside the share's folder (pre-v1 #76).
 	localPath, err := shareLocalPath(sharePath, change.Path)
@@ -547,12 +543,6 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 	// A path left out here isn't downloaded, nor deleted (pre-v1 #81).
 	if e.excluded(shareID, change.Path) {
 		return nil
-	}
-	oldPath := ""
-	if change.OldPath != "" {
-		if oldPath, err = shareLocalPath(sharePath, change.OldPath); err != nil {
-			return err
-		}
 	}
 
 	switch change.Type {
@@ -597,15 +587,6 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 	case api.ChangeDelete:
 		return e.applyRemoteDelete(shareID, change.Path, localPath)
 
-	case api.ChangeRename:
-		if oldPath != "" {
-			if err := os.Rename(oldPath, localPath); err != nil {
-				// If rename fails, download the file
-				return e.downloadFile(shareID, shareName, change.Path, localPath)
-			}
-			e.dbErr("DeleteFile", e.database.DeleteFile(shareID, change.OldPath))
-		}
-		return nil
 	}
 
 	return nil

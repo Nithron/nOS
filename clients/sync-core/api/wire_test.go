@@ -19,7 +19,7 @@ func TestDecodesNosdResponses(t *testing.T) {
 		case "/api/v1/sync/shares":
 			_, _ = w.Write([]byte(`{"shares":[{"share_id":"s1","share_name":"docs","share_path":"/srv/shares/docs","sync_enabled":true,"total_size":5,"file_count":1}],"count":1}`))
 		case "/api/v1/sync/changes":
-			_, _ = w.Write([]byte(`{"changes":[{"path":"a/b.txt","type":"rename","size":3,"mtime":"2026-11-27T10:00:00Z","hash":"ab","old_path":"b.txt","is_dir":false}],"cursor":"c2","has_more":false}`))
+			_, _ = w.Write([]byte(`{"changes":[{"path":"a/b.txt","type":"modify","size":3,"mtime":"2026-11-27T10:00:00Z","hash":"ab","is_dir":false}],"cursor":"c2","has_more":false}`))
 		case "/api/v1/sync/files/s1/hash":
 			_, _ = w.Write([]byte(`{"path":"x","size":10,"hash":"ff","block_size":4194304,"blocks":[{"offset":0,"size":10,"hash":"aa","weak":7}]}`))
 		default:
@@ -43,7 +43,7 @@ func TestDecodesNosdResponses(t *testing.T) {
 	if err != nil || len(ch.Changes) != 1 || ch.Cursor != "c2" {
 		t.Fatalf("changes %+v %v", ch, err)
 	}
-	if got := ch.Changes[0]; got.Type != ChangeRename || got.OldPath != "b.txt" || got.Hash != "ab" || got.MTime.IsZero() {
+	if got := ch.Changes[0]; got.Type != ChangeModify || got.Hash != "ab" || got.MTime.IsZero() {
 		t.Fatalf("change %+v", got)
 	}
 	bh, err := c.GetBlockHashes(ctx, "s1", "x", 0)

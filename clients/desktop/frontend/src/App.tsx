@@ -175,12 +175,18 @@ function App() {
       setStatus((prev) => (prev ? { ...prev, ...data } : prev));
     });
 
+    // The tray's Settings item; not before pairing (setup comes first).
+    window.runtime.EventsOn('nav:settings', () => {
+      setView((v) => (v === 'setup' ? v : 'settings'));
+    });
+
     const interval = setInterval(loadData, 5000);
 
     return () => {
       clearInterval(interval);
       window.runtime.EventsOff('sync:state');
       window.runtime.EventsOff('sync:progress');
+      window.runtime.EventsOff('nav:settings');
     };
   }, []);
 

@@ -23,9 +23,10 @@ if ! command -v wails &> /dev/null; then
 fi
 
 # Check for GTK dependencies
-if ! pkg-config --exists gtk+-3.0 webkit2gtk-4.0; then
+# WebKitGTK 4.1: what Debian 13 and Ubuntu 24.04 ship (4.0 is gone).
+if ! pkg-config --exists gtk+-3.0 webkit2gtk-4.1; then
     echo "Warning: GTK/WebKit development libraries may be missing"
-    echo "Install with: sudo apt install libgtk-3-dev libwebkit2gtk-4.0-dev"
+    echo "Install with: sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev"
 fi
 
 # Install frontend dependencies
@@ -36,7 +37,7 @@ cd ..
 
 # Build
 echo "Building application..."
-wails build -platform linux/amd64 -o NithronSync
+wails build -platform linux/amd64 -tags webkit2_41 -o NithronSync
 
 if [ $? -eq 0 ]; then
     echo "Build successful!"
@@ -86,7 +87,7 @@ Version: 1.0.0
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: libgtk-3-0, libwebkit2gtk-4.0-37
+Depends: libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0
 Maintainer: Nithron <hello@nithron.com>
 Description: NithronSync - File Synchronization for nOS
  Cross-platform file sync client for nOS servers.

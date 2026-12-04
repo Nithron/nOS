@@ -2542,8 +2542,41 @@ described above.
     `IncrementalHasher`, `ListPendingFiles`, `DeleteFilesByShare`, tray
     `UpdateStatus`; TODO in `tray_windows.go:111`; desktop README setup steps
     and tray icons. Reported, low.
+    **Fixed** with 92 (branch `revision/issue-91-dead-code`).
+    - **Before:** confirmed each: no caller outside tests for WebDAV's
+      `UploadReader` (the idle test only), `Move`, `Copy`, `Stat`, `List`
+      (and `RemoteFileInfo`), `QuickHash`, `IncrementalHasher`,
+      `ListPendingFiles`, `DeleteFilesByShare` or the tray's
+      `UpdateStatus`. The rename branch handled a change type nosd never
+      sends (its change list compares snapshots: create, modify, delete).
+      The tray's Settings item only showed the window (the TODO). The
+      README described installers, an AppImage, a `.deb` and a `.dmg`
+      that aren't made, `--minimized` and `--daemon` flags that don't
+      exist, a tray with coloured cloud icons on every system (Windows
+      only, one icon), pasting a device token (a pairing link now) and
+      WebKitGTK 4.0, which Debian 13 doesn't have; the Makefile and
+      `build-linux.sh` built against 4.0 too.
+    - **Fix:** removed the dead code (the idle test sends its slow upload
+      with a plain PUT) and the rename branch, its `OldPath` and the tests
+      that fed it renames. The tray's Settings item opens the window on
+      Settings (`ShowSettings`, a `nav:settings` event; not before
+      pairing). The README says what is there; Linux builds use
+      WebKitGTK 4.1 (`webkit2_41`), and the script's package depends on
+      Debian 13's libraries.
+    - **After:** sync-core tests pass with `-race`, lint clean; the
+      desktop app vets and lints for Linux and Windows, its tests pass,
+      the frontend type-checks and passes `check:ui`.
 92. **The server sends absolute share paths** to devices
     (`sync_handler.go:418`). Reported, low.
+    **Fixed** with 91.
+    - **Before:** confirmed: each share in the sync list carried
+      `share_path` (`/srv/shares/<name>`), which no client used except the
+      CLI's share list.
+    - **Fix:** nosd leaves it out; the client, mobile and web types drop
+      it; the CLI lists id, name and sync; the API doc's example too.
+    - **After:** the share list test checks that no `share_path` and no
+      `/srv/shares` reach a device; nosd and sync-core tests pass, web
+      and mobile type-check.
 93. **Engine tests**: only `TestNeedsDownload`. Tests for every case above.
     Largest: `engine.go` 982 lines, `daemon main()` 184. Reported, medium.
 

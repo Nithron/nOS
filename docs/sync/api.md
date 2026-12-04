@@ -100,7 +100,7 @@ GET /api/v1/sync/shares
 ```json
 {
   "shares": [
-    {"share_id": "…", "share_name": "Documents", "share_path": "/srv/shares/Documents",
+    {"share_id": "…", "share_name": "Documents",
      "sync_enabled": true, "total_size": 123, "file_count": 4,
      "exclude_patterns": ["*.tmp", "…"], "max_sync_size": 53687091200, "read_only": true}
   ],
