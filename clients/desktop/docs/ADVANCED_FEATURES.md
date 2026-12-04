@@ -75,11 +75,14 @@ Right-click menu options:
 
 ## Selective Sync
 
-Status: **Implemented (partial)**
+Status: **Implemented** (pre-v1 F-13)
 
-Current: All enabled shares sync fully
-Planned: 
-- Folder-level selection
+- Settings → Shares turns a share off or on; Choose folders syncs only the
+  folders chosen in a share. Nothing left out is deleted on either side:
+  the sync forgets it. A folder chosen again comes down as on the first
+  sync.
+
+Not planned for v1:
 - Smart sync (download on access)
 - Virtual files (Windows Cloud Files API / macOS FUSE)
 

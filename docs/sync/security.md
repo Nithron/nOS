@@ -193,7 +193,7 @@ See [Networking Guide](../networking.md) for detailed remote access setup.
 1. **Use strong passwords** — Follow nOS password requirements
 2. **Enable 2FA** — Protects device registration
 3. **Review devices regularly** — Revoke unused devices
-4. **Use selective sync** — Only sync what you need
+4. **Use selective sync** — In the desktop app, turn off the shares this computer doesn't need, or choose their folders
 5. **Keep clients updated** — Security fixes in updates
 
 ### For Administrators

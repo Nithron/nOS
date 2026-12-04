@@ -59,7 +59,12 @@ configuration file), `--debug`. The configuration file also holds:
   and downloads together (0, the default, is no limit);
 - `sync_on_metered`: `false` (the default) makes it wait while the
   connection is metered (see below);
-- `sync_enabled`: with `false` the daemon says so and exits.
+- `sync_enabled`: with `false` the daemon says so and exits;
+- `off_shares`: the IDs of shares not synced here, and `selections`: per
+  share ID, the folders that sync (share-relative, for example
+  `{"<share id>": ["Photos/2024", "Scans"]}`; a share not listed syncs
+  whole). The desktop app writes both; edit them only while the daemon is
+  stopped.
 
 To run it at login on Linux, create `~/.config/systemd/user/nithron-sync.service`:
 
@@ -102,6 +107,20 @@ it, without a restart:
   nothing waits.
 - **Bandwidth limit in KB/s**: uploads and downloads together; 0 is no
   limit.
+- **Shares**: each share synced to this computer, with what syncs of it:
+  "All folders", "3 folders chosen" or "Off". Its switch turns the share
+  off or on with the other settings. **Choose folders** opens the share's
+  folders, read from nOS one level at a time: "Sync all of <share>" or
+  "Sync only the folders I choose", with a tick box per folder (a folder
+  with only some folders inside chosen shows a bar). Its Save restarts the
+  sync. Files at the top of a share always sync.
+
+Turning a share off or leaving a folder out deletes nothing: the files stay
+on this computer and on nOS, and NithronSync stops syncing them (it forgets
+them, so deleting them here later doesn't delete them on nOS). A folder
+chosen again, or a share turned on again, is compared with nOS as on the
+first sync: files only on nOS come down, files only here go up, and a file
+that differs on both sides keeps both versions as a conflict.
 
 ## Android app
 

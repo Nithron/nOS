@@ -15,6 +15,9 @@ what it does, see the [client guide](../../docs/sync/client-setup.md).
   with the files that didn't sync.
 - **Settings:** a Sync switch, waiting on a metered connection, and a
   bandwidth limit for uploads and downloads together.
+- **Selective sync** (Settings → Shares): turn a share off, or sync only
+  the folders you choose in it. Nothing left out is deleted, here or on
+  nOS.
 - On Windows it keeps running in the notification area when the window is
   closed. Linux and macOS have no tray yet: closing the window quits the
   app (use the sync daemon for background sync there).
