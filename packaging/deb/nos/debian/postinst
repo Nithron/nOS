@@ -38,6 +38,8 @@ case "$1" in
         systemctl enable --now nos-smart-scan.timer || true
         chmod 0755 /usr/lib/nos/smart-test.sh || true
         systemctl enable --now nos-smart-test.timer || true
+        chmod 0755 /usr/lib/nos/acme-renew.sh || true
+        systemctl enable --now nos-acme-renew.timer || true
         systemctl enable --now nos-fstrim.timer || true
         ;;
 esac

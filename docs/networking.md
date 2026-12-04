@@ -259,11 +259,39 @@ nas.example.com:443 {
 - Domain must resolve to server
 - Automatic renewal
 
-#### DNS-01 Challenge (not available yet)
+#### DNS-01 Challenge
 
-Certificates through a DNS provider's API (Cloudflare, Route53), with no open
-ports and for wildcard names, are planned for nOS 1.0; nOS answers that the
-DNS challenge is unsupported until then.
+nOS gets a Let's Encrypt certificate by putting a TXT record in your domain's
+DNS, so no port needs to be open to the internet: the name can point at the
+NAS's address on your network. nOS uses lego for it (D-21) and supports:
+
+- **Cloudflare**: an API token with the Zone DNS Edit permission.
+- **Route 53**: an access key ID and secret, the region, and optionally the
+  hosted zone's ID.
+- **Your own DNS server (RFC 2136)**: its address (host:port), and the TSIG
+  key's name, secret and algorithm. nOS checks the record on that server.
+
+The credentials are kept on the NAS readable by root only
+(`/etc/nos/acme/dns.env`) and are never shown again. The certificate is in
+`/var/lib/nos/acme/certificates/`; a daily timer (`nos-acme-renew.timer`)
+renews it when fewer than 30 days are left and reloads Caddy. Wildcard names
+are not offered in v1.
+
+```bash
+POST /api/v1/net/https/configure
+{
+  "mode": "dns_01",
+  "domain": "nas.example.com",
+  "email": "admin@example.com",
+  "dns_provider": "cloudflare",
+  "dns_credentials": {"CLOUDFLARE_DNS_API_TOKEN": "..."},
+  "directory": "production"
+}
+```
+
+The answer comes at once; the certificate follows in a minute or two. `GET
+/api/v1/net/https/config` says `pending`, then `active` with the expiry, or
+`failed` with lego's reason.
 
 ### API Configuration
 

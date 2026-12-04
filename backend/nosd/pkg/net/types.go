@@ -138,6 +138,16 @@ type HTTPSConfig struct {
 	LastRenewal  *time.Time `json:"last_renewal,omitempty"`
 	NextRenewal  *time.Time `json:"next_renewal,omitempty"`
 	ErrorMessage string     `json:"error_message,omitempty"`
+	// DNS-01 (F-12): Let's Encrypt's "production" or "staging", and the
+	// certificate job being followed.
+	Directory string `json:"directory,omitempty"`
+	Job       string `json:"job,omitempty"`
+	// RenewalError: the renewal timer's last run failed (while the
+	// certificate is still valid); LastRenewal is when it ran.
+	RenewalError string `json:"renewal_error,omitempty"`
+	// DNSSettings: the provider's values that aren't secrets (a server, a
+	// key name, a region), so a change needn't type them again.
+	DNSSettings map[string]string `json:"dns_settings,omitempty"`
 }
 
 // TOTPConfig represents TOTP configuration for a user
@@ -177,9 +187,12 @@ type RemoteAccessWizardState struct {
 	AccessMode      AccessMode       `json:"access_mode"`
 	WireGuardConfig *WireGuardConfig `json:"wireguard_config,omitempty"`
 	HTTPSConfig     *HTTPSConfig     `json:"https_config,omitempty"`
-	FirewallPlan    *FirewallPlan    `json:"firewall_plan,omitempty"`
-	Completed       bool             `json:"completed"`
-	Error           string           `json:"error,omitempty"`
+	// HTTPSCredentials: the DNS provider's credentials from the HTTPS step,
+	// held in memory until the wizard completes and never answered (F-12).
+	HTTPSCredentials map[string]string `json:"-"`
+	FirewallPlan     *FirewallPlan     `json:"firewall_plan,omitempty"`
+	Completed        bool              `json:"completed"`
+	Error            string            `json:"error,omitempty"`
 }
 
 // API Request/Response types
@@ -203,6 +216,10 @@ type ConfigureHTTPSRequest struct {
 	Email       string    `json:"email,omitempty" validate:"omitempty,email"`
 	DNSProvider string    `json:"dns_provider,omitempty"`
 	DNSAPIKey   string    `json:"dns_api_key,omitempty"`
+	// DNS-01 (F-12): the provider's credentials by lego's names (write-only:
+	// left out or "***" keeps the saved one), and "production" or "staging".
+	DNSCredentials map[string]string `json:"dns_credentials,omitempty"`
+	Directory      string            `json:"directory,omitempty"`
 }
 
 type PlanFirewallRequest struct {

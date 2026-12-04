@@ -1,0 +1,12 @@
+[Unit]
+Description=Renew the DNS-01 certificate of nOS's public site
+# Nothing to do until a certificate was got by DNS-01 (F-12).
+ConditionPathExists=/etc/nos/acme/settings.env
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/nos/acme/settings.env
+EnvironmentFile=/etc/nos/acme/dns.env
+ExecStart=/usr/lib/nos/acme-renew.sh

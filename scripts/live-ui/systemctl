@@ -43,7 +43,9 @@ caddy | caddy.service)
 	start) running || start_caddy ;;
 	stop) if running; then pkill -x caddy; fi ;;
 	# shellcheck disable=SC2086
-	reload | reload-or-restart | restart) if running; then caddy reload $conf; else start_caddy; fi ;;
+	# --force as Debian's caddy.service reloads: a renewed certificate on
+	# the same paths is an unchanged config, which Caddy would skip.
+	reload | reload-or-restart | restart) if running; then caddy reload $conf --force; else start_caddy; fi ;;
 	*) ;;
 	esac
 	exit 0

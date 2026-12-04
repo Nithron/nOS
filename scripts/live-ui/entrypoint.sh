@@ -51,7 +51,8 @@ for _ in $(seq 1 50); do [ -S /run/nos-agent.sock ] && break; sleep 0.2; done
 [ -S /run/nos-agent.sock ] || { cat /var/log/nos-agent.log; exit 1; }
 log "nos-agent ready"
 
-su nos -s /bin/sh -c 'NOS_HTTP_BIND=0.0.0.0:9000 exec /usr/bin/nosd' >/var/log/nosd.log 2>&1 &
+# DNS-01 certificates (F-12) come from the test's own ACME server, pebble.
+su nos -s /bin/sh -c 'NOS_HTTP_BIND=0.0.0.0:9000 NOS_ACME_DIRECTORY=https://localhost:14000/dir NOS_ACME_CA_FILE=/usr/local/share/pebble/pebble.minica.pem exec /usr/bin/nosd' >/var/log/nosd.log 2>&1 &
 log "nosd started"
 
 # Keep the container up while either daemon runs.

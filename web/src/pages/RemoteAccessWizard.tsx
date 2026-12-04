@@ -1,33 +1,47 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react'
 import { StatusMark } from '@/components/ui/pixel'
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Progress } from '@/components/ui/progress';
-import { ChevronLeftIcon, ChevronRightIcon, ConnectionIcon, InternetIcon, KeyIcon, LockIcon, OkIcon, RouterIcon, SecurityIcon, WarningIcon, WorkingIcon } from '@/components/icons'
+import { useNavigate } from 'react-router-dom'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Progress } from '@/components/ui/progress'
 import {
-  useStartWizard,
-  useWizardState,
-  useWizardNext,
-  useCompleteWizard,
-} from '@/api/net';
-import type { AccessMode, HTTPSMode } from '@/api/net.types';
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ConnectionIcon,
+  InternetIcon,
+  KeyIcon,
+  LockIcon,
+  OkIcon,
+  RouterIcon,
+  SecurityIcon,
+  WarningIcon,
+  WorkingIcon,
+} from '@/components/icons'
+import { useStartWizard, useWizardState, useWizardNext, useCompleteWizard } from '@/api/net'
+import type { AccessMode } from '@/api/net.types'
+import { CertificateFields } from '@/components/network/certificate/CertificateFields'
+import {
+  certProblems,
+  certRequest,
+  newCertForm,
+  type CertForm,
+} from '@/components/network/certificate/certModel'
 
 const WIZARD_STEPS = [
   { id: 1, title: 'Access mode', icon: SecurityIcon },
   { id: 2, title: 'Configuration', icon: RouterIcon },
   { id: 3, title: 'Security', icon: LockIcon },
   { id: 4, title: 'Review', icon: OkIcon },
-];
+]
 
 export function RemoteAccessWizard() {
-  const navigate = useNavigate();
-  const [currentStep, setCurrentStep] = useState(1);
+  const navigate = useNavigate()
+  const [currentStep, setCurrentStep] = useState(1)
   const [formData, setFormData] = useState<any>({
     access_mode: 'lan_only' as AccessMode,
     wireguard: {
@@ -36,72 +50,78 @@ export function RemoteAccessWizard() {
       endpoint_hostname: '',
       dns: ['1.1.1.1', '1.0.0.1'],
     },
-    https: {
-      // The HTTPS step is only for public HTTPS: Let's Encrypt, HTTP challenge.
-      mode: 'http_01' as HTTPSMode,
-      domain: '',
-      email: '',
-      dns_provider: '',
-      dns_api_key: '',
-    },
-  });
+  })
 
-  const startWizard = useStartWizard();
-  const wizardState = useWizardState();
-  const wizardNext = useWizardNext();
-  const completeWizard = useCompleteWizard();
+  // The certificate's settings (F-12): the DNS or the HTTP challenge.
+  const [certForm, setCertForm] = useState<CertForm>(newCertForm())
+  const [certTried, setCertTried] = useState(false)
+
+  const startWizard = useStartWizard()
+  const wizardState = useWizardState()
+  const wizardNext = useWizardNext()
+  const completeWizard = useCompleteWizard()
 
   useEffect(() => {
     // Start wizard session
     if (!wizardState.data && !startWizard.isPending) {
-      startWizard.mutate();
+      startWizard.mutate()
     }
-  }, []);
+  }, [])
 
   useEffect(() => {
     // Sync state with backend
     if (wizardState.data) {
-      setCurrentStep(wizardState.data.step);
+      setCurrentStep(wizardState.data.step)
     }
-  }, [wizardState.data]);
+  }, [wizardState.data])
 
   const handleNext = async () => {
+    const onCertStep = currentStep === 2 && formData.access_mode === 'public_https'
+    if (onCertStep) {
+      setCertTried(true)
+      if (Object.keys(certProblems(certForm)).length > 0) return
+    }
     const stepData = {
       access_mode: formData.access_mode,
-      ...(formData.access_mode === 'wireguard' ? formData.wireguard : 
-          formData.access_mode === 'public_https' ? formData.https : {}),
-    };
+      ...(formData.access_mode === 'wireguard'
+        ? formData.wireguard
+        : formData.access_mode === 'public_https'
+          ? certRequest(certForm)
+          : {}),
+    }
 
     try {
-      await wizardNext.mutateAsync(stepData);
+      await wizardNext.mutateAsync(stepData)
       if (currentStep < 4) {
-        setCurrentStep(currentStep + 1);
+        setCurrentStep(currentStep + 1)
       }
     } catch (error) {
-      console.error('Failed to proceed:', error);
+      console.error('Failed to proceed:', error)
     }
-  };
+  }
 
   const handleBack = () => {
     if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
+      setCurrentStep(currentStep - 1)
     }
-  };
+  }
 
   const handleComplete = async () => {
     try {
-      await completeWizard.mutateAsync();
-      navigate('/settings/network');
+      await completeWizard.mutateAsync()
+      navigate('/settings/network')
     } catch (error) {
-      console.error('Failed to complete wizard:', error);
+      console.error('Failed to complete wizard:', error)
     }
-  };
+  }
 
   const renderAccessModeStep = () => (
     <div className="space-y-6">
       <RadioGroup
         value={formData.access_mode}
-        onValueChange={(value: string) => setFormData({ ...formData, access_mode: value as AccessMode })}
+        onValueChange={(value: string) =>
+          setFormData({ ...formData, access_mode: value as AccessMode })
+        }
       >
         <div className="space-y-4">
           <Card className={formData.access_mode === 'lan_only' ? 'border-primary' : ''}>
@@ -162,13 +182,13 @@ export function RemoteAccessWizard() {
         <Alert>
           <WarningIcon className="h-4 w-4" />
           <AlertDescription>
-            Public HTTPS requires a domain name pointing to this server and open ports 80/443.
-            2FA will be enforced for all non-LAN connections.
+            Public HTTPS requires a domain name pointing to this server and open ports 80/443. 2FA
+            will be enforced for all non-LAN connections.
           </AlertDescription>
         </Alert>
       )}
     </div>
-  );
+  )
 
   const renderConfigurationStep = () => {
     if (formData.access_mode === 'wireguard') {
@@ -185,15 +205,15 @@ export function RemoteAccessWizard() {
                 <Input
                   id="wg-cidr"
                   value={formData.wireguard.cidr}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    wireguard: { ...formData.wireguard, cidr: e.target.value }
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      wireguard: { ...formData.wireguard, cidr: e.target.value },
+                    })
+                  }
                   placeholder="10.8.0.0/24"
                 />
-                <p className="text-sm text-muted-foreground mt-1">
-                  IP range for VPN clients
-                </p>
+                <p className="text-sm text-muted-foreground mt-1">IP range for VPN clients</p>
               </div>
 
               <div>
@@ -202,10 +222,12 @@ export function RemoteAccessWizard() {
                   id="wg-port"
                   type="number"
                   value={formData.wireguard.listen_port}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    wireguard: { ...formData.wireguard, listen_port: parseInt(e.target.value) }
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      wireguard: { ...formData.wireguard, listen_port: parseInt(e.target.value) },
+                    })
+                  }
                   placeholder="51820"
                 />
                 <p className="text-sm text-muted-foreground mt-1">
@@ -218,10 +240,12 @@ export function RemoteAccessWizard() {
                 <Input
                   id="wg-endpoint"
                   value={formData.wireguard.endpoint_hostname}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    wireguard: { ...formData.wireguard, endpoint_hostname: e.target.value }
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      wireguard: { ...formData.wireguard, endpoint_hostname: e.target.value },
+                    })
+                  }
                   placeholder="vpn.example.com or 203.0.113.1"
                 />
                 <p className="text-sm text-muted-foreground mt-1">
@@ -234,20 +258,23 @@ export function RemoteAccessWizard() {
                 <Input
                   id="wg-dns"
                   value={formData.wireguard.dns.join(', ')}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    wireguard: { ...formData.wireguard, dns: e.target.value.split(',').map(s => s.trim()) }
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      wireguard: {
+                        ...formData.wireguard,
+                        dns: e.target.value.split(',').map((s) => s.trim()),
+                      },
+                    })
+                  }
                   placeholder="1.1.1.1, 1.0.0.1"
                 />
-                <p className="text-sm text-muted-foreground mt-1">
-                  DNS servers for VPN clients
-                </p>
+                <p className="text-sm text-muted-foreground mt-1">DNS servers for VPN clients</p>
               </div>
             </CardContent>
           </Card>
         </div>
-      );
+      )
     }
 
     if (formData.access_mode === 'public_https') {
@@ -256,58 +283,18 @@ export function RemoteAccessWizard() {
           <Card>
             <CardHeader>
               <CardTitle>HTTPS configuration</CardTitle>
-              <CardDescription>Configure domain and SSL certificate</CardDescription>
+              <CardDescription>The domain and its HTTPS certificate.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="https-domain">Domain name</Label>
-                <Input
-                  id="https-domain"
-                  value={formData.https.domain}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    https: { ...formData.https, domain: e.target.value }
-                  })}
-                  placeholder="nas.example.com"
-                  required
-                />
-                <p className="text-sm text-muted-foreground mt-1">
-                  Must point to this server's IP address
-                </p>
-              </div>
-
-              <div>
-                <Label htmlFor="https-email">Email address</Label>
-                <Input
-                  id="https-email"
-                  type="email"
-                  value={formData.https.email}
-                  onChange={(e) => setFormData({
-                    ...formData,
-                    https: { ...formData.https, email: e.target.value }
-                  })}
-                  placeholder="admin@example.com"
-                  required
-                />
-                <p className="text-sm text-muted-foreground mt-1">
-                  For Let's Encrypt notifications
-                </p>
-              </div>
-
-              <div>
-                <Label>Certificate method</Label>
-                <p className="text-sm text-muted-foreground">
-                  A free Let's Encrypt certificate, obtained with the HTTP challenge: ports 80 and 443 must be
-                  reachable from the internet, and the domain must point to this system. (The DNS challenge
-                  needs Caddy plugins Debian's Caddy doesn't include.)
-                </p>
-              </div>
-
-              
+              <CertificateFields
+                form={certForm}
+                set={setCertForm}
+                problems={certTried ? certProblems(certForm) : {}}
+              />
             </CardContent>
           </Card>
         </div>
-      );
+      )
     }
 
     return (
@@ -329,8 +316,8 @@ export function RemoteAccessWizard() {
           </CardContent>
         </Card>
       </div>
-    );
-  };
+    )
+  }
 
   const renderSecurityStep = () => (
     <div className="space-y-6">
@@ -344,8 +331,8 @@ export function RemoteAccessWizard() {
             <Alert>
               <LockIcon className="h-4 w-4" />
               <AlertDescription>
-                <strong>2FA enforcement:</strong> All non-LAN admin sessions will require two-factor authentication.
-                Make sure to set up TOTP after completing this wizard.
+                <strong>2FA enforcement:</strong> All non-LAN admin sessions will require two-factor
+                authentication. Make sure to set up TOTP after completing this wizard.
               </AlertDescription>
             </Alert>
           )}
@@ -354,13 +341,17 @@ export function RemoteAccessWizard() {
             <h4 className="font-medium">Firewall rules preview</h4>
             <div className="rounded-lg bg-muted p-4 font-mono text-sm">
               <div className="space-y-1">
-                <div className="text-status-ok-text">+ Allow LAN to UI/API (192.168.0.0/16, 10.0.0.0/8)</div>
+                <div className="text-status-ok-text">
+                  + Allow LAN to UI/API (192.168.0.0/16, 10.0.0.0/8)
+                </div>
                 {formData.access_mode === 'lan_only' && (
                   <div className="text-status-failed-text">+ Block WAN to ports 80, 443</div>
                 )}
                 {formData.access_mode === 'wireguard' && (
                   <>
-                    <div className="text-status-ok-text">+ Allow UDP port {formData.wireguard.listen_port} (WireGuard)</div>
+                    <div className="text-status-ok-text">
+                      + Allow UDP port {formData.wireguard.listen_port} (WireGuard)
+                    </div>
                     <div className="text-status-failed-text">+ Block WAN to UI/API</div>
                   </>
                 )}
@@ -377,14 +368,14 @@ export function RemoteAccessWizard() {
           <Alert>
             <WarningIcon className="h-4 w-4" />
             <AlertDescription>
-              A 60-second rollback timer will activate after applying firewall changes.
-              You must confirm the changes work or they will automatically revert.
+              A 60-second rollback timer will activate after applying firewall changes. You must
+              confirm the changes work or they will automatically revert.
             </AlertDescription>
           </Alert>
         </CardContent>
       </Card>
     </div>
-  );
+  )
 
   const renderReviewStep = () => (
     <div className="space-y-6">
@@ -422,9 +413,9 @@ export function RemoteAccessWizard() {
               <h4 className="font-medium">HTTPS settings</h4>
               <dl className="grid grid-cols-2 gap-2 text-sm">
                 <dt className="text-muted-foreground">Domain:</dt>
-                <dd>{formData.https.domain}</dd>
+                <dd>{certForm.domain}</dd>
                 <dt className="text-muted-foreground">Email:</dt>
-                <dd>{formData.https.email}</dd>
+                <dd>{certForm.email}</dd>
                 <dt className="text-muted-foreground">Method:</dt>
                 <dd>Let's Encrypt (HTTP challenge)</dd>
               </dl>
@@ -436,29 +427,30 @@ export function RemoteAccessWizard() {
             <AlertDescription>
               Ready to apply configuration. The system will configure firewall rules,
               {formData.access_mode === 'wireguard' && ' enable WireGuard VPN,'}
-              {formData.access_mode === 'public_https' && ' configure HTTPS with Let\'s Encrypt,'}
-              {' '}and restart required services.
+              {formData.access_mode === 'public_https' &&
+                " configure HTTPS with Let's Encrypt,"}{' '}
+              and restart required services.
             </AlertDescription>
           </Alert>
         </CardContent>
       </Card>
     </div>
-  );
+  )
 
   const renderStepContent = () => {
     switch (currentStep) {
       case 1:
-        return renderAccessModeStep();
+        return renderAccessModeStep()
       case 2:
-        return renderConfigurationStep();
+        return renderConfigurationStep()
       case 3:
-        return renderSecurityStep();
+        return renderSecurityStep()
       case 4:
-        return renderReviewStep();
+        return renderReviewStep()
       default:
-        return null;
+        return null
     }
-  };
+  }
 
   return (
     <div className="container mx-auto p-6 max-w-4xl">
@@ -494,40 +486,30 @@ export function RemoteAccessWizard() {
             <AlertDescription>{wizardState.data.error}</AlertDescription>
           </Alert>
         )}
-        
+
         {renderStepContent()}
       </div>
 
       {/* Navigation buttons */}
       <div className="flex justify-between">
-        <Button
-          variant="outline"
-          onClick={handleBack}
-          disabled={currentStep === 1}
-        >
+        <Button variant="outline" onClick={handleBack} disabled={currentStep === 1}>
           <ChevronLeftIcon className="h-4 w-4 mr-2" />
           Back
         </Button>
 
         {currentStep < 4 ? (
-          <Button
-            onClick={handleNext}
-            disabled={wizardNext.isPending}
-          >
+          <Button onClick={handleNext} disabled={wizardNext.isPending}>
             {wizardNext.isPending && <WorkingIcon className="h-4 w-4 mr-2 animate-spin" />}
             Next
             <ChevronRightIcon className="h-4 w-4 ml-2" />
           </Button>
         ) : (
-          <Button
-            onClick={handleComplete}
-            disabled={completeWizard.isPending}
-          >
+          <Button onClick={handleComplete} disabled={completeWizard.isPending}>
             {completeWizard.isPending && <WorkingIcon className="h-4 w-4 mr-2 animate-spin" />}
             Apply Configuration
           </Button>
         )}
       </div>
     </div>
-  );
+  )
 }

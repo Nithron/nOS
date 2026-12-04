@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -25,6 +26,15 @@ var (
 type PublicSiteRequest struct {
 	Domain string `json:"domain"`
 	Email  string `json:"email"`
+	// Files: serve the certificate lego got by DNS-01 (F-12) instead of
+	// asking Let's Encrypt over HTTP. Only lego's own files are taken.
+	Files bool `json:"files,omitempty"`
+}
+
+// acmeFiles are the certificate and key lego keeps for a domain.
+func acmeFiles(domain string) (string, string) {
+	dir := filepath.Join(acmeLib, "certificates")
+	return filepath.Join(dir, domain+".crt"), filepath.Join(dir, domain+".key")
 }
 
 func publicSitePath() string { return filepath.Join(caddyAppsDir, "site-public.caddy") }
@@ -45,6 +55,19 @@ func publicSiteBlock(domain, email string) string {
 `, domain, email)
 }
 
+// filesSiteBlock serves lego's certificate for the domain (DNS-01, F-12).
+func filesSiteBlock(domain string) string {
+	crt, key := acmeFiles(domain)
+	return fmt.Sprintf(`# Managed by nOS (nos-agent): public HTTPS, a certificate got by DNS-01
+%s {
+  tls %s %s {
+    protocols tls1.2 tls1.3
+  }
+  import nos_site
+}
+`, domain, crt, key)
+}
+
 func setPublicSite(h appHost, req PublicSiteRequest) (int, error) {
 	domain := strings.ToLower(strings.TrimSpace(req.Domain))
 	if domain == "" {
@@ -57,11 +80,18 @@ func setPublicSite(h appHost, req PublicSiteRequest) (int, error) {
 	if !reSiteDomain.MatchString(domain) || len(domain) > 253 {
 		return http.StatusBadRequest, fmt.Errorf("invalid domain")
 	}
-	if !reSiteEmail.MatchString(req.Email) {
+	block := publicSiteBlock(domain, req.Email)
+	if req.Files {
+		crt, _ := acmeFiles(domain)
+		if _, err := os.Stat(crt); err != nil {
+			return http.StatusConflict, fmt.Errorf("no certificate for %s yet", domain)
+		}
+		block = filesSiteBlock(domain)
+	} else if !reSiteEmail.MatchString(req.Email) {
 		return http.StatusBadRequest, fmt.Errorf("invalid email")
 	}
 	old, errOld := h.ReadFile(publicSitePath())
-	if err := h.WriteFile(publicSitePath(), []byte(publicSiteBlock(domain, req.Email))); err != nil {
+	if err := h.WriteFile(publicSitePath(), []byte(block)); err != nil {
 		return http.StatusInternalServerError, err
 	}
 	if _, code, err := reloadCaddy(h); err != nil {

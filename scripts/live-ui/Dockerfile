@@ -7,7 +7,7 @@ FROM debian:trixie
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      samba smbclient acl nfs-kernel-server btrfs-progs smartmontools nftables \
+      samba smbclient acl nfs-kernel-server btrfs-progs smartmontools lego bind9 bind9-utils bind9-dnsutils nftables \
       iproute2 procps util-linux passwd ca-certificates curl tar gzip \
       openssh-server openssh-client rclone \
  && rm -rf /var/lib/apt/lists/*
@@ -41,6 +41,7 @@ RUN mkdir -p /etc/caddy/Caddyfile.d /etc/ssl/nos /var/log/caddy /var/lib/caddy /
  && { [ -e /usr/share/nos/web/index.html ] || echo '<!doctype html><title>nOS</title>' >/usr/share/nos/web/index.html; }
 # Pebble, Let's Encrypt's test CA, and the certificate it serves its API
 # with, for the ACME pass (run.sh builds it).
+COPY acme-renew.sh /usr/lib/nos/acme-renew.sh
 COPY pebble /usr/local/bin/pebble
 COPY pebble-certs /usr/local/share/pebble
 RUN chmod 0755 /usr/lib/nos/apps/*.sh /usr/local/bin/systemctl /usr/local/bin/systemd-run

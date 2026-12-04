@@ -6,6 +6,7 @@ import type {
   WireGuardConfig,
   WireGuardPeerConfig,
   HTTPSConfig,
+  ConfigureHTTPSRequest,
   TOTPEnrollment,
   TOTPStatus,
   RemoteAccessWizardState,
@@ -91,6 +92,21 @@ export function useHTTPSConfig() {
     queryKey: ['https', 'config'],
     queryFn: () => http.get('/v1/net/https/config'),
     refetchInterval: 60000, // Poll every minute
+  });
+}
+/** Ask for the certificate: a new setting, or (retry) the saved one (F-12). */
+export function useConfigureHTTPS() {
+  const queryClient = useQueryClient();
+  return useMutation<unknown, Error, ConfigureHTTPSRequest>({
+    mutationFn: (req) => http.post('/v1/net/https/configure', req),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['https'] }),
+  });
+}
+export function useRetryHTTPS() {
+  const queryClient = useQueryClient();
+  return useMutation<HTTPSConfig, Error>({
+    mutationFn: () => http.post('/v1/net/https/retry', {}),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['https'] }),
   });
 }
 export function useTestHTTPS() {

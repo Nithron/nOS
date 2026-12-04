@@ -1,8 +1,8 @@
 // Network and Remote Access Types
 
 export type AccessMode = 'lan_only' | 'wireguard' | 'public_https';
-// 'dns_01' isn't offered: it needs Caddy plugins Debian's caddy lacks.
-export type HTTPSMode = 'self_signed' | 'http_01';
+// 'dns_01': the DNS challenge through lego (pre-v1 F-12).
+export type HTTPSMode = 'self_signed' | 'http_01' | 'dns_01';
 
 export interface NetworkStatus {
   access_mode: AccessMode;
@@ -112,6 +112,22 @@ export interface HTTPSConfig {
   last_renewal?: string;
   next_renewal?: string;
   error_message?: string;
+  /** DNS-01 (F-12): Let's Encrypt's production or staging; a renewal
+   * that failed while the certificate is still valid. */
+  directory?: 'production' | 'staging';
+  renewal_error?: string;
+  /** The provider's values that aren't secrets (a server, a key name). */
+  dns_settings?: Record<string, string>;
+}
+
+/** POST /v1/net/https/configure (F-12 adds the DNS-01 fields). */
+export interface ConfigureHTTPSRequest {
+  mode: HTTPSMode;
+  domain?: string;
+  email?: string;
+  dns_provider?: string;
+  dns_credentials?: Record<string, string>;
+  directory?: 'production' | 'staging';
 }
 
 export interface TOTPEnrollment {
