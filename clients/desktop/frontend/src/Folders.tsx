@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackIcon, ChevronDownIcon, ChevronRightIcon, FailedIcon, FolderIcon } from './icons';
 import { errorText } from './format';
-import { chosenLabel, tickState, toggle } from './folders';
+import { chosenLabel, tickState, toggle } from './folderChoice';
 
 export interface ShareInfo {
   id: string;

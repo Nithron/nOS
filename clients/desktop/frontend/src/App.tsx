@@ -17,7 +17,7 @@ import { BackButton, FailureText } from './controls';
 import { errorText, formatBytes, formatTime } from './format';
 import { noProblems, ProblemsRow, ProblemsView, type Problems } from './Problems';
 import { FoldersView, type ShareInfo } from './Folders';
-import { chosenLabel } from './folders';
+import { chosenLabel } from './folderChoice';
 
 // Wails runtime bindings
 declare global {
