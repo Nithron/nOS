@@ -229,31 +229,34 @@ export function FoldersView({ share, onCancel, onSaved }: { share: ShareInfo; on
         {only && !noFolders && root?.state !== 'failed' && <div className="mt-3">{renderLevel('', 0)}</div>}
       </div>
 
-      <div className={`space-y-3 px-6 pb-6 ${below ? 'border-t border-hairline pt-3' : ''}`}>
-        <div className="space-y-1 text-xs text-ink-2">
-          <p>Folders left out stay on this computer and on the server. Nothing is deleted.</p>
-          <p>A folder chosen again is compared with the server, as on the first sync.</p>
-        </div>
-        {error && (
-          <p role="alert" className="flex items-start gap-2 text-sm">
-            <FailedIcon className="mt-0.5 text-status-failed" />
-            {error}
-          </p>
-        )}
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm" aria-live="polite">
-            {only ? chosenLabel(chosen.length) : 'All folders'}
-          </span>
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-line" disabled={saving} onClick={onCancel}>
-              Cancel
-            </button>
-            <button type="button" className="btn btn-primary" aria-disabled={saving || (only && chosen.length === 0)} onClick={() => !(only && chosen.length === 0) && save()}>
-              {saving ? 'Saving' : 'Save'}
-            </button>
+      {/* A share with no folders has nothing to save: no footer. */}
+      {!noFolders && (
+        <div className={`space-y-3 px-6 pb-6 ${below ? 'border-t border-hairline pt-3' : ''}`}>
+          <div className="space-y-1 text-xs text-ink-2">
+            <p>Folders left out stay on this computer and on the server. Nothing is deleted.</p>
+            <p>A folder chosen again is compared with the server, as on the first sync.</p>
+          </div>
+          {error && (
+            <p role="alert" className="flex items-start gap-2 text-sm">
+              <FailedIcon className="mt-0.5 text-status-failed" />
+              {error}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm" aria-live="polite">
+              {!only ? 'All folders' : chosen.length === 0 ? `No folder chosen. Choose one, or sync all of ${share.name}.` : chosenLabel(chosen.length)}
+            </span>
+            <div className="flex gap-2">
+              <button type="button" className="btn btn-line" disabled={saving} onClick={onCancel}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" aria-disabled={saving || (only && chosen.length === 0)} onClick={() => !(only && chosen.length === 0) && save()}>
+                {saving ? 'Saving' : 'Save'}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </main>
   );
 }

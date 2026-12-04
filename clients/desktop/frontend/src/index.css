@@ -32,7 +32,16 @@
     transform: scale(0);
   }
 
-  :where(input[type='checkbox']:checked, input[type='radio']:checked, input[type='checkbox']:indeterminate) {
+  /* The edge outranks Tailwind's base border colour (the hairline), so an
+     empty box keeps 3:1 against the page. */
+  input[type='checkbox'],
+  input[type='radio'] {
+    border-color: var(--edge);
+  }
+
+  input[type='checkbox']:checked,
+  input[type='radio']:checked,
+  input[type='checkbox']:indeterminate {
     border-color: var(--ink);
   }
 
