@@ -3698,6 +3698,61 @@ a local ACME server (pebble) and its challenge test server.
 **Plan:** choose folders per share to sync; engine excludes unselected paths
 (with 81); UI tree per D-6; documented. Needed because the docs promise it.
 
+**What is there (mapped 2026-12-04):**
+- The engine already leaves excluded paths alone (81): nothing uploaded,
+  downloaded or deleted on either side. The config has `SyncShares`, but
+  the desktop app has no control for it, although
+  `docs/sync/troubleshooting.md` tells users to "turn off the shares you
+  don't need" there.
+- Three gaps a selection would hit:
+  - operations already queued run even for a path just left out
+    (`processOperation` checks nothing);
+  - a local move from a synced folder into a left-out one deletes the
+    server's copy and uploads nothing;
+  - a folder selected again, whose files are no longer here, would have
+    them deleted on the server by the next scan (the database still
+    lists them as synced).
+
+**Design:**
+- **Config:** `Selections` per share: all of it (the default), or only some
+  folders (share-relative, "/"-anchored). `SyncShares` stays the share's own
+  on/off.
+- **Scope:** a path is in scope when the share syncs and the path is not
+  excluded (81), and either the share syncs all of it, or the path is in or
+  under a selected folder. Files at the share's root always sync.
+  - The folders above a selected one are created, and nothing else in them
+    syncs.
+  - One function decides scope; scan, watcher, remote changes and every
+    queued operation ask it when they run.
+- **Leaving a folder out:**
+  - its files here stay on this computer, untouched, and its files on the
+    server stay too;
+  - the database forgets its entries, so nothing is deleted later on
+    either side;
+  - queued operations for it are dropped.
+- **Moving a file out of scope:** a local move into a left-out folder is
+  done on the server too (WebDAV MOVE), then forgotten. The server never
+  loses a file the user only moved.
+- **Selecting a folder again:**
+  - its server tree is listed (WebDAV PROPFIND);
+  - files missing here are downloaded;
+  - files on both sides are decided as on the first sync (the same rules,
+    81 and D-18).
+  - Nothing is deleted on either side by a selection change.
+- **Desktop app** (UI by the site session, D-6):
+  - under Settings, a "Shares" section: each share on or off;
+  - "Choose folders" opens the share's folder tree, read from the server
+    as it opens, with tick boxes. A partly selected folder shows as such.
+  - The engine restarts with the new selection.
+- **Docs:** `docs/sync/overview.md` and `troubleshooting.md`, and the
+  desktop's `ADVANCED_FEATURES.md`.
+- **Tests:**
+  - unit tests of scope;
+  - engine tests with the fake server: leaving out, moving out, selecting
+    again with and without local copies, and that no deletes are sent;
+  - the live sync test chooses one folder of a share and checks that the
+    others stay on the server and don't come down.
+
 ### F-14. Desktop: bandwidth limit, metered connections, sync toggle
 **Plan:** a token-bucket limiter around transfers, metered detection per OS
 (Windows API, NetworkManager on Linux, macOS `NWPathMonitor`), the toggle
