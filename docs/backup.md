@@ -2,14 +2,14 @@
 
 ## Overview
 
-nOS provides comprehensive backup and replication capabilities using Btrfs snapshots. The system supports scheduled snapshots with retention policies, replication to other nOS or Linux systems over SSH, and full restores of a subvolume from a local snapshot.
+nOS provides comprehensive backup and replication capabilities using Btrfs snapshots. The system supports scheduled snapshots with retention policies, replication to other nOS or Linux systems over SSH or to cloud storage through rclone, and restores of single files or a whole share.
 
 ## Key Features
 
 - **Instant Snapshots**: Near-instantaneous Btrfs snapshots with minimal storage overhead
 - **GFS Retention**: Grandfather-Father-Son retention policies for efficient long-term storage
-- **Remote Replication**: over SSH (cloud destinations through rclone are not available yet)
-- **Restore**: a whole subvolume from a local snapshot (restoring single files is not available yet)
+- **Remote Replication**: over SSH, or to S3, Backblaze B2, SFTP and WebDAV through rclone, encrypted (see [Cloud destinations](#cloud-destinations))
+- **Restore**: single files into a new folder, or a whole share rolled back, from a local snapshot or one brought back from a destination
 - **Scheduled Backups**: Cron-based scheduling with pre/post hooks
 - **Job Management**: Track and monitor backup operations
 
