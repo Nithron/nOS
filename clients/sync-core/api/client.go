@@ -22,6 +22,9 @@ type Client struct {
 	httpClient *http.Client
 	baseURL    string
 	mu         sync.RWMutex
+	// refreshMu makes token refreshes one at a time: requests that got a
+	// 401 together refresh once (pre-v1 #89).
+	refreshMu sync.Mutex
 
 	// Token refresh callback
 	onTokenRefresh func(deviceToken, refreshToken string)
@@ -100,8 +103,9 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 
 	// The device token from pairing. (The client sent an "access token"
 	// that nosd never issues, so no request was ever authenticated.)
-	if tok := c.cfg.GetDeviceToken(); tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
+	sent := c.cfg.GetDeviceToken()
+	if sent != "" {
+		req.Header.Set("Authorization", "Bearer "+sent)
 	}
 
 	// Execute request
@@ -113,7 +117,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 
 	// Handle 401 - try to refresh token
 	if resp.StatusCode == http.StatusUnauthorized && mayRefresh {
-		if err := c.refreshToken(ctx); err != nil {
+		if err := c.refreshAfter(ctx, sent); err != nil {
 			return fmt.Errorf("authentication failed: %w", err)
 		}
 		return c.doRequest(ctx, method, path, body, result, false)
@@ -147,9 +151,24 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	return nil
 }
 
-// refreshToken attempts to refresh the access token.
+// refreshAfter refreshes the tokens after nosd refused rejected, unless
+// another request already did (its new token is then used). Refresh tokens
+// rotate: two requests refused together each refreshed with the same one,
+// the second with a token already spent, and could leave the older pair
+// saved (pre-v1 #89).
+func (c *Client) refreshAfter(ctx context.Context, rejected string) error {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+	if cur := c.cfg.GetDeviceToken(); cur != "" && cur != rejected {
+		return nil
+	}
+	return c.refreshToken(ctx)
+}
+
+// refreshToken gets a new device and refresh token pair (callers hold
+// refreshMu).
 func (c *Client) refreshToken(ctx context.Context) error {
-	refreshToken := c.cfg.RefreshToken
+	refreshToken := c.cfg.GetRefreshToken()
 	deviceID := c.cfg.DeviceID
 
 	if refreshToken == "" {

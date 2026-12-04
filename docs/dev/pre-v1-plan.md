@@ -2502,9 +2502,41 @@ described above.
       clean, the desktop app's tests pass.
 88. **Watcher `Stop` can panic** (closes `events` while a debounce callback
     sends). Reported, low.
+    **Fixed** earlier, on 2026-11-30, by commit 14d6dda ("stopping the
+    watcher no longer panics on a late debounce"); this entry wasn't
+    marked then. `Stop` sets `closed` under `pendingMu` before closing the
+    channels, and a debounce that fires late checks it under the same
+    lock. Checked again: `TestStopWithPendingEvents` (50 watchers stopped
+    with 20 events pending each, and one more after Stop) passes five
+    runs under `-race`. The share refresh (85) now stops watchers while
+    the engine runs, so this matters more than it did.
 89. **Go client token refresh not coalesced** (parallel 401s race on a rotating
     token). Reported, low.
+    **Fixed** (branch `revision/issue-88-90-sync-small`).
+    - **Before:** confirmed: each request refused with 401 refreshed on its
+      own. Refresh tokens rotate, so the others sent one already spent;
+      nosd allows the previous one briefly (78), which lets two refreshes
+      race and leave the older pair saved. A test with eight requests
+      refused together against a server that rotates: 18 of 24 requests
+      failed across three runs, with five to seven refreshes on a spent
+      token each time.
+    - **Fix:** refreshes are one at a time (`refreshMu`); a request whose
+      refused token has already been replaced retries with the new one
+      instead of refreshing. The refresh token is read under the
+      configuration's lock (`GetRefreshToken`).
+    - **After:** the test: one refresh, none with a spent token, every
+      request answered, the new pair saved (three runs, `-race`).
 90. **Conflict-copy names collide within one second.** Reported, low.
+    **Fixed** with 89.
+    - **Before:** confirmed in `handleConflict`: the copy is named to the
+      second and moved there with `os.Rename`, which replaces what is
+      there: a second conflict on the file within that second replaced
+      the first copy, losing that version.
+    - **Fix:** `freeConflictName` adds " 2", " 3", ... when the name is
+      taken. The phones make at most one copy per file per pass, passes
+      minutes apart, so they keep their names.
+    - **After:** a test: the second copy of a file in the same second gets
+      " 2". sync-core tests pass with `-race`, lint clean.
 91. **Dead code and stale text**: the `ChangeRename` branch; unused WebDAV
     `Move`/`Copy`/`UploadReader`/`Stat`/`List`, `QuickHash`,
     `IncrementalHasher`, `ListPendingFiles`, `DeleteFilesByShare`, tray
