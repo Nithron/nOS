@@ -3790,7 +3790,11 @@ a local ACME server (pebble) and its challenge test server.
     here), a file moved out, a share turned off;
   - desktop app: choosing folders, turning a share off and on;
   - the live sync test chooses one folder: it comes down, the others stay
-    on both sides, a change in one left out isn't sent.
+    on both sides, a change in one left out isn't sent. Its first CI run
+    found that with folders chosen nothing new at the share's top went
+    up: the watcher named the share's own folder ".", which the scope
+    check took for a folder left out, so the whole share went unwatched.
+    Fixed, with a watcher test that fails without the fix.
 - After: docs (`client-setup.md`, `overview.md`, `troubleshooting.md`,
   `security.md`, the desktop README and `ADVANCED_FEATURES.md`) describe it
   as it is.
