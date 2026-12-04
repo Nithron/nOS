@@ -24,7 +24,8 @@ if ! out=$(lego "$@" renew --days "${ACME_DAYS:-30}" 2>&1); then
 	exit 1
 fi
 printf '{"at":"%s","ok":true}\n' "$now" >"$result"
-chgrp caddy "$crt" "$key"
+chgrp caddy "$path" "$path/certificates" "$crt" "$key"
+chmod 0750 "$path" "$path/certificates"
 chmod 0640 "$crt" "$key"
 after=$(sha256sum "$crt")
 if [ "$before" != "$after" ]; then

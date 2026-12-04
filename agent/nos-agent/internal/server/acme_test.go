@@ -96,7 +96,8 @@ func TestAcmeCommand(t *testing.T) {
 	got := string(b)
 	for _, want := range []string{
 		"lego --accept-tos --email me@live.test --dns rfc2136 --domains nas.live.test --path " + acmeLib + " --server https://localhost:14000/dir --dns.resolvers 127.0.0.1:5353 renew --days 365",
-		"chgrp caddy " + acmeLib + "/certificates/nas.live.test.crt " + acmeLib + "/certificates/nas.live.test.key",
+		"chgrp caddy " + acmeLib + " " + acmeLib + "/certificates " + acmeLib + "/certificates/nas.live.test.crt " + acmeLib + "/certificates/nas.live.test.key",
+		"chmod 0750 " + acmeLib + " " + acmeLib + "/certificates",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)

@@ -81,12 +81,13 @@ in_box '[ ! -e /etc/caddy/Caddyfile.d/site-public.caddy ]' || fail "the public s
 in_box "curl -fs -o /dev/null --resolve $DOMAIN:443:127.0.0.1 --cacert $ROOT_PEM https://$DOMAIN/api/v1/health" 2>/dev/null &&
 	fail "$DOMAIN is still served with Pebble's certificate"
 
-# DNS-01 (F-12): bind9 serves live.test and takes updates signed with a TSIG
-# key; pebble resolves through it; nOS gets a certificate by RFC 2136 with
+# DNS-01 (F-12): bind9 serves live.test on port 53 (lego checks the record
+# on the zone's name server, ns.live.test, there) and takes updates signed
+# with a TSIG key; pebble resolves through it; nOS gets a certificate by RFC 2136 with
 # lego and serves it. Then a renewal (asked early) replaces it.
 DNSNAME=dns.live.test
 log "DNS-01: bind9 for live.test, pebble resolving through it"
-in_box "grep -q ' $DNSNAME\$' /etc/hosts || echo '127.0.0.1 $DNSNAME' >>/etc/hosts"
+in_box "grep -q ' $DNSNAME\$' /etc/hosts || echo '127.0.0.1 $DNSNAME ns.live.test' >>/etc/hosts"
 in_box 'mkdir -p /run/named && tsig-keygen -a hmac-sha256 nos-acme >/run/named/tsig.key' || fail "the TSIG key"
 TSIG_SECRET="$(in_box "sed -n 's/.*secret \"\(.*\)\";.*/\1/p' /run/named/tsig.key")"
 [ -n "$TSIG_SECRET" ] || fail "no TSIG secret: $(in_box 'cat /run/named/tsig.key')"
@@ -98,22 +99,22 @@ ns IN A 127.0.0.1
 dns IN A 127.0.0.1
 ZONE
 cat >/run/named/named.conf <<CONF
-options { directory \"/run/named\"; listen-on port 5353 { 127.0.0.1; }; listen-on-v6 { none; }; recursion no; dnssec-validation no; pid-file \"/run/named/named.pid\"; };
+options { directory \"/run/named\"; listen-on port 53 { 127.0.0.1; }; listen-on-v6 { none; }; recursion no; dnssec-validation no; pid-file \"/run/named/named.pid\"; };
 include \"/run/named/tsig.key\";
 zone \"live.test\" { type primary; file \"/run/named/live.test.zone\"; allow-update { key \"nos-acme\"; }; };
 CONF
 chown -R bind:bind /run/named" || fail "bind9's configuration"
 docker exec -d "$NAME" sh -c 'exec named -g -u bind -c /run/named/named.conf >/var/log/named.log 2>&1'
-for _ in $(seq 1 40); do in_box "dig +short @127.0.0.1 -p 5353 $DNSNAME A | grep -q 127.0.0.1" && break; sleep 0.25; done
-in_box "dig +short @127.0.0.1 -p 5353 $DNSNAME A | grep -q 127.0.0.1" || fail "bind9 doesn't answer: $(in_box 'tail -n 20 /var/log/named.log')"
+for _ in $(seq 1 40); do in_box "dig +short @127.0.0.1 $DNSNAME A | grep -q 127.0.0.1" && break; sleep 0.25; done
+in_box "dig +short @127.0.0.1 $DNSNAME A | grep -q 127.0.0.1" || fail "bind9 doesn't answer: $(in_box 'tail -n 20 /var/log/named.log')"
 in_box 'pkill -x pebble' || true
-docker exec -d "$NAME" sh -c 'PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 exec pebble -config /run/pebble.json -dnsserver 127.0.0.1:5353 >/var/log/pebble.log 2>&1'
+docker exec -d "$NAME" sh -c 'PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 exec pebble -config /run/pebble.json -dnsserver 127.0.0.1:53 >/var/log/pebble.log 2>&1'
 for _ in $(seq 1 40); do in_box "curl -fs --cacert $PEBBLE/pebble.minica.pem https://localhost:14000/dir >/dev/null" && break; sleep 0.25; done
 in_box "curl -fsk https://localhost:15000/roots/0 >$ROOT_PEM" || fail "Pebble's root (again)"
 
 log "HTTPS settings: a DNS-01 certificate for $DNSNAME through RFC 2136"
 body="$(jq -nc --arg d "$DNSNAME" --arg s "$TSIG_SECRET" '{mode:"dns_01", domain:$d, email:"admin@live.test", dns_provider:"rfc2136", directory:"staging",
-	dns_credentials:{RFC2136_NAMESERVER:"127.0.0.1:5353", RFC2136_TSIG_KEY:"nos-acme.", RFC2136_TSIG_SECRET:$s, RFC2136_TSIG_ALGORITHM:"hmac-sha256."}}')"
+	dns_credentials:{RFC2136_NAMESERVER:"127.0.0.1:53", RFC2136_TSIG_KEY:"nos-acme.", RFC2136_TSIG_SECRET:$s, RFC2136_TSIG_ALGORITHM:"hmac-sha256."}}')"
 code="$(api_status POST /api/v1/net/https/configure "$body")"
 [ "$code" = 200 ] || fail "configure DNS-01: $code $(cat "$API_BODY_FILE")"
 st=""

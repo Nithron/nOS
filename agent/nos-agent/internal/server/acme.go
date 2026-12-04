@@ -195,7 +195,8 @@ func acmeCommand(req acmeRequest, server string, env map[string]string) []string
 r=(); [ -n "$8" ] && r=(--dns.resolvers "$8")
 d=(); [ "$6" = renew ] && d=(--days "$7")
 lego --accept-tos --email "$1" --dns "$2" --domains "$3" --path "$4" --server "$5" "${r[@]}" "$6" "${d[@]}"
-chgrp caddy "$4/certificates/$3.crt" "$4/certificates/$3.key"
+chgrp caddy "$4" "$4/certificates" "$4/certificates/$3.crt" "$4/certificates/$3.key"
+chmod 0750 "$4" "$4/certificates"
 chmod 0640 "$4/certificates/$3.crt" "$4/certificates/$3.key"
 [ "$6" = run ] && rm -f "$4/renewal.json" || true`
 	args := []string{"systemd-run", "--unit=nos-acme-" + req.Job, "--description=nOS certificate " + req.Domain, "--no-block",
