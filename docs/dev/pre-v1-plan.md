@@ -3774,6 +3774,11 @@ a local ACME server (pebble) and its challenge test server.
     database; a share turned off is forgotten whole (`ForgetShare`);
   - `bringDown` lists a chosen folder on nOS (PROPFIND) and treats each
     file as a change from the server, so the first-sync rules decide.
+  - two pieces issue 91 (#115) removed as unused came back, now used:
+    `WebDAVClient.List` (rewritten with `encoding/xml`; it split the XML
+    as text and never left out the folder itself) and
+    `DeleteFilesByShare`; the rename branch F-13 had added went, since
+    nosd sends a move as a deletion and a creation.
 - Desktop app (drawn and approved by the site session):
   - Settings > Shares: each share's state and switch (saved with
     Settings), "Choose folders";
