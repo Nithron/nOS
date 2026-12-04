@@ -11,6 +11,12 @@ import (
 	"nos/backend/nosd/pkg/httpx"
 )
 
+// smbUserRequest gives a nOS user an SMB password.
+type smbUserRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
 // registerSMBUsers serves the SMB accounts: a nOS user needs one (a Unix
 // account with a Samba password) to open SMB shares and to be granted access
 // in the folder ACLs.
@@ -29,10 +35,7 @@ func (d *routeDeps) registerSMBUsers(pr chi.Router) {
 	// Gives a nOS user an SMB password. The account takes the nOS username,
 	// so share permissions (user:<name>) apply to it.
 	pr.With(d.adminRequired).Post("/api/v1/smb/users", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Username string `json:"username"`
-			Password string `json:"password"`
-		}
+		var body smbUserRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body); err != nil {
 			httpx.WriteTypedError(w, http.StatusBadRequest, "smb.invalid_body", "Invalid request body", 0)
 			return
@@ -56,6 +59,6 @@ func (d *routeDeps) registerSMBUsers(pr chi.Router) {
 		if d.sharesApplier != nil {
 			d.sharesApplier.Apply(r.Context())
 		}
-		writeJSON(w, map[string]any{"ok": true})
+		writeJSON(w, okResponse{OK: true})
 	})
 }

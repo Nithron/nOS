@@ -340,10 +340,19 @@ func (h *SharesHandler) delete(w http.ResponseWriter, r *http.Request) {
 
 // test checks a proposed configuration for the share (an existing one, or a
 // new one with that name) without saving it.
+// shareTestRequest is a configuration to check; shareTestResult what is
+// wrong with it.
+type shareTestRequest struct {
+	Config shareInput `json:"config"`
+}
+
+type shareTestResult struct {
+	Valid  bool         `json:"valid"`
+	Errors []fieldError `json:"errors"`
+}
+
 func (h *SharesHandler) test(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Config shareInput `json:"config"`
-	}
+	var body shareTestRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "shares.invalid_body", "Invalid request body", 0)
 		return
@@ -358,7 +367,7 @@ func (h *SharesHandler) test(w http.ResponseWriter, r *http.Request) {
 	if errs == nil {
 		errs = []fieldError{}
 	}
-	writeJSON(w, map[string]any{"valid": len(errs) == 0, "errors": errs})
+	writeJSON(w, shareTestResult{Valid: len(errs) == 0, Errors: errs})
 }
 
 func (h *SharesHandler) applyStatus(w http.ResponseWriter, r *http.Request) {

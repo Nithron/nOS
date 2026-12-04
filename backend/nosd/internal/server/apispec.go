@@ -48,10 +48,11 @@ func ListRoutes(r chi.Routes) []APIRoute {
 	return out
 }
 
-// OpenAPIDocument describes routes as an OpenAPI 3 document. It lists every
-// operation the server really has (and nothing else); request and response
-// schemas are not described yet.
+// OpenAPIDocument describes routes as an OpenAPI 3.1 document. It lists every
+// operation the server really has (and nothing else), with the request and
+// response schemas reflected from the types in apiTypes (F-15).
 func OpenAPIDocument(routes []APIRoute) map[string]any {
+	g := newSchemaGen()
 	paths := map[string]map[string]any{}
 	for _, rt := range routes {
 		if strings.Contains(rt.Path, "*") {
@@ -70,16 +71,20 @@ func OpenAPIDocument(routes []APIRoute) map[string]any {
 		if params := pathParams(rt.Path); len(params) > 0 {
 			op["parameters"] = params
 		}
+		if t, ok := apiTypes[opKey(rt.Method, rt.Path)]; ok {
+			addBodies(g, op, t)
+		}
 		item[strings.ToLower(rt.Method)] = op
 	}
 	return map[string]any{
-		"openapi": "3.0.3",
+		"openapi": "3.1.0",
 		"info": map[string]any{
 			"title":       "nOS API",
 			"version":     version.Version,
 			"description": "Generated from the nosd router (cmd/route-dump -format openapi); do not edit by hand.",
 		},
-		"paths": paths,
+		"paths":      paths,
+		"components": map[string]any{"schemas": g.defs},
 	}
 }
 
