@@ -351,6 +351,9 @@ func (e *Engine) setError(err error) {
 }
 
 func (e *Engine) isShareEnabled(shareID string) bool {
+	if e.cfg.ShareOff(shareID) {
+		return false // turned off in the app (F-13)
+	}
 	if len(e.cfg.SyncShares) == 0 {
 		return true // Sync all shares if none specified
 	}
@@ -420,6 +423,10 @@ func (e *Engine) syncShare(shareID, shareName string) {
 	if !ok {
 		return
 	}
+
+	// Folders chosen again (or the share turned on again) come down first
+	// (F-13).
+	e.bringDown(shareID, shareName)
 
 	// Local changes; those to a path whose server change didn't apply wait
 	// for it (pre-v1 #69).

@@ -221,7 +221,12 @@ func (a *App) Setup(req SetupRequest) error {
 // UpdateSettings updates sync settings.
 func (a *App) UpdateSettings(settings SettingsUpdate) error {
 	wasOn := a.cfg.GetSyncEnabled()
-	err := a.cfg.Update(func(cfg *config.Config) {
+	// The shares turned on or off (F-13) restart the sync.
+	sharesChanged, err := a.setSharesOff(settings.Shares)
+	if err != nil {
+		return err
+	}
+	err = a.cfg.Update(func(cfg *config.Config) {
 		if settings.SyncEnabled != nil {
 			cfg.SyncEnabled = *settings.SyncEnabled
 		}
@@ -243,7 +248,7 @@ func (a *App) UpdateSettings(settings SettingsUpdate) error {
 	}
 	// The Sync switch starts or stops syncing; the limit and the poll
 	// interval take effect now (pre-v1 #80).
-	if a.cfg.GetSyncEnabled() != wasOn && a.cfg.IsConfigured() {
+	if (a.cfg.GetSyncEnabled() != wasOn || sharesChanged) && a.cfg.IsConfigured() {
 		return a.initEngine()
 	}
 	if eng := a.eng(); eng != nil {
@@ -259,6 +264,8 @@ type SettingsUpdate struct {
 	BandwidthLimitKBps *int    `json:"bandwidth_limit_kbps,omitempty"`
 	PollIntervalSecs   *int    `json:"poll_interval_secs,omitempty"`
 	ConflictPolicy     *string `json:"conflict_policy,omitempty"`
+	// Shares turned on or off (F-13).
+	Shares []ShareToggle `json:"shares,omitempty"`
 }
 
 // GetStatus returns the current sync status.

@@ -214,8 +214,10 @@ This guide helps resolve common NithronSync issues.
    - Remove unnecessary files
 
 2. **Sync fewer shares**
-   - In the desktop app, turn off the shares you don't need on this computer
-   - (Selective sync of folders within a share is not available yet)
+   - In the desktop app, Settings → Shares: turn off the shares you don't
+     need on this computer, or **Choose folders** to sync only some folders
+     of a share. Nothing is deleted on either side; the files left out stay
+     where they are, and you can move or delete them here yourself.
 
 3. **Check server space**
    - Web UI → Storage → Pools

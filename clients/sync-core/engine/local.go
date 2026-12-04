@@ -161,6 +161,12 @@ func (e *Engine) processOperation(ctx context.Context, shareID, shareName string
 	if e.readOnly(shareID) {
 		return errReadOnly
 	}
+	// Queued before its folder was left out: dropped, nothing is sent or
+	// deleted for it (F-13).
+	if !e.inScope(shareID, op.Path, op.Operation == "mkdir") {
+		e.logger.Info().Str("path", op.Path).Msg("Not sent: its folder isn't chosen any more")
+		return nil
+	}
 	sharePath := filepath.Join(e.cfg.SyncFolder, shareName)
 	localPath := filepath.Join(sharePath, op.Path)
 

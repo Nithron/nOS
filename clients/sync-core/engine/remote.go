@@ -53,8 +53,11 @@ func (e *Engine) processRemoteChange(shareID, shareName string, change api.FileC
 	if err != nil {
 		return err
 	}
-	// A path left out here isn't downloaded, nor deleted (pre-v1 #81).
-	if e.excluded(shareID, change.Path) {
+	// A path left out here isn't downloaded, nor deleted (pre-v1 #81), nor
+	// one in a folder not chosen (F-13).
+	// (nosd sends a move as a deletion and a creation, so a file moved out
+	// of the chosen folders on the server leaves them here too.)
+	if e.excluded(shareID, change.Path) || !e.inScope(shareID, change.Path, change.IsDir) {
 		return nil
 	}
 

@@ -54,9 +54,11 @@ type Watcher struct {
 	watcher         *fsnotify.Watcher
 	rootPath        string
 	excludePatterns []string
-	events          chan Event
-	errors          chan error
-	logger          zerolog.Logger
+	// skip: what else is left alone (a folder not chosen, F-13).
+	skip   func(rel string, isDir bool) bool
+	events chan Event
+	errors chan error
+	logger zerolog.Logger
 
 	// Debouncing
 	debounceTime time.Duration
@@ -82,6 +84,9 @@ type Config struct {
 	ExcludePatterns []string
 	DebounceTime    time.Duration
 	BufferSize      int
+	// Skip: what else is left alone besides the patterns (a folder not
+	// chosen, F-13); rel is share-relative.
+	Skip func(rel string, isDir bool) bool
 }
 
 // DefaultConfig returns a default configuration.
@@ -109,6 +114,7 @@ func New(cfg Config, logger zerolog.Logger) (*Watcher, error) {
 		watcher:         fsWatcher,
 		rootPath:        cfg.RootPath,
 		excludePatterns: cfg.ExcludePatterns,
+		skip:            cfg.Skip,
 		events:          make(chan Event, cfg.BufferSize),
 		errors:          make(chan error, 10),
 		logger:          logger.With().Str("component", "watcher").Logger(),
@@ -203,7 +209,14 @@ func (w *Watcher) shouldExclude(path string) bool {
 	if err != nil {
 		return false
 	}
-	return exclude.Match(rel, w.excludePatterns)
+	if exclude.Match(rel, w.excludePatterns) {
+		return true
+	}
+	if w.skip == nil {
+		return false
+	}
+	info, err := os.Lstat(path)
+	return w.skip(rel, err == nil && info.IsDir())
 }
 
 // processEvents processes raw fsnotify events.

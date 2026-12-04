@@ -38,6 +38,10 @@ func (e *Engine) startShare(share api.SyncShare) {
 	watcherCfg := watcher.DefaultConfig(sharePath)
 	// The share's list from the server and the user's own (pre-v1 #81).
 	watcherCfg.ExcludePatterns = exclude.ForShare(share.ExcludePatterns, e.cfg.GetExcludePatterns())
+	// And the folders not chosen (F-13).
+	shareID := share.ID
+	watcherCfg.Skip = func(rel string, isDir bool) bool { return !e.inScope(shareID, rel, isDir) }
+	e.forgetOutOfScope(share.ID)
 	w, err := watcher.New(watcherCfg, e.logger)
 	if err != nil {
 		e.logger.Error().Err(err).Str("share", share.Name).Msg("Failed to create watcher")

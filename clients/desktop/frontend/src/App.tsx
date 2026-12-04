@@ -16,6 +16,8 @@ import {
 import { BackButton, FailureText } from './controls';
 import { errorText, formatBytes, formatTime } from './format';
 import { noProblems, ProblemsRow, ProblemsView, type Problems } from './Problems';
+import { FoldersView, type ShareInfo } from './Folders';
+import { chosenLabel } from './folderChoice';
 
 // Wails runtime bindings
 declare global {
@@ -42,6 +44,10 @@ declare global {
           RetryAllFailed: () => Promise<void>;
           DismissConflict: (id: number) => Promise<void>;
           ShowInFolder: (shareId: string, path: string) => Promise<void>;
+          // Selective sync (pre-v1 F-13).
+          GetShares: () => Promise<ShareInfo[]>;
+          ListFolders: (shareId: string, dir: string) => Promise<{ name: string; path: string }[]>;
+          SetShareFolders: (shareId: string, folders: string[]) => Promise<void>;
         };
       };
     };
@@ -111,6 +117,8 @@ interface SettingsUpdate {
   bandwidth_limit_kbps?: number;
   poll_interval_secs?: number;
   conflict_policy?: string;
+  // Shares turned on or off (pre-v1 F-13).
+  shares?: { id: string; off: boolean }[];
 }
 
 interface SystemInfo {
@@ -569,6 +577,26 @@ function SettingsView({
   const [bandwidthLimit, setBandwidthLimit] = useState(config.bandwidth_limit_kbps);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Shares (pre-v1 F-13): their on/off joins this view's save; their
+  // folders are saved by their own view.
+  const [shares, setShares] = useState<ShareInfo[] | null>(null);
+  const [sharesError, setSharesError] = useState('');
+  const [offs, setOffs] = useState<Record<string, boolean>>({});
+  const [choosing, setChoosing] = useState<ShareInfo | null>(null);
+  const [note, setNote] = useState('');
+  const readShares = async () => {
+    setSharesError('');
+    try {
+      const list = await window.go.app.App.GetShares();
+      setShares(list);
+      setOffs((o) => ({ ...Object.fromEntries(list.map((s) => [s.id, s.off])), ...o }));
+    } catch (err) {
+      setSharesError(errorText(err, 'The shares could not be read'));
+    }
+  };
+  useEffect(() => {
+    void readShares();
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);
@@ -578,6 +606,7 @@ function SettingsView({
         sync_enabled: syncEnabled,
         sync_on_metered: syncOnMetered,
         bandwidth_limit_kbps: bandwidthLimit,
+        shares: (shares ?? []).filter((s) => offs[s.id] !== s.off).map((s) => ({ id: s.id, off: offs[s.id] })),
       });
       onUpdate();
       onBack();
@@ -588,10 +617,30 @@ function SettingsView({
     }
   };
 
+  if (choosing)
+    return (
+      <FoldersView
+        share={choosing}
+        onCancel={() => setChoosing(null)}
+        onSaved={(folders) => {
+          setShares((list) => (list ?? []).map((s) => (s.id === choosing.id ? { ...s, folders } : s)));
+          setChoosing(null);
+          setNote('Saved. Sync restarted.');
+        }}
+      />
+    );
+
+  const shareState = (s: ShareInfo) =>
+    offs[s.id] ? 'Off' : s.folders.length === 0 ? 'All folders' : chosenLabel(s.folders.length);
+
   return (
     <main className="p-6">
       <BackButton onBack={onBack} />
       <h1 className="screen-title mt-2">Settings</h1>
+      <p className="sr-only" aria-live="polite">
+        {note}
+      </p>
+      {note && <p className="mt-2 text-sm text-ink-2">{note}</p>}
 
       <section className="mt-6" aria-labelledby="connection-title">
         <h2 id="connection-title" className="group-title mb-2">
@@ -615,6 +664,73 @@ function SettingsView({
         </h2>
         <div className="divide-y divide-hairline border-y border-hairline">
           <Switch id="sync-enabled" label="Sync" checked={syncEnabled} onChange={setSyncEnabled} />
+        </div>
+      </section>
+
+      <section className="mt-6" aria-labelledby="shares-title">
+        <h2 id="shares-title" className="group-title mb-1">
+          Shares
+        </h2>
+        <p className="mb-2 text-xs text-ink-2">
+          Turning a share off or leaving a folder out deletes nothing. The files stay on this computer and on the
+          server; NithronSync stops syncing them.
+        </p>
+        {sharesError && !shares ? (
+          <div role="alert" className="flex items-start gap-2 text-sm">
+            <FailedIcon className="mt-0.5 text-status-failed" />
+            <div className="min-w-0">
+              <p>The shares could not be read.</p>
+              <p className="font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{sharesError}</p>
+              <button type="button" className="btn btn-line mt-2" onClick={readShares}>
+                Try again
+              </button>
+            </div>
+          </div>
+        ) : !shares ? (
+          <p className="text-xs text-ink-2">Reading the shares.</p>
+        ) : shares.length === 0 ? (
+          <p className="text-xs text-ink-2">No shares to sync yet.</p>
+        ) : (
+          <ul className="divide-y divide-hairline border-y border-hairline">
+            {shares.map((s) => (
+              <li key={s.id} className="py-3">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="truncate">{s.name}</p>
+                    <p className="text-xs text-ink-2">{shareState(s)}</p>
+                    {!offs[s.id] && (
+                      <button type="button" className="mt-1 text-xs underline decoration-ink-2 underline-offset-4 hover:decoration-ink" onClick={() => setChoosing(s)}>
+                        Choose folders<span className="sr-only"> of {s.name}</span>
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!offs[s.id]}
+                    aria-label={`Sync ${s.name}`}
+                    onClick={(e) => {
+                      const side = (e.target as HTMLElement).dataset.value;
+                      setOffs((o) => ({ ...o, [s.id]: side ? side === 'off' : !o[s.id] }));
+                    }}
+                    className="onoff shrink-0"
+                  >
+                    <span data-value="off" aria-hidden>
+                      Off
+                    </span>
+                    <span data-value="on" aria-hidden>
+                      On
+                    </span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-6" aria-label="How sync uses the connection">
+        <div className="divide-y divide-hairline border-y border-hairline">
           <Switch
             id="sync-metered"
             label="Sync on metered connections"

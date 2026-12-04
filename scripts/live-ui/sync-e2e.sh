@@ -136,4 +136,32 @@ wait_for "the changed big.bin reached the server" \
 wait_for "the change went up as a delta" grep -q '"message":"Delta upload"' "$WORK/daemon.log"
 log "ok: the change went up as a delta ($(grep -o '"sent_bytes":[0-9]*' "$WORK/daemon.log" | tail -n 1))"
 
+# Selective sync (pre-v1 F-13): with only "chosen" chosen, it comes down;
+# "other" stays on the server and doesn't come down; "notes", now left
+# out, stays on both sides, and a change to it here isn't sent.
+log "stopping the daemon to choose one folder"
+kill "$DAEMON_PID" && wait "$DAEMON_PID" 2>/dev/null
+DAEMON_PID=
+docker exec "$NAME" sh -c "mkdir -p '$share_path/chosen' '$share_path/other' &&
+	echo 'chosen on the server' >'$share_path/chosen/a.txt' &&
+	echo 'left on the server' >'$share_path/other/b.txt' &&
+	chown -R --reference='$share_path' '$share_path/chosen' '$share_path/other'"
+jq --arg id "$share_id" '.selections = {($id): ["chosen"]}' "$WORK/config.json" >"$WORK/config.next" &&
+	mv "$WORK/config.next" "$WORK/config.json"
+HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/home/.config" XDG_DATA_HOME="$WORK/home/.local/share" \
+	"$WORK/nithron-sync-daemon" --debug --config "$WORK/config.json" >>"$WORK/daemon.log" 2>&1 &
+DAEMON_PID=$!
+wait_for "the chosen folder came down" sh -c "[ \"\$(cat '$local_dir/chosen/a.txt')\" = 'chosen on the server' ]"
+echo "changed where it is left out" >"$local_dir/notes/2026/todo.txt"
+echo "at the top" >"$local_dir/top.txt"
+wait_for "a file at the share's top still went up" \
+	sh -c "[ \"\$(docker exec $NAME cat '$share_path/top.txt')\" = 'at the top' ]"
+sleep 12 # two more polls
+[ ! -e "$local_dir/other" ] || fail "a folder left out came down"
+[ "$(docker exec "$NAME" cat "$share_path/notes/2026/todo.txt")" = 'in a folder' ] ||
+	fail "a change in a folder left out was sent"
+docker exec "$NAME" test -f "$share_path/other/b.txt" || fail "a folder left out was deleted on the server"
+docker exec "$NAME" test -f "$share_path/up.txt" || fail "a file at the top was deleted on the server"
+log "ok: only the chosen folder synced; nothing was deleted on either side"
+
 log "passed"

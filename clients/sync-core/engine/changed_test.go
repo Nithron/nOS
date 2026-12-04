@@ -78,8 +78,21 @@ func (f *fakeNos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func withServer(t *testing.T, r remoteDeleteEnv, f *fakeNos) {
 	t.Helper()
-	srv := httptest.NewServer(f)
+	withServerURL(t, r, newTestServer(t, f))
+}
+
+// newTestServer serves h and answers its URL.
+func newTestServer(t *testing.T, h http.Handler) string {
+	t.Helper()
+	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// withServerURL points the engine at a test server.
+func withServerURL(t *testing.T, r remoteDeleteEnv, url string) {
+	t.Helper()
+	srv := struct{ URL string }{url}
 	cfg, err := config.LoadFrom(filepath.Join(t.TempDir(), "c.json"))
 	if err != nil {
 		t.Fatal(err)

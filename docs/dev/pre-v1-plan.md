@@ -3698,6 +3698,110 @@ a local ACME server (pebble) and its challenge test server.
 **Plan:** choose folders per share to sync; engine excludes unselected paths
 (with 81); UI tree per D-6; documented. Needed because the docs promise it.
 
+**What is there (mapped 2026-12-04):**
+- The engine already leaves excluded paths alone (81): nothing uploaded,
+  downloaded or deleted on either side. The config has `SyncShares`, but
+  the desktop app has no control for it, although
+  `docs/sync/troubleshooting.md` tells users to "turn off the shares you
+  don't need" there.
+- Three gaps a selection would hit:
+  - operations already queued run even for a path just left out
+    (`processOperation` checks nothing);
+  - a local move from a synced folder into a left-out one deletes the
+    server's copy and uploads nothing;
+  - a folder selected again, whose files are no longer here, would have
+    them deleted on the server by the next scan (the database still
+    lists them as synced).
+
+**Design:**
+- **Config:** `Selections` per share: all of it (the default), or only some
+  folders (share-relative, "/"-anchored). `SyncShares` stays the share's own
+  on/off.
+- **Scope:** a path is in scope when the share syncs and the path is not
+  excluded (81), and either the share syncs all of it, or the path is in or
+  under a selected folder. Files at the share's root always sync.
+  - The folders above a selected one are created, and nothing else in them
+    syncs.
+  - One function decides scope; scan, watcher, remote changes and every
+    queued operation ask it when they run.
+- **Leaving a folder out:**
+  - its files here stay on this computer, untouched, and its files on the
+    server stay too;
+  - the database forgets its entries, so nothing is deleted later on
+    either side;
+  - queued operations for it are dropped.
+- **Moving a file out of scope:** a local move into a left-out folder leaves
+  the synced folders on the server, as a deletion there would (the watcher
+  reports a rename on the old name only, so a move out can't be told from
+  a deletion). The file stays on this computer, in the left-out folder;
+  nothing is lost. The desktop app says so when folders are left out.
+- **Selecting a folder again:**
+  - its server tree is listed (WebDAV PROPFIND);
+  - files missing here are downloaded;
+  - files on both sides are decided as on the first sync (the same rules,
+    81 and D-18).
+  - Nothing is deleted on either side by a selection change.
+- **Desktop app** (UI by the site session, D-6):
+  - under Settings, a "Shares" section: each share on or off;
+  - "Choose folders" opens the share's folder tree, read from the server
+    as it opens, with tick boxes. A partly selected folder shows as such.
+  - The engine restarts with the new selection.
+- **Docs:** `docs/sync/overview.md` and `troubleshooting.md`, and the
+  desktop's `ADVANCED_FEATURES.md`.
+- **Tests:**
+  - unit tests of scope;
+  - engine tests with the fake server: leaving out, moving out, selecting
+    again with and without local copies, and that no deletes are sent;
+  - the live sync test chooses one folder of a share and checks that the
+    others stay on the server and don't come down.
+
+**Built (2026-12-04, #145):**
+- Before: `SyncShares` existed in the config with no control anywhere; the
+  troubleshooting page told users to turn shares off in the desktop app,
+  which had no such switch; the overview listed selective sync as not
+  available.
+- sync-core:
+  - the `selection` package (`Normalize`, `InScope`, `Added`), with tests;
+  - config `off_shares`, the shares turned off (`sync_shares` lists the
+    only shares that sync, so a share made later wouldn't; a list of those
+    turned off lets new shares sync, and `sync_shares` still works),
+    `selections`
+    per share, and `resync` (folders still to bring down, kept until
+    done, so a restart midway carries on);
+  - one scope check, `inScope`, asked by the watcher (`Skip`), the scan
+    (through the watcher), remote changes and every queued operation;
+  - at a share's start `forgetOutOfScope` drops left-out entries from the
+    database; a share turned off is forgotten whole (`ForgetShare`);
+  - `bringDown` lists a chosen folder on nOS (PROPFIND) and treats each
+    file as a change from the server, so the first-sync rules decide.
+  - two pieces issue 91 (#115) removed as unused came back, now used:
+    `WebDAVClient.List` (rewritten with `encoding/xml`; it split the XML
+    as text and never left out the folder itself) and
+    `DeleteFilesByShare`; the rename branch F-13 had added went, since
+    nosd sends a move as a deletion and a creation.
+- Desktop app (drawn and approved by the site session):
+  - Settings > Shares: each share's state and switch (saved with
+    Settings), "Choose folders";
+  - the folder view in place of Settings, read one level at a time, with
+    tri-state tick boxes; nOS's ink tick box style copied into the app.
+- Tests:
+  - engine: a folder left out (nothing sent or deleted, queued operations
+    dropped), a folder chosen again (comes down, with and without files
+    here), a file moved out, a share turned off;
+  - desktop app: choosing folders, turning a share off and on;
+  - the live sync test chooses one folder: it comes down, the others stay
+    on both sides, a change in one left out isn't sent. Its first CI run
+    found that with folders chosen nothing new at the share's top went
+    up: the watcher named the share's own folder ".", which the scope
+    check took for a folder left out, so the whole share went unwatched.
+    Fixed, with a watcher test that fails without the fix.
+- After: docs (`client-setup.md`, `overview.md`, `troubleshooting.md`,
+  `security.md`, the desktop README and `ADVANCED_FEATURES.md`) describe it
+  as it is.
+- Still open: the daemon has no command for it (its config holds the
+  fields, documented in `client-setup.md`); the Android app keeps files on
+  the phone its own way.
+
 ### F-14. Desktop: bandwidth limit, metered connections, sync toggle
 **Plan:** a token-bucket limiter around transfers, metered detection per OS
 (Windows API, NetworkManager on Linux, macOS `NWPathMonitor`), the toggle
