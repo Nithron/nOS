@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"nos/clients/sync-core/exclude"
+	"nos/clients/sync-core/selection"
 )
 
 // errTooLarge: the file is larger than the share takes (its max_sync_size).
@@ -34,4 +35,26 @@ func (e *Engine) maxSyncSize(shareID string) int64 {
 		}
 	}
 	return 0
+}
+
+// inScope reports whether a path syncs with the folders chosen in its
+// share (pre-v1 F-13): all of it when none are.
+func (e *Engine) inScope(shareID, rel string, isDir bool) bool {
+	return selection.InScope(e.cfg.GetSelection(shareID), rel, isDir)
+}
+
+// forgetOutOfScope drops the database's entries of paths no longer chosen:
+// their files stay here and on the server, and nothing about them is sent
+// or deleted later on either side (F-13).
+func (e *Engine) forgetOutOfScope(shareID string) {
+	entries, err := e.database.ListFiles(shareID)
+	if err != nil {
+		e.logger.Error().Err(err).Msg("Can't read the sync database; paths left out are forgotten later")
+		return
+	}
+	for _, f := range entries {
+		if !e.inScope(shareID, f.Path, f.Type == "dir") {
+			e.dbErr("DeleteFile", e.database.DeleteFile(shareID, f.Path))
+		}
+	}
 }

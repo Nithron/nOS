@@ -305,6 +305,13 @@ func (d *Database) DeleteFile(shareID, path string) error {
 	return err
 }
 
+// DeleteFilesByShare forgets every entry of a share (a share turned off,
+// F-13); its files stay where they are.
+func (d *Database) DeleteFilesByShare(shareID string) error {
+	_, err := d.db.Exec("DELETE FROM files WHERE share_id = ?", shareID)
+	return err
+}
+
 // ListFiles lists all files for a share.
 func (d *Database) ListFiles(shareID string) ([]FileEntry, error) {
 	query := `SELECT id, share_id, path, type, size, mod_time, local_hash, remote_hash, 

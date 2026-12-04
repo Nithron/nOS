@@ -33,6 +33,12 @@ type Config struct {
 	SyncFolder      string   `json:"sync_folder"`
 	SyncShares      []string `json:"sync_shares"`
 	ExcludePatterns []string `json:"exclude_patterns"`
+	// Selective sync (pre-v1 F-13): the shares turned off, the folders
+	// chosen per share (none: all of it), and the folders chosen again
+	// that still have to be brought down.
+	OffShares  []string            `json:"off_shares,omitempty"`
+	Selections map[string][]string `json:"selections,omitempty"`
+	Resync     map[string][]string `json:"resync,omitempty"`
 
 	// Sync behavior
 	SyncEnabled        bool `json:"sync_enabled"`
@@ -487,4 +493,91 @@ func (c *Config) GetSyncEnabled() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.SyncEnabled
+}
+
+// ShareOff reports whether the user turned a share off (F-13).
+func (c *Config) ShareOff(shareID string) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, id := range c.OffShares {
+		if id == shareID {
+			return true
+		}
+	}
+	return false
+}
+
+// GetSelection returns the folders chosen in a share (none: all of it).
+func (c *Config) GetSelection(shareID string) []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return append([]string(nil), c.Selections[shareID]...)
+}
+
+// GetResync returns the folders of a share still to be brought down.
+func (c *Config) GetResync(shareID string) []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return append([]string(nil), c.Resync[shareID]...)
+}
+
+// SetShare turns a share on or off and sets its chosen folders. Folders
+// newly in scope (and the whole share, turned on again) are kept to be
+// brought down; it saves.
+func (c *Config) SetShare(shareID string, off bool, folders []string, added []string) error {
+	return c.Update(func(cfg *Config) {
+		var offs []string
+		for _, id := range cfg.OffShares {
+			if id != shareID {
+				offs = append(offs, id)
+			}
+		}
+		if off {
+			offs = append(offs, shareID)
+		}
+		cfg.OffShares = offs
+		if cfg.Selections == nil {
+			cfg.Selections = map[string][]string{}
+		}
+		if len(folders) == 0 {
+			delete(cfg.Selections, shareID)
+		} else {
+			cfg.Selections[shareID] = append([]string(nil), folders...)
+		}
+		if len(added) > 0 {
+			if cfg.Resync == nil {
+				cfg.Resync = map[string][]string{}
+			}
+			cfg.Resync[shareID] = mergeFolders(cfg.Resync[shareID], added)
+		}
+	})
+}
+
+// ResyncDone drops a folder brought down from the list.
+func (c *Config) ResyncDone(shareID, folder string) error {
+	return c.Update(func(cfg *Config) {
+		var left []string
+		for _, f := range cfg.Resync[shareID] {
+			if f != folder {
+				left = append(left, f)
+			}
+		}
+		if len(left) == 0 {
+			delete(cfg.Resync, shareID)
+		} else {
+			cfg.Resync[shareID] = left
+		}
+	})
+}
+
+func mergeFolders(a, b []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, f := range append(append([]string(nil), a...), b...) {
+		if !seen[f] {
+			seen[f] = true
+			out = append(out, f)
+		}
+	}
+	return out
 }
