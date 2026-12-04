@@ -29,10 +29,29 @@ type schemaGen struct {
 	defs  map[string]map[string]any
 	names map[reflect.Type]string
 	taken map[string]reflect.Type
+	// request: the schemas of what clients send. Their fields are never
+	// required: encoding/json leaves a missing field at its zero value,
+	// and the handler decides what it needs.
+	request bool
+	// responseNames are the response side's components: a type on both
+	// sides is <name>Request here.
+	responseNames map[reflect.Type]string
 }
 
 func newSchemaGen() *schemaGen {
 	return &schemaGen{defs: map[string]map[string]any{}, names: map[reflect.Type]string{}, taken: map[string]reflect.Type{}}
+}
+
+// requestGen makes the request side's schemas next to out's: its
+// components never take a name out has.
+func requestGen(out *schemaGen) *schemaGen {
+	g := newSchemaGen()
+	g.request = true
+	g.responseNames = out.names
+	for name, t := range out.taken {
+		g.taken[name] = t
+	}
+	return g
 }
 
 // schemaOf is the schema of a value of type t as encoding/json writes it.
@@ -89,7 +108,9 @@ func (g *schemaGen) component(t reflect.Type) string {
 		return name
 	}
 	name := t.Name()
-	if other, ok := g.taken[name]; ok && other != t {
+	if out, ok := g.responseNames[t]; ok {
+		name = out + "Request"
+	} else if other, ok := g.taken[name]; ok && other != t {
 		name = exportedName(lastSegment(t.PkgPath())) + name
 	}
 	g.names[t] = name
@@ -147,7 +168,7 @@ func (g *schemaGen) addFields(t reflect.Type, props map[string]any, required *[]
 			s = map[string]any{"type": "string"}
 		}
 		props[name] = s
-		if !hasOpt(opts, "omitempty") && !hasOpt(opts, "omitzero") {
+		if !g.request && !hasOpt(opts, "omitempty") && !hasOpt(opts, "omitzero") {
 			*required = append(*required, name)
 		}
 	}

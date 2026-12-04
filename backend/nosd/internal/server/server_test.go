@@ -35,6 +35,8 @@ func TestMain(m *testing.M) {
 		"NOS_APPS_STATE":           filepath.Join(dir, "lib", "apps.json"),
 		"NOS_APPS_DATA_DIR":        filepath.Join(dir, "lib", "apps"),
 		"NOS_APPS_INSTALL_DIR":     filepath.Join(dir, "srv", "apps"),
+		// Every router test also checks the API's shapes (F-15).
+		apiCheckEnv: "1",
 	}
 	for k, v := range env {
 		if err := os.Setenv(k, v); err != nil {
@@ -49,6 +51,13 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 	_ = os.RemoveAll(dir)
+	if found := takeAPIMismatches(); len(found) > 0 {
+		fmt.Fprintf(os.Stderr, "the API check (NOS_API_CHECK) found %d mismatches between the table (apitypes_<area>.go) and what the handlers read or wrote:\n", len(found))
+		for _, m := range dedupe(found) {
+			fmt.Fprintln(os.Stderr, "  "+m)
+		}
+		code = 1
+	}
 	os.Exit(code)
 }
 

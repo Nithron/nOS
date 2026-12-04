@@ -52,7 +52,7 @@ func ListRoutes(r chi.Routes) []APIRoute {
 // operation the server really has (and nothing else), with the request and
 // response schemas reflected from the types in apiTypes (F-15).
 func OpenAPIDocument(routes []APIRoute) map[string]any {
-	g := newSchemaGen()
+	schemas := newAPISchemas()
 	paths := map[string]map[string]any{}
 	for _, rt := range routes {
 		if strings.Contains(rt.Path, "*") {
@@ -72,7 +72,7 @@ func OpenAPIDocument(routes []APIRoute) map[string]any {
 			op["parameters"] = params
 		}
 		if t, ok := apiTypes[opKey(rt.Method, rt.Path)]; ok {
-			addBodies(g, op, t)
+			addBodies(schemas, op, t)
 		}
 		item[strings.ToLower(rt.Method)] = op
 	}
@@ -84,7 +84,7 @@ func OpenAPIDocument(routes []APIRoute) map[string]any {
 			"description": "Generated from the nosd router (cmd/route-dump -format openapi); do not edit by hand.",
 		},
 		"paths":      paths,
-		"components": map[string]any{"schemas": g.defs},
+		"components": map[string]any{"schemas": schemas.defs()},
 	}
 }
 

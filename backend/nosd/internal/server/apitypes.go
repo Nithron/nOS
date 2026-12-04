@@ -67,12 +67,41 @@ func (t opTypes) status() int {
 	return http.StatusOK
 }
 
-// addBodies adds an operation's request body and responses to op, with the
-// schemas they need in g.
-func addBodies(g *schemaGen, op map[string]any, t opTypes) {
-	if t.In != nil {
-		op["requestBody"] = map[string]any{"required": true, "content": bodyContent(g, t.In)}
+// apiSchemas reflects the table's types: responses first, so a type also
+// sent by clients gets its request schema under another name.
+type apiSchemas struct {
+	out, in *schemaGen
+}
+
+func newAPISchemas() apiSchemas {
+	out := newSchemaGen()
+	out.schemaOf(reflect.TypeOf(ErrorResponse{}))
+	for _, t := range apiTypes {
+		if isJSONBody(t.Out) {
+			out.schemaOf(reflect.TypeOf(t.Out))
+		}
 	}
+	return apiSchemas{out: out, in: requestGen(out)}
+}
+
+// defs is every component, both sides'.
+func (s apiSchemas) defs() map[string]map[string]any {
+	all := make(map[string]map[string]any, len(s.out.defs)+len(s.in.defs))
+	for k, v := range s.out.defs {
+		all[k] = v
+	}
+	for k, v := range s.in.defs {
+		all[k] = v
+	}
+	return all
+}
+
+// addBodies adds an operation's request body and responses to op.
+func addBodies(s apiSchemas, op map[string]any, t opTypes) {
+	if t.In != nil {
+		op["requestBody"] = map[string]any{"required": true, "content": bodyContent(s.in, t.In)}
+	}
+	g := s.out
 	ok := map[string]any{"description": http.StatusText(t.status())}
 	if t.Out != nil {
 		ok["content"] = bodyContent(g, t.Out)

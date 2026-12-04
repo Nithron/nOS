@@ -103,6 +103,11 @@ func NewServer(cfg config.Config) (http.Handler, func()) {
 	r.Use(d.withAPIToken(r))
 	// Every change, sign-in, setup and recovery goes in the audit log (D-10).
 	r.Use(d.withAudit(r))
+	// The tests and live passes check every body against the API's
+	// schemas (F-15); a package never sets NOS_API_CHECK.
+	if apiCheckEnabled() {
+		r.Use(newAPIChecker(r, Logger(cfg)).middleware)
+	}
 
 	r.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "version": version.Version})

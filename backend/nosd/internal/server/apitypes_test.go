@@ -46,10 +46,10 @@ func TestEveryOperationIsDescribed(t *testing.T) {
 // Every type in the table reflects into a schema, and a free-form body says
 // why.
 func TestDescribedTypesReflect(t *testing.T) {
-	g := newSchemaGen()
+	s := newAPISchemas()
 	for k, op := range apiTypes {
 		doc := map[string]any{}
-		addBodies(g, doc, op)
+		addBodies(s, doc, op)
 		if op.Free == "" && (isFree(op.In) || isFree(op.Out)) {
 			t.Errorf("%s: a free-form body without a reason (Free)", k)
 		}
