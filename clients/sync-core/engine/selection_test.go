@@ -12,6 +12,7 @@ import (
 
 	"nos/clients/sync-core/api"
 	"nos/clients/sync-core/config"
+	"nos/clients/sync-core/watcher"
 )
 
 // davNos answers PROPFIND from fakeNos's files, one level at a time.
@@ -153,5 +154,74 @@ func TestShareTurnedOff(t *testing.T) {
 	}
 	if !r.e.isShareEnabled("s") || len(r.e.cfg.GetResync("s")) != 1 {
 		t.Fatalf("turned on again: %v", r.e.cfg.GetResync("s"))
+	}
+}
+
+// A file moved from a chosen folder into one left out: the watcher reports
+// the old name gone, so the server's copy leaves the chosen folder as a
+// deletion would; the file stays here, and nothing is sent for its new
+// place (F-13).
+func TestMovedOutOfScope(t *testing.T) {
+	r := newRemoteDeleteEnv(t)
+	f := &fakeNos{files: map[string]string{"Work/a.txt": "a"}}
+	withServer(t, r, f)
+	old := r.synced("Work/a.txt", "a")
+	choose(t, r.e.cfg, []string{"Work"}, nil)
+	moved := filepath.Join(r.share, "Music", "a.txt")
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(old, moved); err != nil {
+		t.Fatal(err)
+	}
+
+	r.e.queueLocalChange("s", "Work/a.txt", old, watcher.OpRename)
+	r.e.queueLocalChange("s", "Music/a.txt", moved, watcher.OpCreate) // were the watcher not to skip it
+	ops, _ := r.e.database.DequeueOperations("s", 10)
+	for _, op := range ops {
+		if err := r.e.processOperation(context.Background(), "s", "docs", op); err != nil {
+			t.Fatalf("%s: %v", op.Path, err)
+		}
+	}
+	if _, ok := f.files["Work/a.txt"]; ok || f.deletes != 1 {
+		t.Fatalf("the server's copy should have left Work: %v, deletes %d", f.files, f.deletes)
+	}
+	if _, ok := f.files["Music/a.txt"]; ok {
+		t.Fatal("the file was sent to a folder left out")
+	}
+	if b, err := os.ReadFile(moved); err != nil || string(b) != "a" {
+		t.Fatalf("the file here: %q %v", b, err)
+	}
+}
+
+// A folder chosen again while its files are still here: a file the same on
+// both sides stays as it is; one that differs keeps both versions, as on
+// the first sync. Nothing is deleted or overwritten without a copy (F-13).
+func TestChosenAgainWithFilesHere(t *testing.T) {
+	r := newRemoteDeleteEnv(t)
+	f := &fakeNos{files: map[string]string{"Photos/same.jpg": "ss", "Photos/b.jpg": "from the server"}}
+	srv := &davNos{fakeNos: f}
+	ts := newTestServer(t, srv)
+	srv.base = ts
+	withServerURL(t, r, ts)
+	r.write("Photos/same.jpg", "ss")
+	r.write("Photos/b.jpg", "made here")
+	choose(t, r.e.cfg, []string{"Photos"}, []string{"Photos"})
+
+	r.e.bringDown("s", "docs")
+	if b, _ := os.ReadFile(filepath.Join(r.share, "Photos", "same.jpg")); string(b) != "ss" {
+		t.Fatalf("same.jpg: %q", b)
+	}
+	found := map[string]bool{}
+	entries, _ := os.ReadDir(filepath.Join(r.share, "Photos"))
+	for _, en := range entries {
+		b, _ := os.ReadFile(filepath.Join(r.share, "Photos", en.Name()))
+		found[string(b)] = true
+	}
+	if !found["made here"] || !found["from the server"] {
+		t.Fatalf("both versions of b.jpg should be here: %v", found)
+	}
+	if f.deletes != 0 || f.files["Photos/b.jpg"] != "from the server" {
+		t.Fatalf("the server changed: deletes %d, %v", f.deletes, f.files)
 	}
 }
