@@ -244,15 +244,24 @@ type opResult struct {
 	Error  string `json:"error,omitempty"`
 }
 
+// poolTargetRequest names the pool a start or cancel is for: its mount or
+// its id, or neither for every pool.
+type poolTargetRequest struct {
+	Mount  string `json:"mount"`
+	PoolID string `json:"poolId"`
+}
+
+// poolOpResults is a start or cancel's outcome, one entry per pool.
+type poolOpResults struct {
+	Results []opResult `json:"results"`
+}
+
 // op starts or cancels scrub/balance on the selected pools. The body may
 // name one ({mount} or {poolId}); empty means every pool. A pool busy with a
 // device operation is not started.
 func (m poolMaintenance) op(agentPath string, start bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Mount  string `json:"mount"`
-			PoolID string `json:"poolId"`
-		}
+		var body poolTargetRequest
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body) // empty body: every pool
 		list, ok := m.pools(w, r, target{mount: body.Mount, poolID: body.PoolID})
 		if !ok {
@@ -297,7 +306,7 @@ func (m poolMaintenance) op(agentPath string, start bool) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+		_ = json.NewEncoder(w).Encode(poolOpResults{Results: results})
 	}
 }
 

@@ -51,8 +51,15 @@ func handleApplyCreate(cfg config.Config) http.HandlerFunc {
 			defer releasePoolLock(poolID)
 			runPoolCreate(cfg, tx, spec, opts, body)
 		}()
-		writeJSON(w, map[string]any{"ok": true, "tx_id": tx.ID})
+		writeJSON(w, poolTxStarted{OK: true, TxID: tx.ID})
 	}
+}
+
+// poolTxStarted says a pool operation started as a transaction (its status
+// and log under /api/v1/pools/tx/{id}).
+type poolTxStarted struct {
+	OK   bool   `json:"ok"`
+	TxID string `json:"tx_id"`
 }
 
 // runPoolCreate has the agent create the pool, records its steps in the

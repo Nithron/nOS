@@ -43,5 +43,11 @@ func handlePoolDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewDecoder(res.Body).Decode(&usage)
-	writeJSON(w, map[string]any{"usage": usage})
+	writeJSON(w, poolUsageView{Usage: usage})
+}
+
+// poolUsageView is GET /api/v1/pools/{id}: the agent's btrfs usage report
+// for the pool's mount, as the agent wrote it.
+type poolUsageView struct {
+	Usage map[string]any `json:"usage"`
 }

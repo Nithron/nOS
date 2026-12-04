@@ -138,7 +138,16 @@ func handlePlanCreateV1(w http.ResponseWriter, r *http.Request) {
 	if warnings == nil {
 		warnings = []string{}
 	}
-	writeJSON(w, map[string]any{"plan": pools.CreatePlan{Steps: steps}, "fstab": []string{res.Fstab}, "warnings": warnings, "mountOptions": opts})
+	writeJSON(w, createPlanView{Plan: pools.CreatePlan{Steps: steps}, Fstab: []string{res.Fstab}, Warnings: warnings, MountOptions: opts})
+}
+
+// createPlanView is plan-create's answer: the steps the agent would run,
+// the fstab line, warnings and the mount options it would use.
+type createPlanView struct {
+	Plan         pools.CreatePlan `json:"plan"`
+	Fstab        []string         `json:"fstab"`
+	Warnings     []string         `json:"warnings"`
+	MountOptions string           `json:"mountOptions"`
 }
 
 func writeJSONStatus(w http.ResponseWriter, status int, v any) {

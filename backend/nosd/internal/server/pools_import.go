@@ -101,12 +101,7 @@ func parseBtrfsShow(s string) []discoveredPool {
 // send the steps one by one, ignore every error and answer "ok".)
 func handlePoolsImport(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			UUID         string `json:"uuid"`
-			Label        string `json:"label"`
-			Mountpoint   string `json:"mountpoint"`
-			MountOptions string `json:"mountOptions"`
-		}
+		var body poolImportRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 			httpx.WriteTypedError(w, http.StatusBadRequest, "pool.import.invalid", "The request could not be read", 0)
 			return
@@ -145,8 +140,25 @@ func handlePoolsImport(cfg config.Config) http.HandlerFunc {
 		if err := recordPool(cfg, poolOptionsRecord{Name: body.Label, Mount: mount, UUID: uuid, MountOptions: opts}); err != nil {
 			log.Error().Err(err).Str("mount", mount).Msg("pools: could not record the imported pool")
 		}
-		writeJSON(w, map[string]any{"ok": true, "mountpoint": mount, "device": reply.Device, "fstab": reply.Fstab})
+		writeJSON(w, poolImportResult{OK: true, Mountpoint: mount, Device: reply.Device, Fstab: reply.Fstab})
 	}
+}
+
+// poolImportRequest names the btrfs filesystem to import (from
+// /api/v1/pools/discover) and where and how to mount it.
+type poolImportRequest struct {
+	UUID         string `json:"uuid"`
+	Label        string `json:"label"`
+	Mountpoint   string `json:"mountpoint"`
+	MountOptions string `json:"mountOptions"`
+}
+
+// poolImportResult is where an imported pool is mounted, and its fstab line.
+type poolImportResult struct {
+	OK         bool   `json:"ok"`
+	Mountpoint string `json:"mountpoint"`
+	Device     string `json:"device"`
+	Fstab      string `json:"fstab"`
 }
 
 // poolDirName makes a mount point name of letters, digits and . _ - only.

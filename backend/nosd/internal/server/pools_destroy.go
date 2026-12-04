@@ -108,11 +108,7 @@ func checkMountClean(mount string) error {
 
 func handleApplyDestroy(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Confirm string `json:"confirm"`
-			Force   bool   `json:"force"`
-			Wipe    bool   `json:"wipe"`
-		}
+		var body destroyApplyRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if strings.ToUpper(strings.TrimSpace(body.Confirm)) != "DESTROY" {
 			httpx.WriteError(w, http.StatusPreconditionRequired, "confirm=DESTROY required")
@@ -167,6 +163,21 @@ func handleApplyDestroy(cfg config.Config) http.HandlerFunc {
 			}
 			st.Records = out
 		})
-		writeJSON(w, map[string]any{"ok": true, "tx_id": tx.ID, "devices": res.Devices})
+		writeJSON(w, destroyApplyResult{OK: true, TxID: tx.ID, Devices: res.Devices})
 	}
+}
+
+// destroyApplyRequest is apply-destroy's body: the confirmation word, and
+// whether to go on with a pool that isn't empty and to wipe its devices.
+type destroyApplyRequest struct {
+	Confirm string `json:"confirm"`
+	Force   bool   `json:"force"`
+	Wipe    bool   `json:"wipe"`
+}
+
+// destroyApplyResult is a destroyed pool's transaction and freed devices.
+type destroyApplyResult struct {
+	OK      bool     `json:"ok"`
+	TxID    string   `json:"tx_id"`
+	Devices []string `json:"devices"`
 }

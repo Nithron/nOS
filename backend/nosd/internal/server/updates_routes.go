@@ -185,9 +185,7 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 		writeJSON(w, rec)
 	})
 	pr.With(admin).Post("/api/v1/snapshots/prune", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			KeepPerTarget int `json:"keep_per_target"`
-		}
+		var body updateSnapshotPruneRequest
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
 		if body.KeepPerTarget <= 0 {
 			body.KeepPerTarget = svc.Config().SnapshotRetention
@@ -197,8 +195,20 @@ func (d *routeDeps) registerUpdates(pr chi.Router) {
 			httpx.WriteTypedError(w, http.StatusBadGateway, "updates.prune_failed", err.Error(), 0)
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "deleted": deleted})
+		writeJSON(w, updateSnapshotPruneResult{OK: true, Deleted: deleted})
 	})
+}
+
+// updateSnapshotPruneRequest is how many update snapshots to keep per target
+// (0 or none: the configured retention).
+type updateSnapshotPruneRequest struct {
+	KeepPerTarget int `json:"keep_per_target"`
+}
+
+// updateSnapshotPruneResult is how many update snapshots a prune deleted.
+type updateSnapshotPruneResult struct {
+	OK      bool `json:"ok"`
+	Deleted int  `json:"deleted"`
 }
 
 // streamUpdateProgress sends the progress as server-sent events: the current

@@ -80,13 +80,12 @@ func saveSchedules(cfg config.Config, s Schedules) error {
 func handleSchedulesGet(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		out := loadSchedules(cfg)
+		view := schedulesView{Schedules: out}
 		if b, err := os.ReadFile(filepath.Join("/var/lib/nos", "last_fstrim")); err == nil {
-			// embed as additional field via map to avoid schema churn, but we can marshal struct + extra
-			m := map[string]any{"smartScan": out.SmartScan, "btrfsScrub": out.BtrfsScrub, "smartTest": out.SmartTest, "lastFstrim": strings.TrimSpace(string(b))}
-			writeJSON(w, m)
-			return
+			last := strings.TrimSpace(string(b))
+			view.LastFstrim = &last
 		}
-		writeJSON(w, out)
+		writeJSON(w, view)
 	}
 }
 
@@ -121,8 +120,21 @@ func handleSchedulesPost(cfg config.Config) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "smartScan": s.SmartScan, "btrfsScrub": s.BtrfsScrub, "smartTest": s.SmartTest})
+		writeJSON(w, schedulesSaved{OK: true, Schedules: s})
 	}
+}
+
+// schedulesView is GET /api/v1/schedules: the schedules, and when fstrim
+// last ran if that has been recorded.
+type schedulesView struct {
+	Schedules
+	LastFstrim *string `json:"lastFstrim,omitempty"`
+}
+
+// schedulesSaved is POST /api/v1/schedules: the schedules now in force.
+type schedulesSaved struct {
+	OK bool `json:"ok"`
+	Schedules
 }
 
 // validOnCalendar: the characters of a systemd calendar expression (nos-agent

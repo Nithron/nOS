@@ -31,7 +31,7 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 						list[i].Smart = disks.SmartSummaryFor(ctx, cfg.AgentSocket(), list[i].Path)
 					}
 				}
-				writeJSON(w, map[string]any{"disks": list})
+				writeJSON(w, diskList{Disks: list})
 				return
 			}
 		}
@@ -56,7 +56,7 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 			httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"roots": roots})
+		writeJSON(w, poolRootList{Roots: roots})
 	})
 
 	pr.With(adminRequired).Post("/api/v1/pools/plan-create", handlePlanCreateV1)
@@ -137,7 +137,7 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 			max = i
 		}
 		lines, next := readLogTail(id, cursor, max)
-		writeJSON(w, map[string]any{"lines": lines, "nextCursor": next})
+		writeJSON(w, txLogPage{Lines: lines, NextCursor: next})
 	})
 	pr.Get("/api/v1/pools/tx/{id}/stream", handleTxStream)
 
@@ -153,4 +153,22 @@ func (d *routeDeps) registerStorage(pr chi.Router) {
 
 	// Pools: import handled by handlePoolsImport(cfg)
 
+}
+
+// diskList is GET /api/v1/disks: the disks with their SMART summary.
+type diskList struct {
+	Disks []disks.Disk `json:"disks"`
+}
+
+// poolRootList is GET /api/v1/pools/roots: the mounted pool paths shares
+// may live under.
+type poolRootList struct {
+	Roots []string `json:"roots"`
+}
+
+// txLogPage is a page of a pool transaction's log: its JSON lines from the
+// cursor on, and the cursor for the next page.
+type txLogPage struct {
+	Lines      []string `json:"lines"`
+	NextCursor int      `json:"nextCursor"`
 }

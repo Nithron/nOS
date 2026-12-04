@@ -128,9 +128,29 @@ func handlePlanDevice(cfg config.Config) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"planId": plan.PlanID, "steps": plan.Steps, "warnings": plan.Warnings, "requiresBalance": plan.RequiresBalance})
+		writeJSON(w, devicePlanView{PlanID: plan.PlanID, Steps: plan.Steps, Warnings: plan.Warnings, RequiresBalance: plan.RequiresBalance})
 	}
 }
+
+// devicePlanView is a device operation's plan as plan-device answers it
+// (requiresBalance always written, unlike btrfsplan.DevicePlan).
+type devicePlanView struct {
+	PlanID          string               `json:"planId"`
+	Steps           []btrfsplan.PlanStep `json:"steps"`
+	Warnings        []string             `json:"warnings"`
+	RequiresBalance bool                 `json:"requiresBalance"`
+}
+
+// deviceApplyRequest is apply-device's body: the planned steps, sent back
+// as plan-device wrote them, and the confirmation word.
+type deviceApplyRequest struct {
+	Steps   []deviceApplyStep `json:"steps"`
+	Confirm string            `json:"confirm"`
+}
+
+// deviceApplyStep is one planned step; plan-device writes its fields
+// untagged, so their names are capitalised.
+type deviceApplyStep struct{ ID, Description, Command string }
 
 // POST /api/v1/pools/{id}/apply-device
 func handleApplyDevice(cfg config.Config) http.HandlerFunc {
@@ -145,10 +165,7 @@ func handleApplyDevice(cfg config.Config) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusConflict, `{"error":{"code":"pool.busy","txId":"`+cur+`"}}`)
 			return
 		}
-		var body struct {
-			Steps   []struct{ ID, Description, Command string }
-			Confirm string `json:"confirm"`
-		}
+		var body deviceApplyRequest
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			httpx.WriteError(w, http.StatusBadRequest, "invalid json")
 			return
@@ -364,7 +381,7 @@ func handleApplyDevice(cfg config.Config) http.HandlerFunc {
 			observeBtrfsTxDuration(start)
 			Logger(cfg).Info().Str("event", "pool.device."+action+".finished").Str("txId", tx.ID).Strs("devices", extractDevices(body.Steps)).Msg("")
 		}(tx.ID, id)
-		writeJSON(w, map[string]any{"ok": true, "tx_id": tx.ID})
+		writeJSON(w, poolTxStarted{OK: true, TxID: tx.ID})
 	}
 }
 
@@ -394,7 +411,7 @@ func parseProfiles(out string) (data string, meta string) {
 	return
 }
 
-func extractDevices(steps []struct{ ID, Description, Command string }) []string {
+func extractDevices(steps []deviceApplyStep) []string {
 	out := []string{}
 	for _, s := range steps {
 		c := strings.ToLower(s.Command)

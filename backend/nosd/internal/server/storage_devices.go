@@ -58,8 +58,15 @@ func handleListDevices(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	list, err := disks.Collect(ctx)
 	if err != nil {
-		writeJSON(w, map[string]any{"devices": []any{}, "error": err.Error()})
+		writeJSON(w, deviceList{Devices: []deviceDTO{}, Error: err.Error()})
 		return
 	}
-	writeJSON(w, map[string]any{"devices": candidateDevices(list)})
+	writeJSON(w, deviceList{Devices: candidateDevices(list)})
+}
+
+// deviceList is GET /api/v1/devices: the candidate disks, and why the list
+// is empty when the disks couldn't be read.
+type deviceList struct {
+	Devices []deviceDTO `json:"devices"`
+	Error   string      `json:"error,omitempty"`
 }

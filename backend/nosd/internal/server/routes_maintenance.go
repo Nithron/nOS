@@ -31,10 +31,7 @@ func (d *routeDeps) registerMaintenance(pr chi.Router) {
 	// subvolume by default), through nos-agent's snapshot operation. It used
 	// to ignore the pool id and the body and pass any path to the agent.
 	pr.With(adminRequired).Post("/api/v1/pools/{id}/snapshots", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Subvol string `json:"subvol"`
-			Name   string `json:"name"`
-		}
+		var body poolSnapshotRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 			httpx.WriteTypedError(w, http.StatusBadRequest, "snapshot.invalid", "The request could not be read", 0)
 			return
@@ -61,4 +58,11 @@ func (d *routeDeps) registerMaintenance(pr chi.Router) {
 		}
 		writeJSON(w, resp)
 	})
+}
+
+// poolSnapshotRequest names the subvolume to snapshot (the pool's data
+// subvolume when empty) and the snapshot's reason.
+type poolSnapshotRequest struct {
+	Subvol string `json:"subvol"`
+	Name   string `json:"name"`
 }

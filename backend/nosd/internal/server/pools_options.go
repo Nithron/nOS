@@ -160,7 +160,7 @@ func handlePoolOptionsGet(cfg config.Config) http.HandlerFunc {
 			// default conservative
 			opts = "compress=zstd:3,noatime"
 		}
-		writeJSON(w, map[string]any{"mountOptions": opts})
+		writeJSON(w, poolMountOptions{MountOptions: opts})
 	}
 }
 
@@ -232,9 +232,7 @@ func handlePoolOptionsPost(cfg config.Config) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusBadRequest, "id required")
 			return
 		}
-		var body struct {
-			MountOptions string `json:"mountOptions"`
-		}
+		var body poolMountOptions
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if err := validateMountOptions(body.MountOptions); err != nil {
 			switch e := err.(type) {
@@ -292,7 +290,23 @@ func handlePoolOptionsPost(cfg config.Config) http.HandlerFunc {
 			Bool("requiresReboot", rebootRequired).
 			Msg("")
 
-		writeJSON(w, map[string]any{"ok": true, "mountOptions": body.MountOptions, "rebootRequired": rebootRequired,
-			"note": reply.RemountNote, "updatedAt": time.Now().UTC().Format(time.RFC3339)})
+		writeJSON(w, poolOptionsUpdated{OK: true, MountOptions: body.MountOptions, RebootRequired: rebootRequired,
+			Note: reply.RemountNote, UpdatedAt: time.Now().UTC().Format(time.RFC3339)})
 	}
+}
+
+// poolMountOptions is a pool's mount options, as read and as sent to
+// change them.
+type poolMountOptions struct {
+	MountOptions string `json:"mountOptions"`
+}
+
+// poolOptionsUpdated is a pool's new mount options and whether they take a
+// reboot (the remount didn't happen).
+type poolOptionsUpdated struct {
+	OK             bool   `json:"ok"`
+	MountOptions   string `json:"mountOptions"`
+	RebootRequired bool   `json:"rebootRequired"`
+	Note           string `json:"note"`
+	UpdatedAt      string `json:"updatedAt"`
 }

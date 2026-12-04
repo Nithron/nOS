@@ -98,10 +98,7 @@ func (h *BackupHandler) Routes() chi.Router {
 // Schedule handlers
 
 func (h *BackupHandler) ListSchedules(w http.ResponseWriter, r *http.Request) {
-	schedules := h.scheduler.ListSchedules()
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"schedules": schedules,
-	})
+	respondJSON(w, http.StatusOK, backupScheduleList{Schedules: h.scheduler.ListSchedules()})
 }
 
 func (h *BackupHandler) CreateSchedule(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +164,7 @@ func (h *BackupHandler) DeleteSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	respondJSON(w, http.StatusOK, backupStatusReply{Status: "deleted"})
 }
 
 // Snapshot handlers
@@ -186,16 +183,11 @@ func (h *BackupHandler) ListSnapshots(w http.ResponseWriter, r *http.Request) {
 		snapshots = filtered
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"snapshots": snapshots,
-	})
+	respondJSON(w, http.StatusOK, backupSnapshotList{Snapshots: snapshots})
 }
 
 func (h *BackupHandler) CreateSnapshot(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Subvolumes []string `json:"subvolumes"`
-		Tag        string   `json:"tag,omitempty"`
-	}
+	var req snapshotCreateRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")
@@ -226,7 +218,7 @@ func (h *BackupHandler) DeleteSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	respondJSON(w, http.StatusOK, backupStatusReply{Status: "deleted"})
 }
 
 func (h *BackupHandler) GetSnapshotStats(w http.ResponseWriter, r *http.Request) {
@@ -237,10 +229,7 @@ func (h *BackupHandler) GetSnapshotStats(w http.ResponseWriter, r *http.Request)
 // Destination handlers
 
 func (h *BackupHandler) ListDestinations(w http.ResponseWriter, r *http.Request) {
-	destinations := h.replicator.ListDestinations()
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"destinations": destinations,
-	})
+	respondJSON(w, http.StatusOK, backupDestinationList{Destinations: h.replicator.ListDestinations()})
 }
 
 func (h *BackupHandler) CreateDestination(w http.ResponseWriter, r *http.Request) {
@@ -298,7 +287,7 @@ func (h *BackupHandler) DeleteDestination(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	respondJSON(w, http.StatusOK, backupStatusReply{Status: "deleted"})
 }
 
 func (h *BackupHandler) TestDestination(w http.ResponseWriter, r *http.Request) {
@@ -306,24 +295,17 @@ func (h *BackupHandler) TestDestination(w http.ResponseWriter, r *http.Request) 
 
 	if err := h.replicator.TestDestination(id); err != nil {
 		h.logger.Error().Err(err).Msg("Destination test failed")
-		respondJSON(w, http.StatusOK, map[string]interface{}{
-			"success": false,
-			"error":   err.Error(),
-		})
+		respondJSON(w, http.StatusOK, destinationTestResult{Success: false, Error: err.Error()})
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"success": true,
-	})
+	respondJSON(w, http.StatusOK, destinationTestResult{Success: true})
 }
 
 func (h *BackupHandler) StoreSSHKey(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
-	var req struct {
-		Key string `json:"key"`
-	}
+	var req destinationKeyRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")
@@ -345,17 +327,13 @@ func (h *BackupHandler) StoreSSHKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "stored"})
+	respondJSON(w, http.StatusOK, backupStatusReply{Status: "stored"})
 }
 
 // Replication handlers
 
 func (h *BackupHandler) StartReplication(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		DestinationID  string `json:"destination_id"`
-		SnapshotID     string `json:"snapshot_id"`
-		BaseSnapshotID string `json:"base_snapshot_id,omitempty"`
-	}
+	var req replicateRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")
@@ -380,12 +358,7 @@ func (h *BackupHandler) StartReplication(w http.ResponseWriter, r *http.Request)
 // Restore handlers
 
 func (h *BackupHandler) CreateRestorePlan(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		SourceType  string `json:"source_type"`
-		SourceID    string `json:"source_id"`
-		RestoreType string `json:"restore_type"`
-		TargetPath  string `json:"target_path"`
-	}
+	var req restoreRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")
@@ -404,12 +377,7 @@ func (h *BackupHandler) CreateRestorePlan(w http.ResponseWriter, r *http.Request
 }
 
 func (h *BackupHandler) ApplyRestore(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		SourceType  string `json:"source_type"`
-		SourceID    string `json:"source_id"`
-		RestoreType string `json:"restore_type"`
-		TargetPath  string `json:"target_path"`
-	}
+	var req restoreRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request body")
@@ -443,9 +411,7 @@ func (h *BackupHandler) ListRestorePoints(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"restore_points": points,
-	})
+	respondJSON(w, http.StatusOK, restorePointList{RestorePoints: points})
 }
 
 // Job handlers
@@ -466,9 +432,7 @@ func (h *BackupHandler) ListJobs(w http.ResponseWriter, r *http.Request) {
 		jobs = h.scheduler.GetJobManager().ListJobs()
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"jobs": jobs,
-	})
+	respondJSON(w, http.StatusOK, backupJobList{Jobs: jobs})
 }
 
 func (h *BackupHandler) GetJob(w http.ResponseWriter, r *http.Request) {
@@ -492,7 +456,72 @@ func (h *BackupHandler) CancelJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{"status": "canceled"})
+	respondJSON(w, http.StatusOK, backupStatusReply{Status: "canceled"})
+}
+
+// backupStatusReply is a backup action's outcome: "deleted", "stored",
+// "canceled".
+type backupStatusReply struct {
+	Status string `json:"status"`
+}
+
+// backupScheduleList is GET /backup/schedules.
+type backupScheduleList struct {
+	Schedules []*backup.Schedule `json:"schedules"`
+}
+
+// backupSnapshotList is GET /backup/snapshots.
+type backupSnapshotList struct {
+	Snapshots []*backup.Snapshot `json:"snapshots"`
+}
+
+// snapshotCreateRequest is the subvolumes to snapshot now, and a tag.
+type snapshotCreateRequest struct {
+	Subvolumes []string `json:"subvolumes"`
+	Tag        string   `json:"tag,omitempty"`
+}
+
+// backupDestinationList is GET /backup/destinations.
+type backupDestinationList struct {
+	Destinations []*backup.Destination `json:"destinations"`
+}
+
+// destinationTestResult is whether a destination answered, and why not.
+type destinationTestResult struct {
+	Success bool   `json:"success"`
+	Error   string `json:"error,omitempty"`
+}
+
+// destinationKeyRequest is the SSH private key a destination logs in with.
+type destinationKeyRequest struct {
+	Key string `json:"key"`
+}
+
+// replicateRequest is a snapshot to send to a destination, and the base for
+// an incremental send.
+type replicateRequest struct {
+	DestinationID  string `json:"destination_id"`
+	SnapshotID     string `json:"snapshot_id"`
+	BaseSnapshotID string `json:"base_snapshot_id,omitempty"`
+}
+
+// restoreRequest is what to restore, from where, and to where: the body of
+// both restore/plan and restore/apply.
+type restoreRequest struct {
+	SourceType  string `json:"source_type"`
+	SourceID    string `json:"source_id"`
+	RestoreType string `json:"restore_type"`
+	TargetPath  string `json:"target_path"`
+}
+
+// restorePointList is GET /backup/restore/points.
+type restorePointList struct {
+	RestorePoints []backup.RestorePoint `json:"restore_points"`
+}
+
+// backupJobList is GET /backup/jobs.
+type backupJobList struct {
+	Jobs []*backup.BackupJob `json:"jobs"`
 }
 
 // Helper for JSON responses

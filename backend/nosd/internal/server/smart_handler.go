@@ -299,8 +299,28 @@ func handleSmartScan(cfg config.Config) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]any{"test_type": "short", "started": started, "failed": failed})
+		_ = json.NewEncoder(w).Encode(smartScanResult{TestType: "short", Started: started, Failed: failed})
 	}
+}
+
+// smartScanResult is POST /api/v1/smart/scan: the disks whose short
+// self-test started, and the ones that failed with why.
+type smartScanResult struct {
+	TestType string            `json:"test_type"`
+	Started  []string          `json:"started"`
+	Failed   map[string]string `json:"failed"`
+}
+
+// smartTestRequest is the self-test to start on a disk.
+type smartTestRequest struct {
+	TestType string `json:"test_type"` // short, long, conveyance
+}
+
+// smartTestStarted says a disk's self-test started.
+type smartTestStarted struct {
+	Device   string `json:"device"`
+	TestType string `json:"test_type"`
+	Status   string `json:"status"`
 }
 
 // handleSmartTestStart starts a SMART self-test (short by default; long or
@@ -312,9 +332,7 @@ func handleSmartTestStart(cfg config.Config) http.HandlerFunc {
 			httpx.WriteTypedError(w, http.StatusBadRequest, "device.invalid", "Invalid device name", 0)
 			return
 		}
-		var body struct {
-			TestType string `json:"test_type"` // short, long, conveyance
-		}
+		var body smartTestRequest
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
 		if body.TestType == "" {
 			body.TestType = "short"
@@ -329,7 +347,7 @@ func handleSmartTestStart(cfg config.Config) http.HandlerFunc {
 			httpx.WriteTypedError(w, http.StatusBadGateway, "agent.failed", err.Error(), 0)
 			return
 		}
-		writeJSON(w, map[string]any{"device": dev, "test_type": body.TestType, "status": "started"})
+		writeJSON(w, smartTestStarted{Device: dev, TestType: body.TestType, Status: "started"})
 	}
 }
 

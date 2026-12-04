@@ -57,25 +57,32 @@ func (h *BackupHandler) RestoreSnapshotFiles(w http.ResponseWriter, r *http.Requ
 		httpx.WriteTypedError(w, http.StatusNotFound, "snapshot.not_found", "Snapshot not found", 0)
 		return
 	}
-	var body struct {
-		Paths []string `json:"paths"`
-	}
+	var body snapshotRestoreRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || len(body.Paths) == 0 {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "restore.invalid", "Pick the files or folders to restore", 0)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 65*time.Minute)
 	defer cancel()
-	var out struct {
-		Folder   string `json:"folder"`
-		Restored int    `json:"restored"`
-	}
+	var out snapshotRestoreResult
 	if err := h.agent.PostJSON(ctx, "/v1/snapshot/files", map[string]any{"snapshot": snap.Path, "paths": body.Paths}, &out); err != nil {
 		writeSnapshotFilesErr(w, err)
 		return
 	}
 	h.logger.Info().Str("snapshot", snap.ID).Int("paths", out.Restored).Str("folder", out.Folder).Msg("files restored from a snapshot")
 	respondJSON(w, http.StatusOK, out)
+}
+
+// snapshotRestoreRequest is the paths in a snapshot to restore.
+type snapshotRestoreRequest struct {
+	Paths []string `json:"paths"`
+}
+
+// snapshotRestoreResult is the share folder the files were restored into,
+// and how many paths were.
+type snapshotRestoreResult struct {
+	Folder   string `json:"folder"`
+	Restored int    `json:"restored"`
 }
 
 func writeSnapshotFilesErr(w http.ResponseWriter, err error) {
@@ -91,12 +98,7 @@ func writeSnapshotFilesErr(w http.ResponseWriter, err error) {
 // share, name, subvolume}: a destination's snapshot comes back as a local
 // snapshot of the share (a job), which the restore dialog then opens.
 func (h *BackupHandler) FetchRestorePoint(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		DestinationID string `json:"destination_id"`
-		Share         string `json:"share"`
-		Name          string `json:"name"`
-		Subvolume     string `json:"subvolume"`
-	}
+	var body restoreFetchRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil || body.DestinationID == "" || body.Name == "" || body.Subvolume == "" {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "restore.invalid", "Name the destination, the snapshot and the share", 0)
 		return
@@ -107,6 +109,22 @@ func (h *BackupHandler) FetchRestorePoint(w http.ResponseWriter, r *http.Request
 		return
 	}
 	respondJSON(w, http.StatusAccepted, job)
+}
+
+// restoreFetchRequest names a destination's snapshot to bring back, and
+// the share (by subvolume) it is of.
+type restoreFetchRequest struct {
+	DestinationID string `json:"destination_id"`
+	Share         string `json:"share"`
+	Name          string `json:"name"`
+	Subvolume     string `json:"subvolume"`
+}
+
+// destinationSnapshotList is a destination's snapshots and when they were
+// read.
+type destinationSnapshotList struct {
+	Snapshots []destinationSnapshot `json:"snapshots"`
+	AsOf      time.Time             `json:"as_of"`
 }
 
 // destinationSnapshot is a snapshot on a destination, as the web shows it.
@@ -138,7 +156,7 @@ func (h *BackupHandler) ListDestinationSnapshots(w http.ResponseWriter, r *http.
 		targets = snapshotTargets(h.shares)
 	}
 	out := withHere(list, targets, h.scheduler.ListSnapshots())
-	respondJSON(w, http.StatusOK, map[string]any{"snapshots": out, "as_of": time.Now().UTC()})
+	respondJSON(w, http.StatusOK, destinationSnapshotList{Snapshots: out, AsOf: time.Now().UTC()})
 }
 
 // withHere adds to a destination's snapshots their share on this NAS and
