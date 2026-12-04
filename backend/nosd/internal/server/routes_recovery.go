@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -13,6 +14,30 @@ import (
 
 	"nos/backend/nosd/pkg/httpx"
 )
+
+// recoveryPasswordRequest is a user's new password, set from the console.
+type recoveryPasswordRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// recoveryUserRequest names the user whose two-factor sign-in goes.
+type recoveryUserRequest struct {
+	Username string `json:"username"`
+}
+
+// setupCode is a new setup code and when it expires.
+type setupCode struct {
+	OTP       string    `json:"otp"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// setupRecoverRequest confirms a first-boot reset ("yes"), and whether the
+// users are deleted with it.
+type setupRecoverRequest struct {
+	Confirm     string `json:"confirm"`
+	DeleteUsers bool   `json:"delete_users"`
+}
 
 // registerRecovery serves the local-only recovery API (recovery mode only).
 func (d *routeDeps) registerRecovery(r chi.Router) {
@@ -31,7 +56,7 @@ func (d *routeDeps) registerRecovery(r chi.Router) {
 				})
 			})
 			rr.Post("/reset-password", func(w http.ResponseWriter, r *http.Request) {
-				var body struct{ Username, Password string }
+				var body recoveryPasswordRequest
 				_ = json.NewDecoder(r.Body).Decode(&body)
 				if strings.TrimSpace(body.Username) == "" || strings.TrimSpace(body.Password) == "" {
 					w.WriteHeader(http.StatusBadRequest)
@@ -56,10 +81,10 @@ func (d *routeDeps) registerRecovery(r chi.Router) {
 				u.LockedUntil = ""
 				u.FailedAttempts = 0
 				_ = users.UpsertUser(u)
-				writeJSON(w, map[string]any{"ok": true})
+				writeJSON(w, okResponse{OK: true})
 			})
 			rr.Post("/disable-2fa", func(w http.ResponseWriter, r *http.Request) {
-				var body struct{ Username string }
+				var body recoveryUserRequest
 				_ = json.NewDecoder(r.Body).Decode(&body)
 				if strings.TrimSpace(body.Username) == "" {
 					w.WriteHeader(http.StatusBadRequest)
@@ -78,7 +103,7 @@ func (d *routeDeps) registerRecovery(r chi.Router) {
 				u.TOTPEnc = ""
 				u.RecoveryHashes = nil
 				_ = users.UpsertUser(u)
-				writeJSON(w, map[string]any{"ok": true})
+				writeJSON(w, okResponse{OK: true})
 			})
 			rr.Post("/generate-otp", func(w http.ResponseWriter, r *http.Request) {
 				// Issue a fresh setup code (only while no administrator exists).
@@ -91,7 +116,7 @@ func (d *routeDeps) registerRecovery(r chi.Router) {
 					httpx.WriteTypedError(w, http.StatusConflict, "setup.complete", "Setup already completed", 0)
 					return
 				}
-				writeJSON(w, map[string]any{"otp": st.OTP, "expiresAt": st.ExpiresAt})
+				writeJSON(w, setupCode{OTP: st.OTP, ExpiresAt: st.ExpiresAt})
 			})
 		})
 	}
@@ -115,10 +140,7 @@ func (d *routeDeps) registerFirstBootReset(r chi.Router) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		var body struct {
-			Confirm     string `json:"confirm"`
-			DeleteUsers bool   `json:"delete_users"`
-		}
+		var body setupRecoverRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if strings.ToLower(strings.TrimSpace(body.Confirm)) != "yes" {
 			httpx.WriteTypedError(w, http.StatusPreconditionRequired, "confirm.required", "confirm=yes required", 0)
@@ -133,7 +155,7 @@ func (d *routeDeps) registerFirstBootReset(r chi.Router) {
 		if body.DeleteUsers {
 			_, _ = fb.Current()
 		}
-		writeJSON(w, map[string]any{"ok": true})
+		writeJSON(w, okResponse{OK: true})
 	})
 
 }

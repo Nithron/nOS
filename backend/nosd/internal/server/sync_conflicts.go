@@ -195,14 +195,17 @@ func (h *SyncHandler) GetConflict(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// conflictResolveRequest is how to settle a conflict.
+type conflictResolveRequest struct {
+	Resolution nosync.ConflictResolution `json:"resolution"`
+}
+
 // ResolveConflict handles PUT /sync/conflicts/{conflict_id}: keep_remote
 // deletes the copy, keep_local puts the copy's content into the file and
 // deletes the copy, keep_both leaves both. It needs write access to the
 // share.
 func (h *SyncHandler) ResolveConflict(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Resolution nosync.ConflictResolution `json:"resolution"`
-	}
+	var req conflictResolveRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxConflictReport)).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
 		return

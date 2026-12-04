@@ -130,6 +130,26 @@ func (d *routeDeps) withAPIToken(mux *chi.Mux) func(http.Handler) http.Handler {
 	}
 }
 
+// tokenList is GET /api/v1/tokens: the tokens (without their values) and
+// the areas a scope can name.
+type tokenList struct {
+	Tokens []apitokens.Token `json:"tokens"`
+	Areas  []string          `json:"areas"`
+}
+
+// tokenCreateRequest is a new token: its name, scopes and lifetime.
+type tokenCreateRequest struct {
+	Name    string   `json:"name"`
+	Scopes  []string `json:"scopes"`
+	Expires string   `json:"expires"`
+}
+
+// tokenCreated is a new token and its value, shown once.
+type tokenCreated struct {
+	Token apitokens.Token `json:"token"`
+	Value string          `json:"value"`
+}
+
 // registerAPITokens serves /api/v1/tokens to administrators with a session
 // (no token can reach it; see tokenAreas).
 func (d *routeDeps) registerAPITokens(pr chi.Router) {
@@ -149,15 +169,11 @@ func (d *routeDeps) handleListTokens(w http.ResponseWriter, r *http.Request) {
 		out = append(out, t.Public())
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
-	writeJSON(w, map[string]any{"tokens": out, "areas": apitokens.Areas})
+	writeJSON(w, tokenList{Tokens: out, Areas: apitokens.Areas})
 }
 
 func (d *routeDeps) handleCreateToken(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name    string   `json:"name"`
-		Scopes  []string `json:"scopes"`
-		Expires string   `json:"expires"`
-	}
+	var body tokenCreateRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "token.invalid_request", "Invalid request", 0)
 		return
@@ -169,7 +185,7 @@ func (d *routeDeps) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
-	writeJSON(w, map[string]any{"token": tok.Public(), "value": value})
+	writeJSON(w, tokenCreated{Token: tok.Public(), Value: value})
 }
 
 func (d *routeDeps) handleRevokeToken(w http.ResponseWriter, r *http.Request) {

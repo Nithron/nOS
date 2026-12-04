@@ -262,6 +262,33 @@ func (h *SyncHandler) DeviceTokenAuthMiddleware(next http.Handler) http.Handler 
 	})
 }
 
+// syncDeviceList is the user's sync devices.
+type syncDeviceList struct {
+	Devices []nosync.DeviceTokenPublic `json:"devices"`
+	Count   int                        `json:"count"`
+}
+
+// deviceRenameRequest is a device's new name ("" keeps it).
+type deviceRenameRequest struct {
+	DeviceName string `json:"device_name"`
+}
+
+// syncShareList is the shares the user may sync.
+type syncShareList struct {
+	Shares []nosync.SyncShare `json:"shares"`
+	Count  int                `json:"count"`
+}
+
+// fileMetadataRequest names files in a share by their share-relative paths.
+type fileMetadataRequest struct {
+	Paths []string `json:"paths"`
+}
+
+// fileMetadataList is the metadata of the files asked for.
+type fileMetadataList struct {
+	Files []nosync.FileMetadata `json:"files"`
+}
+
 // RegisterDevice handles POST /sync/devices/register
 func (h *SyncHandler) RegisterDevice(w http.ResponseWriter, r *http.Request) {
 	// This endpoint requires user session auth, not device token
@@ -331,10 +358,7 @@ func (h *SyncHandler) ListDevices(w http.ResponseWriter, r *http.Request) {
 	userID := r.Header.Get("X-Device-User-ID")
 	devices := h.deviceMgr.ListDevices(userID)
 
-	writeJSON(w, map[string]interface{}{
-		"devices": devices,
-		"count":   len(devices),
-	})
+	writeJSON(w, syncDeviceList{Devices: devices, Count: len(devices)})
 }
 
 // GetDevice handles GET /sync/devices/{device_id}
@@ -377,9 +401,7 @@ func (h *SyncHandler) UpdateDevice(w http.ResponseWriter, r *http.Request) {
 	deviceID := chi.URLParam(r, "device_id")
 	userID := r.Header.Get("X-Device-User-ID")
 
-	var req struct {
-		DeviceName string `json:"device_name"`
-	}
+	var req deviceRenameRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
 		return
@@ -439,10 +461,7 @@ func (h *SyncHandler) ListSyncShares(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	writeJSON(w, map[string]interface{}{
-		"shares": syncShares,
-		"count":  len(syncShares),
-	})
+	writeJSON(w, syncShareList{Shares: syncShares, Count: len(syncShares)})
 }
 
 // GetSyncConfig handles GET /sync/config
@@ -543,9 +562,7 @@ func (h *SyncHandler) GetFileMetadata(w http.ResponseWriter, r *http.Request) {
 func (h *SyncHandler) GetFilesMetadata(w http.ResponseWriter, r *http.Request) {
 	shareID := chi.URLParam(r, "share_id")
 
-	var req struct {
-		Paths []string `json:"paths"`
-	}
+	var req fileMetadataRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
 		return
@@ -563,9 +580,7 @@ func (h *SyncHandler) GetFilesMetadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, map[string]interface{}{
-		"files": files,
-	})
+	writeJSON(w, fileMetadataList{Files: files})
 }
 
 // GetBlockHashes handles POST /sync/files/{share_id}/hash
@@ -743,6 +758,33 @@ func (h *SyncHandler) GetActivityStats(w http.ResponseWriter, r *http.Request) {
 
 // ==================== Collaboration Handlers ====================
 
+// sharedFolderList is the shared folders the user owns or is a member of.
+type sharedFolderList struct {
+	Folders []*nosync.SharedFolder `json:"folders"`
+	Count   int                    `json:"count"`
+}
+
+// sharedFolderRequest is a new shared folder: a folder in a share.
+type sharedFolderRequest struct {
+	ShareID   string `json:"share_id"`
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	OwnerName string `json:"owner_name"`
+}
+
+// folderMemberRequest adds a user to a shared folder with a permission
+// (read, write or admin).
+type folderMemberRequest struct {
+	UserID     string `json:"user_id"`
+	Username   string `json:"username"`
+	Permission string `json:"permission"`
+}
+
+// folderPermissionRequest is a member's new permission.
+type folderPermissionRequest struct {
+	Permission string `json:"permission"`
+}
+
 // ListSharedFolders returns shared folders accessible to the user
 func (h *SyncHandler) ListSharedFolders(w http.ResponseWriter, r *http.Request) {
 	userID := r.Header.Get("X-Device-User-ID")
@@ -752,10 +794,7 @@ func (h *SyncHandler) ListSharedFolders(w http.ResponseWriter, r *http.Request) 
 	}
 
 	folders := h.collaborationStore.ListSharedFolders(userID)
-	writeJSON(w, map[string]interface{}{
-		"folders": folders,
-		"count":   len(folders),
-	})
+	writeJSON(w, sharedFolderList{Folders: folders, Count: len(folders)})
 }
 
 // CreateSharedFolder creates a new shared folder
@@ -766,12 +805,7 @@ func (h *SyncHandler) CreateSharedFolder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	var req struct {
-		ShareID   string `json:"share_id"`
-		Path      string `json:"path"`
-		Name      string `json:"name"`
-		OwnerName string `json:"owner_name"`
-	}
+	var req sharedFolderRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
 		return
@@ -862,11 +896,7 @@ func (h *SyncHandler) AddFolderMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req struct {
-		UserID     string `json:"user_id"`
-		Username   string `json:"username"`
-		Permission string `json:"permission"`
-	}
+	var req folderMemberRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
 		return
@@ -936,9 +966,7 @@ func (h *SyncHandler) UpdateFolderMember(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	var req struct {
-		Permission string `json:"permission"`
-	}
+	var req folderPermissionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
 		return
@@ -956,6 +984,27 @@ func (h *SyncHandler) UpdateFolderMember(w http.ResponseWriter, r *http.Request)
 
 // ==================== Invitation Handlers ====================
 
+// inviteList is the user's pending invitations.
+type inviteList struct {
+	Invites []*nosync.ShareInvite `json:"invites"`
+	Count   int                   `json:"count"`
+}
+
+// inviteRequest invites a user to a shared folder.
+type inviteRequest struct {
+	FolderID     string `json:"folder_id"`
+	InviterName  string `json:"inviter_name"`
+	InviteeID    string `json:"invitee_id"`
+	InviteeEmail string `json:"invitee_email"`
+	Permission   string `json:"permission"`
+	Message      string `json:"message"`
+}
+
+// inviteAcceptRequest is the accepting user's name, as the folder shows it.
+type inviteAcceptRequest struct {
+	Username string `json:"username"`
+}
+
 // ListPendingInvites returns pending invitations for the user
 func (h *SyncHandler) ListPendingInvites(w http.ResponseWriter, r *http.Request) {
 	userID := r.Header.Get("X-Device-User-ID")
@@ -965,10 +1014,7 @@ func (h *SyncHandler) ListPendingInvites(w http.ResponseWriter, r *http.Request)
 	}
 
 	invites := h.collaborationStore.ListPendingInvites(userID)
-	writeJSON(w, map[string]interface{}{
-		"invites": invites,
-		"count":   len(invites),
-	})
+	writeJSON(w, inviteList{Invites: invites, Count: len(invites)})
 }
 
 // CreateInvite creates a new invitation
@@ -979,14 +1025,7 @@ func (h *SyncHandler) CreateInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req struct {
-		FolderID     string `json:"folder_id"`
-		InviterName  string `json:"inviter_name"`
-		InviteeID    string `json:"invitee_id"`
-		InviteeEmail string `json:"invitee_email"`
-		Permission   string `json:"permission"`
-		Message      string `json:"message"`
-	}
+	var req inviteRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "input.invalid", "Invalid request body", 0)
 		return
@@ -1036,9 +1075,7 @@ func (h *SyncHandler) AcceptInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req struct {
-		Username string `json:"username"`
-	}
+	var req inviteAcceptRequest
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
 	if err := h.collaborationStore.AcceptInvite(inviteID, userID, req.Username); err != nil {

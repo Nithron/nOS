@@ -19,6 +19,35 @@ import (
 	firstboot "nos/backend/nosd/internal/setup/firstboot"
 )
 
+// setupState is GET /api/v1/setup/state: whether this is the first boot and
+// a setup code is needed, until when the code holds, and (once an
+// administrator exists) that setup is complete.
+type setupState struct {
+	FirstBoot   bool       `json:"firstBoot"`
+	OTPRequired bool       `json:"otpRequired"`
+	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
+	Complete    bool       `json:"complete,omitempty"`
+}
+
+// setupOTPRequest is the setup code shown on the console.
+type setupOTPRequest struct {
+	OTP string `json:"otp"`
+}
+
+// setupOTPVerified is an accepted setup code's token (also set as a
+// cookie).
+type setupOTPVerified struct {
+	OK    bool   `json:"ok"`
+	Token string `json:"token"`
+}
+
+// firstAdminRequest is the first administrator's account.
+type firstAdminRequest struct {
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	EnableTOTP bool   `json:"enable_totp"`
+}
+
 // registerSetup serves the first-boot setup wizard; it answers 410 once setup is done.
 func (d *routeDeps) registerSetup(r chi.Router) {
 	cfg := d.cfg
@@ -41,7 +70,7 @@ func (d *routeDeps) registerSetup(r chi.Router) {
 					// UI asks on every page (a 410 here was logged as an
 					// error in the browser each time). Setup actions are gone.
 					if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/state") {
-						writeJSON(w, map[string]any{"firstBoot": false, "otpRequired": false, "complete": true})
+						writeJSON(w, setupState{Complete: true})
 						return
 					}
 					httpx.WriteTypedError(w, http.StatusGone, "setup.complete", "Setup already completed", 0)
@@ -59,9 +88,9 @@ func (d *routeDeps) registerSetup(r chi.Router) {
 				httpx.WriteTypedError(w, http.StatusInternalServerError, "setup.otp.store", "Cannot create the setup code", 0)
 				return
 			}
-			resp := map[string]any{"firstBoot": st != nil, "otpRequired": st != nil}
+			resp := setupState{FirstBoot: st != nil, OTPRequired: st != nil}
 			if st != nil {
-				resp["expiresAt"] = st.ExpiresAt
+				resp.ExpiresAt = &st.ExpiresAt
 			}
 			writeJSON(w, resp)
 		})
@@ -80,7 +109,7 @@ func (d *routeDeps) registerSetup(r chi.Router) {
 				httpx.WriteTypedError(w, http.StatusTooManyRequests, "rate.limited", "Too many attempts. Try later.", retry)
 				return
 			}
-			var body struct{ OTP string }
+			var body setupOTPRequest
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			code := strings.ReplaceAll(strings.TrimSpace(body.OTP), " ", "")
 			if len(code) != firstboot.CodeLength {
@@ -119,7 +148,7 @@ func (d *routeDeps) registerSetup(r chi.Router) {
 			// Set setup session cookie under /api/v1/setup
 			secure := isSecureRequest(r, cfg)
 			writeSetupCookie(w, val, 10*time.Minute, secure)
-			writeJSON(w, map[string]any{"ok": true, "token": val})
+			writeJSON(w, setupOTPVerified{OK: true, Token: val})
 		})
 
 		// First admin creation (consumes setup token)
@@ -128,11 +157,7 @@ func (d *routeDeps) registerSetup(r chi.Router) {
 				httpx.WriteTypedError(w, http.StatusInternalServerError, "store.lock", "User store unavailable", 0)
 				return
 			}
-			var body struct {
-				Username   string `json:"username"`
-				Password   string `json:"password"`
-				EnableTOTP bool   `json:"enable_totp"`
-			}
+			var body firstAdminRequest
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			uname := strings.TrimSpace(body.Username)
 			if !validAccountName(uname) {

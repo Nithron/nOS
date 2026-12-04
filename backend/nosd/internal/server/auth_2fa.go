@@ -97,6 +97,57 @@ func qrDataURI(uri string) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
 }
 
+// totpEnrollment is the setup wizard's new secret: its otpauth:// URI and
+// the URI's QR code (a PNG, base64).
+type totpEnrollment struct {
+	OtpauthURL  string `json:"otpauth_url"`
+	QRPNGBase64 string `json:"qr_png_base64"`
+}
+
+// totpCodeRequest is a code from the authenticator app.
+type totpCodeRequest struct {
+	Code string `json:"code"`
+}
+
+// totpVerified is the wizard's confirmed enrollment, with the recovery
+// codes, shown once.
+type totpVerified struct {
+	OK            bool     `json:"ok"`
+	RecoveryCodes []string `json:"recovery_codes"`
+}
+
+// twoFactorStatus is GET /auth/2fa/status.
+type twoFactorStatus struct {
+	Enrolled bool `json:"enrolled"`
+	Verified bool `json:"verified"`
+	Required bool `json:"required"`
+}
+
+// passwordRequest is the signed-in user's password, asked again.
+type passwordRequest struct {
+	Password string `json:"password"`
+}
+
+// twoFactorEnrollment is the settings page's new secret, its URI, the URI's
+// QR code (a data: URI) and the recovery codes.
+type twoFactorEnrollment struct {
+	Secret      string   `json:"secret"`
+	URI         string   `json:"uri"`
+	QRCode      string   `json:"qr_code"`
+	BackupCodes []string `json:"backup_codes"`
+}
+
+// twoFactorChange says what turning two-factor sign-in on or off did.
+type twoFactorChange struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+// backupCodes are new recovery codes, shown once.
+type backupCodes struct {
+	BackupCodes []string `json:"backup_codes"`
+}
+
 // SetupRoutes serves the setup wizard's /api/v1/auth/totp/{enroll,verify}.
 func (t twoFactor) registerTOTPRoutes(r chi.Router) {
 	enroll := func(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +162,7 @@ func (t twoFactor) registerTOTPRoutes(r chi.Router) {
 			return
 		}
 		png := strings.TrimPrefix(qrDataURI(uri), "data:image/png;base64,")
-		writeJSON(w, map[string]any{"otpauth_url": uri, "qr_png_base64": png})
+		writeJSON(w, totpEnrollment{OtpauthURL: uri, QRPNGBase64: png})
 	}
 	r.Get("/api/v1/auth/totp/enroll", enroll)
 	r.Post("/api/v1/auth/totp/enroll", enroll)
@@ -121,7 +172,7 @@ func (t twoFactor) registerTOTPRoutes(r chi.Router) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		var body struct{ Code string }
+		var body totpCodeRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		// Recovery codes are shown once, at confirmation; generate fresh ones
 		// here so the wizard can display them.
@@ -129,7 +180,7 @@ func (t twoFactor) registerTOTPRoutes(r chi.Router) {
 		u.RecoveryPendingHashes = hashes
 		switch err := t.confirm(&u, body.Code); {
 		case err == nil:
-			writeJSON(w, map[string]any{"ok": true, "recovery_codes": plain})
+			writeJSON(w, totpVerified{OK: true, RecoveryCodes: plain})
 		case errors.Is(err, errBadTOTPCode):
 			// A wrong code from a signed-in user: 400, the session is fine
 			// (pre-v1 #39).
@@ -152,7 +203,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 			return
 		}
 		on := userHasTOTP(u)
-		writeJSON(w, map[string]bool{"enrolled": on, "verified": on, "required": on})
+		writeJSON(w, twoFactorStatus{Enrolled: on, Verified: on, Required: on})
 	})
 	r.Post("/2fa/enroll", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := t.currentUser(r)
@@ -160,9 +211,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		var body struct {
-			Password string `json:"password"`
-		}
+		var body passwordRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if !pwhash.VerifyPassword(u.PasswordHash, body.Password) {
 			httpx.WriteTypedError(w, http.StatusBadRequest, "auth.password.invalid", "Invalid password", 0)
@@ -173,7 +222,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 			httpx.WriteError(w, http.StatusInternalServerError, "totp error")
 			return
 		}
-		writeJSON(w, map[string]any{"secret": secret, "uri": uri, "qr_code": qrDataURI(uri), "backup_codes": recovery})
+		writeJSON(w, twoFactorEnrollment{Secret: secret, URI: uri, QRCode: qrDataURI(uri), BackupCodes: recovery})
 	})
 	r.Post("/2fa/verify", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := t.currentUser(r)
@@ -181,9 +230,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		var body struct {
-			Code string `json:"code"`
-		}
+		var body totpCodeRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		err := t.confirm(&u, body.Code)
 		if errors.Is(err, errNoPendingTOTP) && userHasTOTP(u) {
@@ -196,7 +243,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 		}
 		switch {
 		case err == nil:
-			writeJSON(w, map[string]string{"status": "verified", "message": "Two-factor sign-in is enabled."})
+			writeJSON(w, twoFactorChange{Status: "verified", Message: "Two-factor sign-in is enabled."})
 		case errors.Is(err, errBadTOTPCode):
 			httpx.WriteTypedError(w, http.StatusBadRequest, "auth.totp.invalid", "Invalid code", 0)
 		case errors.Is(err, errNoPendingTOTP):
@@ -215,7 +262,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 			httpx.WriteError(w, http.StatusInternalServerError, "persist error")
 			return
 		}
-		writeJSON(w, map[string]string{"status": "disabled", "message": "Two-factor sign-in is disabled."})
+		writeJSON(w, twoFactorChange{Status: "disabled", Message: "Two-factor sign-in is disabled."})
 	})
 	r.Post("/2fa/backup-codes", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := t.currentUser(r)
@@ -233,7 +280,7 @@ func (t twoFactor) settingsRoutes() chi.Router {
 			httpx.WriteError(w, http.StatusInternalServerError, "persist error")
 			return
 		}
-		writeJSON(w, map[string][]string{"backup_codes": plain})
+		writeJSON(w, backupCodes{BackupCodes: plain})
 	})
 	return r
 }

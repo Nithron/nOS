@@ -39,6 +39,14 @@ type DeltaOp struct {
 	Data   []byte `json:"data,omitempty"` // base64 in JSON
 }
 
+// deltaUploadResult is the file a delta upload wrote: its path, size and
+// SHA-256.
+type deltaUploadResult struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
 // DeltaUploadRequest rebuilds Path; SHA256 is what the result must hash to.
 // BaseSHA256, when given, is the server version the delta was made against:
 // the file must still be that version (pre-v1 #70).
@@ -118,7 +126,7 @@ func (h *SyncHandler) UploadDelta(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "sync.delta_invalid", err.Error(), 0)
 		return
 	}
-	writeJSON(w, map[string]any{"path": req.Path, "size": size, "sha256": req.SHA256})
+	writeJSON(w, deltaUploadResult{Path: req.Path, Size: size, SHA256: req.SHA256})
 }
 
 // applyDeltaLocked checks that target is still the version the delta was

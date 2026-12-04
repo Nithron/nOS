@@ -22,6 +22,60 @@ import (
 // limit across all accounts (a household behind one address has several users).
 const loginIPFactor = 4
 
+// loginRequest is a sign-in: the password, and the second factor when the
+// user has one.
+type loginRequest struct {
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	Code       string `json:"code"`
+	RememberMe bool   `json:"rememberMe"`
+}
+
+// sessionUser is the signed-in user in GET /auth/session.
+type sessionUser struct {
+	ID       string   `json:"id"`
+	Username string   `json:"username"`
+	Roles    []string `json:"roles"`
+	IsAdmin  bool     `json:"isAdmin"`
+}
+
+// sessionInfo is GET /auth/session: who is signed in, and until when the
+// access token holds.
+type sessionInfo struct {
+	User      sessionUser `json:"user"`
+	ExpiresAt string      `json:"expiresAt"`
+}
+
+// sessionView is one of the user's sessions in GET /auth/sessions.
+type sessionView struct {
+	SID        string    `json:"sid"`
+	CreatedAt  time.Time `json:"createdAt"`
+	LastSeenAt time.Time `json:"lastSeenAt"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+	IPPrefix   string    `json:"ipPrefix"`
+	UserAgent  string    `json:"userAgent"`
+	Current    bool      `json:"current"`
+}
+
+// sessionRevokeRequest names the sessions to end: "current", "all", or
+// "sid" with the session's id.
+type sessionRevokeRequest struct {
+	Scope string `json:"scope"`
+	SID   string `json:"sid"`
+}
+
+// meUser is the signed-in user in GET /auth/me.
+type meUser struct {
+	ID       string   `json:"id"`
+	Username string   `json:"username"`
+	Roles    []string `json:"roles"`
+}
+
+// meResponse is GET /auth/me.
+type meResponse struct {
+	User meUser `json:"user"`
+}
+
 func (d *routeDeps) registerAuth(r chi.Router) {
 	cfg := d.cfg
 	users := d.users
@@ -32,12 +86,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 	// Auth (legacy + new store integration)
 
 	r.Post("/api/v1/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Username   string `json:"username"`
-			Password   string `json:"password"`
-			Code       string `json:"code"`
-			RememberMe bool   `json:"rememberMe"`
-		}
+		var body loginRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		uname := strings.TrimSpace(body.Username)
 		pass := body.Password
@@ -141,7 +190,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 			return
 		}
 		issueCSRFCookie(w, r, cfg.RefreshTTL(), false)
-		writeJSON(w, map[string]any{"ok": true})
+		writeJSON(w, okResponse{OK: true})
 	})
 
 	// Record refresh events in sessions store (best-effort)
@@ -170,7 +219,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 			return
 		}
 		issueCSRFCookie(w, r, cfg.RefreshTTL(), true)
-		writeJSON(w, map[string]any{"ok": true})
+		writeJSON(w, okResponse{OK: true})
 	})
 
 	// Logout ends this session only (it used to sign the user out on every
@@ -195,14 +244,14 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 		}
 		if u, err := users.FindByID(uid); err == nil {
 			// Minimal shape expected by FE
-			writeJSON(w, map[string]any{
-				"user": map[string]any{
-					"id":       u.ID,
-					"username": u.Username,
-					"roles":    u.Roles,
-					"isAdmin":  hasRole(u.Roles, "admin"),
+			writeJSON(w, sessionInfo{
+				User: sessionUser{
+					ID:       u.ID,
+					Username: u.Username,
+					Roles:    u.Roles,
+					IsAdmin:  hasRole(u.Roles, "admin"),
 				},
-				"expiresAt": time.Now().Add(cfg.AccessTTL()).UTC().Format(time.RFC3339),
+				ExpiresAt: time.Now().Add(cfg.AccessTTL()).UTC().Format(time.RFC3339),
 			})
 			return
 		}
@@ -224,16 +273,16 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 			list := mgr.ListByUser(uid)
 			// mark current
 			curSID := r.Header.Get("X-SID")
-			out := make([]map[string]any, 0, len(list))
+			out := make([]sessionView, 0, len(list))
 			for _, s := range list {
-				out = append(out, map[string]any{
-					"sid":        s.SID,
-					"createdAt":  s.CreatedAt,
-					"lastSeenAt": s.LastSeen,
-					"expiresAt":  s.ExpiresAt,
-					"ipPrefix":   s.IPPrefix,
-					"userAgent":  s.UserAgent,
-					"current":    s.SID == curSID,
+				out = append(out, sessionView{
+					SID:        s.SID,
+					CreatedAt:  s.CreatedAt,
+					LastSeenAt: s.LastSeen,
+					ExpiresAt:  s.ExpiresAt,
+					IPPrefix:   s.IPPrefix,
+					UserAgent:  s.UserAgent,
+					Current:    s.SID == curSID,
 				})
 			}
 			writeJSON(w, out)
@@ -244,7 +293,7 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			var body struct{ Scope, SID string }
+			var body sessionRevokeRequest
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			if body.Scope == "" {
 				body.Scope = "current"
@@ -285,14 +334,14 @@ func (d *routeDeps) registerAuth(r chi.Router) {
 				httpx.WriteError(w, http.StatusBadRequest, "invalid scope")
 				return
 			}
-			writeJSON(w, map[string]any{"ok": true})
+			writeJSON(w, okResponse{OK: true})
 		})
 	})
 
 	r.Get("/api/v1/auth/me", func(w http.ResponseWriter, r *http.Request) {
 		if uid, ok := signedInUID(r); ok {
 			if u, err := users.FindByID(uid); err == nil {
-				writeJSON(w, map[string]any{"user": map[string]any{"id": u.ID, "username": u.Username, "roles": u.Roles}})
+				writeJSON(w, meResponse{User: meUser{ID: u.ID, Username: u.Username, Roles: u.Roles}})
 				return
 			}
 		}

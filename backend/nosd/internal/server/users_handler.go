@@ -77,6 +77,16 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"new_password"`
 }
 
+// resetPasswordRequest is an admin's new password for another user.
+type resetPasswordRequest struct {
+	Password string `json:"password"`
+}
+
+// passwordChanged answers a user's own password change.
+type passwordChanged struct {
+	Success bool `json:"success"`
+}
+
 // systemAccounts keeps a user's Unix/SMB account (file sharing) in step with
 // their nOS account: same name, same password.
 type systemAccounts interface {
@@ -364,9 +374,7 @@ func (h *UsersHandler) setPassword(ctx context.Context, u *userstore.User, passw
 // end and a lockout is cleared.
 func (h *UsersHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	userID := chi.URLParam(r, "id")
-	var req struct {
-		Password string `json:"password"`
-	}
+	var req resetPasswordRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
 		httpx.WriteTypedError(w, http.StatusBadRequest, "user.invalid_body", "Invalid request body", 0)
 		return
@@ -424,7 +432,7 @@ func (h *UsersHandler) ChangeOwnPassword(w http.ResponseWriter, r *http.Request)
 	if err := h.sessions.RevokeOthers(u.ID, caller.SID); err != nil {
 		log.Error().Err(err).Str("uid", u.ID).Msg("revoke sessions after password change")
 	}
-	writeJSON(w, map[string]bool{"success": true})
+	writeJSON(w, passwordChanged{Success: true})
 }
 
 // DisableTwoFactor turns off a user's two-factor sign-in and recovery codes.
