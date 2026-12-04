@@ -67,6 +67,25 @@
           "licence",
           "NCL v1.0, source-available"
         ]
+      ],
+      "narrowWidth": 430,
+      "narrowRows": [
+        [
+          "version",
+          "v0.9.5-pre-alpha"
+        ],
+        [
+          "tagged",
+          "2 Sep 2025"
+        ],
+        [
+          "state",
+          "pre-alpha"
+        ],
+        [
+          "licence",
+          "NCL v1.0"
+        ]
       ]
     }
   ]

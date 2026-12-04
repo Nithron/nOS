@@ -92,12 +92,16 @@ const header = (t, words) => {
   return svg(WIDTH, 40, text('>', 0, 8, 3, t.dim) + text(words, 30, 8, 3, t.ink) + rect(30 + w + 18, 18, WIDTH - (30 + w + 18), 2, t.hair), words);
 };
 
-/** A plate of key and value lines, as a terminal prints them. A value may carry a status colour. */
-const plate = (t, p) => {
-  const h = 28 + 22 + p.rows.length * 22 + 26;
-  const body = windowChrome(t, WIDTH, h, p.title) + text('$', 26, 44, 2, t.dim) + text(p.command, 50, 44, 2, t.ink2)
-    + p.rows.map(([k, v, status], i) => text(k, 26, 72 + i * 22, 2, t.dim) + text(v, 26 + p.keyWidth * ADVANCE * 2, 72 + i * 22, 2, status ? t[status] : t.ink)).join('');
-  return svg(WIDTH, h, body, p.label);
+/** A plate of key and value lines, as a terminal prints them. A value may
+ * carry a status colour. The narrow one (phones) has its own, shorter rows. */
+const plate = (t, p, narrow) => {
+  const W = narrow ? p.narrowWidth : WIDTH; const rows = narrow ? p.narrowRows : p.rows;
+  const h = 28 + 22 + rows.length * 22 + 26;
+  const body = windowChrome(t, W, h, p.title) + text('$', 26, 44, 2, t.dim) + text(p.command, 50, 44, 2, t.ink2)
+    + rows.map(([k, v, status], i) => text(k, 26, 72 + i * 22, 2, t.dim) + text(v, 26 + p.keyWidth * ADVANCE * 2, 72 + i * 22, 2, status ? t[status] : t.ink)).join('');
+  const over = rows.find(([, v]) => 26 + (p.keyWidth + v.length) * ADVANCE * 2 > W - 26);
+  if (over) throw new Error(`plate ${p.id}: "${over[1]}" runs past the edge`);
+  return svg(W, h, body, p.label);
 };
 
 /**
@@ -174,6 +178,9 @@ for (const [theme, t] of Object.entries(THEMES)) {
   write(`hero-${theme}.svg`, hero(t, DATA.hero, theme, false));
   write(`hero-narrow-${theme}.svg`, hero(t, DATA.hero, theme, true));
   for (const words of DATA.headers) write(`h-${slug(words)}-${theme}.svg`, header(t, words));
-  for (const p of DATA.plates) write(`plate-${p.id}-${theme}.svg`, plate(t, p));
+  for (const p of DATA.plates) {
+    write(`plate-${p.id}-${theme}.svg`, plate(t, p, false));
+    if (p.narrowRows) write(`plate-${p.id}-narrow-${theme}.svg`, plate(t, p, true));
+  }
 }
 console.log(`${made.length} pictures written to ${here}`);

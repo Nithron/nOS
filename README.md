@@ -9,7 +9,7 @@ nOS is a Linux-based operating system for NAS and homelab machines, built on Deb
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/h-status-dark.svg"><img src="assets/readme/h-status-light.svg" alt="status" width="100%"></picture></p>
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/plate-status-dark.svg"><img src="assets/readme/plate-status-light.svg" alt="Version: v0.9.5-pre-alpha, tagged on 2 Sep 2025. State: pre-alpha, working toward 1.0. Licence: Nithron Community License v1.0, source-available." width="100%"></picture></p>
+<p><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/readme/plate-status-narrow-dark.svg"><source media="(max-width: 600px)" srcset="assets/readme/plate-status-narrow-light.svg"><source media="(prefers-color-scheme: dark)" srcset="assets/readme/plate-status-dark.svg"><img src="assets/readme/plate-status-light.svg" alt="Version: v0.9.5-pre-alpha, tagged on 2 Sep 2025. State: pre-alpha, working toward 1.0. Licence: Nithron Community License v1.0, source-available." width="100%"></picture></p>
 
 What is left before 1.0 is in [docs/dev/pre-v1-plan.md](docs/dev/pre-v1-plan.md), and ideas for after it in [docs/dev/v2-notes.md](docs/dev/v2-notes.md). Every change runs the [CI checks](https://github.com/Nithron/nOS/actions/workflows/ci.yml): the tests, and the live passes against a real nosd and nos-agent; a change to the packaging also installs the ISO in QEMU.
 
