@@ -1,7 +1,9 @@
 # F-1: end-to-end encrypted sync shares (design, for review)
 
-Status: **design, waiting for review** (pre-v1 plan F-1, step 1). No code
-before the review. Decisions proposed here are D-20 in the plan's log.
+Status: **design, reviewed** (pre-v1 plan F-1, step 1). Thiago answered the
+five review questions on 2026-12-04 (below, "Thiago's answers"): the design
+stands as written for v1. The decision is D-20 in the plan's log; what he
+moved to later versions is in `docs/dev/v2-notes.md`.
 
 Revision 3 (2026-12-03): after two rounds of an independent security
 review. Revision 1 had two critical problems (a server could hand a new
@@ -373,6 +375,20 @@ New on nOS:
    in the UI and the docs.
 5. Primitives: ChaCha20-Poly1305 with derived 12-byte nonces rather than the
    plan's XChaCha20, and Google Tink as a new dependency on Android.
+
+## Thiago's answers (2026-12-04)
+
+1. **Recovery:** the recovery key only, as designed. Recovery by an
+   administrator or by Nithron (key escrow) is a possible option for a
+   future enterprise edition of nOS, not for v1.
+2. **Sync only:** as designed.
+3. **Only new, empty shares, fixed:** as designed for v1. Converting an
+   existing share is for v2.
+4. **What isn't protected:** agreed, stated in the UI and the docs as
+   listed; to be reviewed again for v2 (size padding, a signed manifest
+   against rollback).
+5. **Primitives:** ChaCha20-Poly1305 with derived nonces, and Google Tink
+   on Android.
 
 ## Changes in revision 3 (after the second review)
 
