@@ -14,6 +14,7 @@ import {errorMessage} from '../stores/authStore';
 import {ConfirmDialog} from './ConfirmDialog';
 import {PinStateLine} from './PinState';
 import {showToast} from './Toast';
+import {KeepOnDeviceIcon} from './icons';
 import {Toggle} from './Toggle';
 import {fileName} from '../utils/format';
 
@@ -83,6 +84,7 @@ export function KeepOnPhone({
     <View>
       <Toggle
         label="Keep on this phone"
+        icon={KeepOnDeviceIcon}
         detail={detail}
         value={pinned}
         disabled={byFolder !== null}
