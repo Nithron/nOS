@@ -61,8 +61,8 @@ export default function Snapshots() {
   
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+      {/* Header: the button goes under the title on a narrow screen. */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="screen-title">Snapshots</h1>
           <p className="text-muted-foreground">
@@ -71,7 +71,7 @@ export default function Snapshots() {
         </div>
         <button
           onClick={() => setShowCreateDialog(true)}
-          className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
+          className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
         >
           <AddIcon className="w-4 h-4 mr-2" />
           Create snapshot
@@ -137,13 +137,14 @@ export default function Snapshots() {
           <div className="divide-y">
             {snapshots.map((snapshot) => (
               <div key={snapshot.id} className="p-4 hover:bg-ink/[.09] transition-colors">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center space-x-3">
-                      <PoolIcon className="w-5 h-5 text-primary" />
-                      <div>
-                        <p className="font-medium">{snapshot.path}</p>
-                        <div className="flex items-center space-x-4 mt-1 text-sm text-muted-foreground">
+                {/* On a narrow screen the details wrap and the actions go below. */}
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <div className="min-w-0 flex-1 basis-64">
+                    <div className="flex items-center gap-3">
+                      <PoolIcon className="w-5 h-5 shrink-0 text-primary" />
+                      <div className="min-w-0">
+                        <p className="break-all font-medium">{snapshot.path}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                           <span>Subvolume: {snapshot.subvolume}</span>
                           <span>•</span>
                           <span>
@@ -163,7 +164,7 @@ export default function Snapshots() {
                           )}
                         </div>
                         {snapshot.tags && snapshot.tags.length > 0 && (
-                          <div className="flex items-center space-x-2 mt-2">
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
                             {snapshot.tags.map((tag: any) => (
                               <span
                                 key={tag}
@@ -178,7 +179,7 @@ export default function Snapshots() {
                     </div>
                   </div>
                   
-                  <div className="flex items-center space-x-2">
+                  <div className="ml-8 flex shrink-0 items-center gap-2">
                     <button
                       onClick={() => handleRestore(snapshot)}
                       className="btn btn-line min-h-8 px-3"

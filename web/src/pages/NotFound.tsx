@@ -7,7 +7,7 @@ export function NotFound() {
   const { pathname } = useLocation()
 
   return (
-    <div className="mx-auto max-w-xl py-16">
+    <div className="mx-auto max-w-xl px-6 py-16">
       <h1 className="screen-title">Page not found</h1>
       <p className="mt-4 text-ink-2">
         nOS has no page at <span className="font-mono text-ink">{pathname}</span>.
