@@ -57,7 +57,7 @@ src/stores/       zustand stores: the pairing, shares/activity/conflicts
 src/screens/      auth (welcome, QR scanner, paste link), files, main tabs, settings
 src/theme/        the Nithron tokens (a copy of @nithron/tokens 0.4.0) and the app's one mapping onto them
 src/components/   icons by meaning, the pixel layer (marks, meters, loading), buttons, fields, the dialog, the toast
-src/vendor/       the shared pixel icons (@nithron/icons 0.2.0), copied whole
+src/vendor/       the shared pixel icons (@nithron/icons 0.3.0), copied whole
 assets/fonts/     Mona Sans, Monaspace Neon and Nithron Pixel, with their licences (linked by react-native.config.js)
 android/app/src/main/java/com/nithron/sync/pinning/   key pinning for React Native's HTTP client
 __tests__/        Jest tests (pairing link, WebDAV, client, theme, components, identity); android/app/src/test: JVM tests for pinning

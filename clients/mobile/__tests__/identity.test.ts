@@ -91,7 +91,7 @@ describe('colour lives only in the tokens file', () => {
       join(ROOT, VENDOR, 'nithron-icons/index.js'),
       'utf8',
     ).split('\n')[0];
-    expect(first).toMatch(/^\/\/ @nithron\/icons 0\.2\.0, /);
+    expect(first).toMatch(/^\/\/ @nithron\/icons 0\.3\.0, /);
     expect(first).toContain('Nithron Community License v1.0');
   });
 });
