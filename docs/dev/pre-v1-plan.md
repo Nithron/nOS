@@ -2939,6 +2939,15 @@ described above.
      strip scrolls; the rows are keyed by name and protocol, with a test
      that fails on the duplicate key without the fix.
 
+153. **The 404 page and the snapshots list didn't fit a phone's width.**
+     Found capturing the new icons (2026-12-05). The 404 page had no
+     side margin, so its text touched the screen's edge. The snapshots
+     list put each snapshot's path, details and actions in one row: the
+     page grew wider than the screen and opened scrolled sideways (seen
+     behind the restore dialog). **Fixed** (#150): the 404 has its
+     margin; the snapshots header wraps, each path breaks where it must,
+     the details wrap, and the actions go below on a narrow screen.
+
 143. **Alert channels gave their secrets out, and reading one destroyed
      them.** `GET /monitor/alerts/channels` answered every channel with
      its SMTP password, webhook signing secret and ntfy password or token
