@@ -7,8 +7,14 @@ import renderer, {
 } from 'react-test-renderer';
 
 import {ConfirmDialog} from '../src/components/ConfirmDialog';
-import {ConflictsIcon, FolderIcon, OkIcon} from '../src/components/icons';
+import {
+  ConflictsIcon,
+  FolderIcon,
+  KeepOnDeviceIcon,
+  OkIcon,
+} from '../src/components/icons';
 import {Meter, StatusMark, Working} from '../src/components/pixel';
+import {Toggle} from '../src/components/Toggle';
 import {icons} from '../src/vendor/nithron-icons';
 import {iconSide} from '../src/theme/pixel';
 import {rectsOf} from '../src/theme/pixelCells';
@@ -67,6 +73,45 @@ describe('icons', () => {
     const tree = render(<ConflictsIcon color={INK} />);
     expect(tree.toJSON()).toBeNull();
     expect(ConflictsIcon.drawn).toBe(false);
+  });
+});
+
+describe('Toggle', () => {
+  /** The ink cells drawn in the row: the icon's, if any (the switch draws none in ink). */
+  const inkCells = (tree: ReactTestRenderer) =>
+    tree.root.findAll(
+      n =>
+        typeof n.type === 'string' &&
+        StyleSheet.flatten(n.props.style)?.position === 'absolute' &&
+        StyleSheet.flatten(n.props.style)?.backgroundColor === INK,
+    );
+
+  it("shows the feature's icon beside its label, hidden from the screen reader", () => {
+    const tree = render(
+      <Toggle
+        label="Keep on this phone"
+        icon={KeepOnDeviceIcon}
+        value={false}
+        onChange={() => {}}
+      />,
+    );
+    expect(inkCells(tree)).toHaveLength(
+      rectsOf(icons['keep-on-device'].path).length,
+    );
+    const box = tree.root.findAll(
+      n => n.props.importantForAccessibility === 'no-hide-descendants',
+    );
+    expect(box.length).toBeGreaterThan(0);
+    expect(tree.root.findAllByType(Text)[0].props.children).toBe(
+      'Keep on this phone',
+    );
+  });
+
+  it('is words and the switch alone without an icon', () => {
+    const tree = render(
+      <Toggle label="Wi-Fi only" value={false} onChange={() => {}} />,
+    );
+    expect(inkCells(tree)).toHaveLength(0);
   });
 });
 

@@ -52,6 +52,7 @@ export const FailedIcon = pixelIcon('failed');
 export const RunningIcon = pixelIcon('running');
 export const OffIcon = pixelIcon('off');
 export const NoticeIcon = pixelIcon('notice');
+export const ConflictsIcon = pixelIcon('conflicts');
 
 /** The state of a thing, as the set's state icon beside its word. */
 export type MarkState = 'ok' | 'warning' | 'failed' | 'running' | 'off' | 'notice';

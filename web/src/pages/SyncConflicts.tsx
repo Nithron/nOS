@@ -5,7 +5,7 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronRightIcon, ChosenIcon, CopyIcon, FileIcon, RefreshIcon, ServerIcon, SyncIcon, WarningIcon } from '@/components/icons'
+import { ChevronRightIcon, ChosenIcon, ConflictsIcon, CopyIcon, FileIcon, RefreshIcon, ServerIcon, SyncIcon, WarningIcon } from '@/components/icons'
 
 import { Button } from '@/components/ui/button';
 import {
@@ -154,6 +154,7 @@ export default function SyncConflicts() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
+            <ConflictsIcon className="h-4 w-4" />
             Unresolved conflicts
           </CardTitle>
           <CardDescription>

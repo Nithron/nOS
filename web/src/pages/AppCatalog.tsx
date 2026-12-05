@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AppIcon, ChevronRightIcon, DownloadIcon, FailedIcon, NoticeIcon, OkIcon, RestartIcon, SearchIcon, SecurityIcon, StartIcon, StopIcon, WorkingIcon } from '@/components/icons'
+import { AppIcon, ChevronRightIcon, DownloadIcon, FailedIcon, GridViewIcon, ListViewIcon, NoticeIcon, OkIcon, RestartIcon, SearchIcon, SecurityIcon, StartIcon, StopIcon, WorkingIcon } from '@/components/icons'
 import { appsApi } from '../api/apps';
 import type { CatalogEntry, InstalledApp } from '../api/apps.types';
 import { cn } from '../lib/utils';
@@ -383,8 +383,9 @@ export function AppCatalog() {
               role="radio"
               aria-checked={viewMode === m}
               onClick={() => setViewMode(m)}
-              className={cn('min-h-8 px-3', viewMode === m ? 'bg-ink text-page' : 'hover:bg-ink/[.09]')}
+              className={cn('inline-flex min-h-8 items-center gap-2 px-3', viewMode === m ? 'bg-ink text-page' : 'hover:bg-ink/[.09]')}
             >
+              {m === 'grid' ? <GridViewIcon className="h-4 w-4" /> : <ListViewIcon className="h-4 w-4" />}
               {m === 'grid' ? 'Grid' : 'List'}
             </button>
           ))}

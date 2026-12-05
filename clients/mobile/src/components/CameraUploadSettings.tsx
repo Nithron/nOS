@@ -22,7 +22,7 @@ import {Button} from './Button';
 import {Field} from './Field';
 import {Group, InfoRow} from './layout';
 import {StatusMark} from './pixel';
-import {CheckIcon} from './icons';
+import {CameraUploadIcon, CheckIcon} from './icons';
 import {showToast} from './Toast';
 import {Toggle} from './Toggle';
 import {formatDateTime} from '../utils/datetime';
@@ -118,6 +118,7 @@ export function CameraUploadSettings(): React.JSX.Element | null {
     <Group label="Camera upload">
       <Toggle
         label="Upload new photos and videos"
+        icon={CameraUploadIcon}
         detail="To a folder on the NAS. Nothing is deleted from this phone."
         value={s.enabled}
         onChange={turn}

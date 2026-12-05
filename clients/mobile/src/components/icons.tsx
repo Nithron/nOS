@@ -93,6 +93,7 @@ export const WorkingIcon = pixelIcon('running', 'WorkingIcon');
 export const OfflineIcon = pixelIcon('off', 'OfflineIcon');
 
 export const BackIcon = pixelIcon('back', 'BackIcon');
+export const CameraUploadIcon = pixelIcon('camera-upload', 'CameraUploadIcon');
 export const ChevronRightIcon = pixelIcon('chevron-right', 'ChevronRightIcon');
 export const CloseIcon = pixelIcon('close', 'CloseIcon');
 export const ConflictsIcon = wordsOnly('ConflictsIcon');
@@ -103,6 +104,7 @@ export const EditIcon = pixelIcon('edit', 'EditIcon');
 export const FileIcon = pixelIcon('file', 'FileIcon');
 export const FolderIcon = pixelIcon('folder', 'FolderIcon');
 export const HistoryIcon = pixelIcon('history', 'HistoryIcon');
+export const KeepOnDeviceIcon = pixelIcon('keep-on-device', 'KeepOnDeviceIcon');
 export const OpenExternalIcon = pixelIcon('external-link', 'OpenExternalIcon');
 export const PairingLinkIcon = wordsOnly('PairingLinkIcon');
 export const PhoneIcon = pixelIcon('device-phone', 'PhoneIcon');

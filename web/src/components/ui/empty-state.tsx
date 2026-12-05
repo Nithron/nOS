@@ -17,6 +17,12 @@ interface EmptyStateProps {
   className?: string
   /** 16 px inside a group, 24 px when it is the whole screen. */
   size?: 'group' | 'screen'
+  /**
+   * The empty state of a whole screen (no pools, no shares): one drawing at
+   * 32 px above the sentence, its left edge on the heading's. A small panel or a table row keeps the
+   * sentence alone.
+   */
+  picture?: boolean
 }
 
 const variantConfig: Record<
@@ -49,11 +55,14 @@ export function EmptyState({
   action,
   className,
   size = 'group',
+  picture = false,
 }: EmptyStateProps) {
   const config = variantConfig[variant]
-  // No picture until the shared pixel pictures arrive: the sentence and its
-  // one action, left-aligned. `icon` is kept for callers and not drawn.
+  // The sentence and its one action, left-aligned. The drawing is the
+  // variant's own (empty, not found, unreachable), and only on a whole
+  // screen; `icon` is kept for callers and not drawn.
   void icon
+  const Picture = config.icon
 
   return (
     <div
@@ -62,6 +71,7 @@ export function EmptyState({
         className
       )}
     >
+      {picture && <Picture className="mb-4 h-8 w-8" />}
       <h3 className={cn('pixel-display mb-2', size === 'screen' && 'pixel-24')}>{title || config.defaultTitle}</h3>
       {description && (
         <p className="mb-6 max-w-sm text-sm text-ink-2">

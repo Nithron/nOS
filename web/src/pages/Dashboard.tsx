@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { useState } from 'react'
-import { WorkingIcon, AppIcon, CpuIcon, FailedIcon, FolderIcon, MemoryIcon, NoticeIcon, QuickIcon, RefreshIcon, WarningIcon } from '@/components/icons'
+import { WorkingIcon, AppIcon, CpuIcon, FailedIcon, FolderIcon, MemoryIcon, NoticeIcon, RefreshIcon, WarningIcon } from '@/components/icons'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -529,7 +529,6 @@ function MaintenanceWidget({ data, isLoading }: any) {
     switch (state) {
       case 'running':
         return <Badge variant="default" className="gap-1">
-          <QuickIcon className="h-3 w-3" />
           Running
         </Badge>
       case 'unknown':

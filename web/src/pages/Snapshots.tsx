@@ -4,6 +4,8 @@ import { confirmAction } from '@/components/ui/confirm';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { AddIcon, DeleteIcon, PoolIcon, RefreshIcon } from '@/components/icons'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Button } from '@/components/ui/button'
 import { backupApi } from '@/api/backup';
 import { SnapshotTargets } from '@/components/backup/SnapshotTargets';
 import { RestoreFromSnapshot } from '@/components/backup/restore/RestoreFromSnapshot';
@@ -122,17 +124,17 @@ export default function Snapshots() {
             Loading snapshots...
           </div>
         ) : snapshots.length === 0 ? (
-          <div className="p-8 text-center">
-            <PoolIcon className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-            <p className="text-muted-foreground mb-4">No snapshots found</p>
-            <button
-              onClick={() => setShowCreateDialog(true)}
-              className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
-            >
-              <AddIcon className="w-4 h-4 mr-2" />
-              Create first snapshot
-            </button>
-          </div>
+          <EmptyState
+            picture
+            className="px-8"
+            title="No snapshots found"
+            action={
+              <Button size="sm" onClick={() => setShowCreateDialog(true)}>
+                <AddIcon className="h-4 w-4" />
+                Create first snapshot
+              </Button>
+            }
+          />
         ) : (
           <div className="divide-y">
             {snapshots.map((snapshot) => (
