@@ -320,9 +320,9 @@ export function NetworkSettings() {
                 .map((rule) => (
                   <div
                     key={rule.id}
-                    className="flex items-center justify-between p-2 rounded-lg bg-muted/50"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 p-2 rounded-lg bg-muted/50"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
                       {rule.type === 'allow' ? (
                         <OkIcon className="h-4 w-4 text-status-ok-text" />
                       ) : (
@@ -330,10 +330,15 @@ export function NetworkSettings() {
                       )}
                       <span className="text-sm">{rule.description}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {rule.protocol && <Badge variant="outline">{rule.protocol}</Badge>}
                       {rule.dest_port && <Badge variant="outline">:{rule.dest_port}</Badge>}
-                      {rule.source_cidr && <Badge variant="outline">{rule.source_cidr}</Badge>}
+                      {/* The source list wraps at its commas on a narrow screen. */}
+                      {rule.source_cidr && (
+                        <Badge variant="outline" className="max-w-full whitespace-normal break-words">
+                          {rule.source_cidr.split(',').join(', ')}
+                        </Badge>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -451,7 +456,7 @@ export function NetworkSettings() {
           net.panel
         ) : (
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-            <TabsList>
+            <TabsList className="max-w-full overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="firewall">Firewall</TabsTrigger>
               <TabsTrigger value="wireguard">WireGuard</TabsTrigger>

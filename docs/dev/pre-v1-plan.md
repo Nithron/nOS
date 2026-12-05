@@ -2924,6 +2924,21 @@ described above.
 
 ### Found while fixing
 
+152. **Two pages broke at a phone's width, and the dashboard's shares
+     widget gave React two rows the same key.** Found capturing screens
+     with made-up data for nithron.com (2026-12-05). At 390 px, Updates
+     squeezed "Check for updates" into three lines, broke each snapshot's
+     id at every hyphen and wrapped "Roll back"; the firewall rules put
+     their words one per line beside the badges, the source list ran off
+     the edge, and the tabs cut off "HTTPS/TLS". The shares widget keys
+     its rows by share name, but a share on SMB and NFS is two rows.
+     **Fixed** (#149): the header wraps, the snapshot id is one
+     monospace line that breaks evenly, the actions keep their words and
+     drop below on a narrow screen; the rule rows wrap with the badges
+     under the words and the source list wrapping at its commas; the tab
+     strip scrolls; the rows are keyed by name and protocol, with a test
+     that fails on the duplicate key without the fix.
+
 143. **Alert channels gave their secrets out, and reading one destroyed
      them.** `GET /monitor/alerts/channels` answered every channel with
      its SMTP password, webhook signing secret and ntfy password or token

@@ -244,8 +244,8 @@ export default function Updates() {
 
   return (
     <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+      {/* Header: the button goes under the title on a narrow screen. */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="screen-title">System updates</h1>
           <p className="text-ink-2 mt-1">Manage system updates and snapshots</p>
@@ -253,7 +253,7 @@ export default function Updates() {
         <button
           onClick={() => checkForUpdates()}
           disabled={isChecking || busy}
-          className="btn btn-primary"
+          className="btn btn-primary shrink-0 whitespace-nowrap"
         >
           {isChecking ? <WorkingIcon className="h-4 w-4" /> : <RefreshIcon className="h-4 w-4" />}
           {isChecking ? 'Checking' : 'Check for updates'}
@@ -517,13 +517,13 @@ export default function Updates() {
               snapshots.snapshots.map((snapshot: UpdateSnapshot) => (
                 <div
                   key={snapshot.id}
-                  className="flex items-center justify-between border-b border-hairline py-4"
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline py-4"
                 >
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1 basis-64">
                     <div className="flex items-center gap-3">
                       <SnapshotIcon className="w-5 h-5 text-ink-2" />
                       <div>
-                        <p className="text-ink font-medium">{snapshot.id}</p>
+                        <p className="break-all font-mono text-sm text-ink">{snapshot.id}</p>
                         <p className="text-sm text-ink-2">
                           {formatDateTime(snapshot.created_at)} • {formatBytes(snapshot.size)}
                         </p>
@@ -534,12 +534,12 @@ export default function Updates() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="ml-6 flex shrink-0 items-center gap-2">
                     {snapshot.can_rollback && (
                       <button
                         onClick={() => handleRollback(snapshot.id)}
                         disabled={busy}
-                        className="p-2 text-ink-2 hover:bg-ink/[.09] hover:text-ink"
+                        className="whitespace-nowrap p-2 text-ink-2 hover:bg-ink/[.09] hover:text-ink"
                       >
                         Roll back
                       </button>
