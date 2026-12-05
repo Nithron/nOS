@@ -534,7 +534,7 @@ export default function Updates() {
                     </div>
                   </div>
 
-                  <div className="ml-8 flex shrink-0 items-center gap-2">
+                  <div className="ml-6 flex shrink-0 items-center gap-2">
                     {snapshot.can_rollback && (
                       <button
                         onClick={() => handleRollback(snapshot.id)}
