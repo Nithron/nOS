@@ -19,7 +19,7 @@ interface EmptyStateProps {
   size?: 'group' | 'screen'
   /**
    * The empty state of a whole screen (no pools, no shares): one drawing at
-   * 16 px above the sentence. A small panel or a table row keeps the
+   * 32 px above the sentence, its left edge on the heading's. A small panel or a table row keeps the
    * sentence alone.
    */
   picture?: boolean
@@ -71,7 +71,7 @@ export function EmptyState({
         className
       )}
     >
-      {picture && <Picture className="mb-4 h-4 w-4" />}
+      {picture && <Picture className="mb-4 h-8 w-8" />}
       <h3 className={cn('pixel-display mb-2', size === 'screen' && 'pixel-24')}>{title || config.defaultTitle}</h3>
       {description && (
         <p className="mb-6 max-w-sm text-sm text-ink-2">
