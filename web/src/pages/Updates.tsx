@@ -9,6 +9,7 @@ import {
   DeleteIcon,
   DownloadIcon,
   RefreshIcon,
+  RollBackIcon,
   ServerIcon,
   SnapshotIcon,
   TimeIcon,
@@ -539,8 +540,9 @@ export default function Updates() {
                       <button
                         onClick={() => handleRollback(snapshot.id)}
                         disabled={busy}
-                        className="whitespace-nowrap p-2 text-ink-2 hover:bg-ink/[.09] hover:text-ink"
+                        className="flex items-center gap-2 whitespace-nowrap p-2 text-ink-2 hover:bg-ink/[.09] hover:text-ink"
                       >
+                        <RollBackIcon className="h-4 w-4" />
                         Roll back
                       </button>
                     )}

@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { CopyIcon, DownloadIcon, FailedIcon, KeyIcon, OkIcon, PhoneIcon, RefreshIcon, TwoFactorIcon, WarningIcon, WorkingIcon } from '@/components/icons'
+import { CopyIcon, DownloadIcon, KeyIcon, OkIcon, PhoneIcon, RefreshIcon, SecurityOffIcon, TwoFactorIcon, WarningIcon, WorkingIcon } from '@/components/icons'
 import {
   useTOTPStatus,
   useEnrollTOTP,
@@ -140,7 +140,7 @@ export function TwoFactorSettings() {
                   </Badge>
                 ) : (
                   <Badge variant="secondary">
-                    <FailedIcon className="h-3 w-3 mr-1" />
+                    <SecurityOffIcon className="h-3 w-3 mr-1" />
                     Disabled
                   </Badge>
                 )}

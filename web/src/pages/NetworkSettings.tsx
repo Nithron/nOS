@@ -29,6 +29,7 @@ import {
   InternetIcon,
   KeyIcon,
   OkIcon,
+  QuickIcon,
   SettingsIcon,
   TimeIcon,
   WarningIcon,
@@ -240,7 +241,10 @@ export function NetworkSettings() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Quick actions</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <QuickIcon className="h-4 w-4" />
+            Quick actions
+          </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => navigate('/settings/network/wizard')}>

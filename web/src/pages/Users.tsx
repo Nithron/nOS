@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatDateTime } from '@/lib/datetime'
-import { AddUserIcon, DeleteIcon, KeyIcon, SecurityOffIcon } from '@/components/icons'
+import { AddUserIcon, DeleteIcon, KeyIcon } from '@/components/icons'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card } from '@/components/ui/card-enhanced'
 import { Button } from '@/components/ui/button'
@@ -356,7 +356,6 @@ function UserRow({
               disabled={disableTwoFactor.isPending}
               title="Turn off two-factor sign-in"
             >
-              <SecurityOffIcon className="h-4 w-4" aria-hidden />
               <span className="sr-only">Turn off two-factor sign-in for {user.username}</span>
             </Button>
           )}

@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AppIcon, ChevronRightIcon, DownloadIcon, FailedIcon, NoticeIcon, OkIcon, RestartIcon, SearchIcon, SecurityIcon, StartIcon, StopIcon, WorkingIcon } from '@/components/icons'
+import { AppIcon, ChevronRightIcon, DevelopmentIcon, DownloadIcon, FailedIcon, MediaIcon, NoticeIcon, OkIcon, RestartIcon, SearchIcon, SecurityIcon, StartIcon, StopIcon, UtilitiesIcon, WorkingIcon, type IconComponent } from '@/components/icons'
 import { appsApi } from '../api/apps';
 import type { CatalogEntry, InstalledApp } from '../api/apps.types';
 import { cn } from '../lib/utils';
@@ -14,6 +14,15 @@ import { toast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
 
 // Animation variants
+// The catalog's categories that have a drawing, each shown beside its word
+// in the filter. The others (productivity, storage, entertainment and so on)
+// stay words only.
+const categoryIcons: Readonly<Record<string, IconComponent>> = {
+  development: DevelopmentIcon,
+  media: MediaIcon,
+  utilities: UtilitiesIcon,
+};
+
 const containerVariants: any = {
   hidden: { opacity: 0 },
   visible: {
@@ -431,6 +440,7 @@ export function AppCatalog() {
                 All categories
               </button>
               {categories.map((cat) => {
+                const CategoryIcon = categoryIcons[cat];
                 return (
                   <button
                     key={cat}
@@ -441,6 +451,7 @@ export function AppCatalog() {
                       selectedCategory === cat ? 'border-ink bg-ink text-page' : 'border-rule hover:border-ink'
                     )}
                   >
+                    {CategoryIcon && <CategoryIcon className="h-4 w-4" />}
                     {cat}
                   </button>
                 );

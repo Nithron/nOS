@@ -5,7 +5,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ActivityIcon, ChevronLeftIcon, ChevronRightIcon, DeleteIcon, DownloadIcon, FailedIcon, FileChangedIcon, FileIcon, OkIcon, RefreshIcon, StatisticsIcon, TimeIcon, UploadIcon, WarningIcon } from '@/components/icons'
+import { ActivityIcon, ChevronLeftIcon, ChevronRightIcon, DeleteIcon, DownloadIcon, FailedIcon, FileIcon, OkIcon, RefreshIcon, StatisticsIcon, TimeIcon, UploadIcon, WarningIcon } from '@/components/icons'
 
 import { Button } from '@/components/ui/button';
 import {
@@ -91,8 +91,10 @@ export default function SyncActivityPage() {
         return <DownloadIcon className="h-4 w-4 text-status-ok-text" />;
       case 'delete':
         return <DeleteIcon className="h-4 w-4 text-status-failed-text" />;
+      // A rename has no icon on its row: file-changed belongs to the
+      // conflicts screen only.
       case 'rename':
-        return <FileChangedIcon className="h-4 w-4 text-status-warning-text" />;
+        return null;
       case 'conflict':
         return <WarningIcon className="h-4 w-4 text-status-warning-text" />;
       default:

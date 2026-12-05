@@ -261,6 +261,7 @@ export function Storage() {
             ) : (
               <EmptyState
                 icon={PoolIcon}
+                picture
                 title="No storage pools"
                 description="A pool joins disks into one place for your shares and apps."
                 action={

@@ -190,6 +190,7 @@ export function SharesList() {
 				<div className="flex-1 flex items-center justify-center p-8">
 					<EmptyState
 						icon={ShareIcon}
+						picture
 						title="No shares configured"
 						description="Create your first network share to enable file access over SMB or NFS"
 						action={

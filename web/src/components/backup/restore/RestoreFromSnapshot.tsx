@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CopyIcon, FailedIcon, OkIcon } from '@/components/icons'
+import { CopyIcon, FailedIcon, OkIcon, RollBackIcon } from '@/components/icons'
 import {
   Dialog,
   DialogContent,
@@ -227,6 +227,7 @@ export function RestoreFromSnapshot({ snapshot, shareName, onClose }: Props) {
                   aria-disabled={!understood || busy}
                   onClick={() => !busy && rollBack()}
                 >
+                  <RollBackIcon className="h-4 w-4" />
                   {rollback.kind === 'running'
                     ? 'Rolling back'
                     : rollback.kind === 'failed'

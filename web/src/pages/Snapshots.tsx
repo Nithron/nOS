@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { confirmAction } from '@/components/ui/confirm';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
-import { AddIcon, DeleteIcon, PoolIcon, RefreshIcon } from '@/components/icons'
+import { AddIcon, DeleteIcon, EmptyIcon, PoolIcon, RefreshIcon } from '@/components/icons'
 import { backupApi } from '@/api/backup';
 import { SnapshotTargets } from '@/components/backup/SnapshotTargets';
 import { RestoreFromSnapshot } from '@/components/backup/restore/RestoreFromSnapshot';
@@ -123,7 +123,7 @@ export default function Snapshots() {
           </div>
         ) : snapshots.length === 0 ? (
           <div className="p-8 text-center">
-            <PoolIcon className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+            <EmptyIcon className="h-4 w-4 mx-auto text-muted-foreground mb-4" />
             <p className="text-muted-foreground mb-4">No snapshots found</p>
             <button
               onClick={() => setShowCreateDialog(true)}
