@@ -123,7 +123,7 @@ export default function Snapshots() {
           </div>
         ) : snapshots.length === 0 ? (
           <div className="p-8 text-center">
-            <EmptyIcon className="h-4 w-4 mx-auto text-muted-foreground mb-4" />
+            <EmptyIcon className="h-4 w-4 mx-auto mb-4 text-ink" />
             <p className="text-muted-foreground mb-4">No snapshots found</p>
             <button
               onClick={() => setShowCreateDialog(true)}
