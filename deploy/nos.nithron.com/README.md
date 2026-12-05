@@ -2,7 +2,7 @@
 
 nOS's APT repository (`/apt`) and documentation (`/docs`), served as plain
 files by the Caddy on the shared Nithron VPS (the website's server, set up
-from the nithron-site repository; it also runs Niro and a Minecraft server).
+from the nithron-site repository; it also runs Niro).
 
 | What | Where |
 |---|---|
@@ -39,6 +39,10 @@ installed by the `nos` package. An offline copy of the private half and its
 revocation certificate is kept outside GitHub by the maintainer.
 
 ## Setting the server up (done on 2026-11-29)
+
+On 2026-12-05 the sites moved to a new VPS: the site folder and the
+`nos-deploy` user were copied over as they were, and CI's `NOS_REPO_HOST`
+and `NOS_REPO_KNOWN_HOSTS` were changed to the new server.
 
 As root, with the deploy key's public half:
 
