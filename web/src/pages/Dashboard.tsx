@@ -410,7 +410,8 @@ function NetworkSharesWidget({ data, isLoading }: any) {
         {shares.length > 0 ? (
           <div className="space-y-2">
             {shares.slice(0, 3).map((share: any) => (
-              <div key={share.name} className="flex items-center justify-between">
+              // One row per protocol: a share on SMB and NFS is two rows.
+              <div key={`${share.name}:${share.proto ?? ''}`} className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <FolderIcon className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm font-medium">{share.name}</span>
