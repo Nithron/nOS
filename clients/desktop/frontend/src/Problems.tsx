@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import { BackButton, FailureText } from './controls';
-import { FailedIcon, FolderIcon, RefreshIcon, StatusMark } from './icons';
+import { ConflictsIcon, FailedIcon, FolderIcon, RefreshIcon, StatusMark } from './icons';
 import { count, errorText, formatTime } from './format';
 
 export interface FailedFile {
@@ -212,7 +212,8 @@ export function ProblemsView({ problems, onBack, onChange }: { problems: Problem
 
       {problems.conflicts.length > 0 && (
         <section className="mt-6" aria-labelledby="conflicts-title">
-          <h2 id="conflicts-title" className="group-title mb-2">
+          <h2 id="conflicts-title" className="group-title mb-2 flex items-center gap-2">
+            <ConflictsIcon />
             Conflicts
           </h2>
           <ul className="divide-y divide-hairline border-y border-hairline">
