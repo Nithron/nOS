@@ -4,6 +4,10 @@ nOS's APT repository (`/apt`) and documentation (`/docs`), served as plain
 files by the Caddy on the shared Nithron VPS (the website's server, set up
 from the nithron-site repository; it also runs Niro).
 
+The address alone (`https://nos.nithron.com/`) opens `/docs/` once a stable
+release has put the documentation there; until then it opens nOS's page on
+nithron.com (`https://nithron.com/labs/nithronos/`).
+
 | What | Where |
 |---|---|
 | DNS | Cloudflare: `nos` `A` record to the VPS, proxied, SSL/TLS Full (strict), like `nithron.com` |
