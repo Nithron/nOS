@@ -28,7 +28,14 @@ nos.nithron.com {
 	}
 	header @indexes Cache-Control "no-cache"
 
-	redir / /docs/ 302
+	# The address alone opens the documentation once a stable release has
+	# put it here; until then it opens nOS's page on nithron.com, so the bare
+	# name never answers 404.
+	route / {
+		@docs file /docs/index.html
+		redir @docs /docs/ 302
+		redir https://nithron.com/labs/nithronos/ 302
+	}
 
 	file_server
 }
